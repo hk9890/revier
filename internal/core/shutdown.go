@@ -457,6 +457,14 @@ func (c *Core) RuntimeUnsaid(v revier.ProjectView) bool {
 	})
 }
 
+// RuntimeHolds reports a project with a target that runs in the runtime, which
+// is a project that a save records: a window is no part of it (decisions/0214).
+func (c *Core) RuntimeHolds(v revier.ProjectView) bool {
+	return slices.ContainsFunc(v.Targets, func(t revier.TargetView) bool {
+		return !t.Ref.IsZero() && c.onRuntime(t.Ref)
+	})
+}
+
 // RuntimeErr is why the survey r says nothing of what the runtime runs, and nil
 // where the runtime answered it: nothing listed is then not nothing open
 // (decisions/0206).

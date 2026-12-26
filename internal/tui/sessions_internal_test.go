@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -108,5 +109,39 @@ func TestTheSessionsScreenSaysASaveRunsAndWhatItMade(t *testing.T) {
 	next, _ := m.saved(savedMsg{stored: session.Session{ID: "2026-12-17T08-00-00"}})
 	if said := next.(Model).said; said != "saved as session 2026-12-17T08-00-00" {
 		t.Errorf("said = %q, want the session the save made", said)
+	}
+}
+
+// The step a restore runs is read whole under the steps done, on a terminal of
+// any height: a launch that hangs is the line left on the screen.
+func TestARunningRestoreNamesItsStepWithinThePane(t *testing.T) {
+	name := func(i int) revier.ProjectName {
+		return revier.ProjectName(fmt.Sprintf("observability-platform-metrics-and-tracing-shard-%02d", i))
+	}
+	root := t.TempDir()
+	var held session.Session
+	var done core.Restored
+	for i := range 10 {
+		held.Projects = append(held.Projects, session.Project{Name: name(i), Targets: []session.Target{{Name: "home"}}})
+		done = append(done, core.RestoreResult{RestoreStep: core.RestoreStep{Project: name(i), Target: "home", Action: core.RestoreLaunch}, Ref: revier.TargetRef{Host: "rt", ID: "1"}})
+	}
+	stored, _, err := session.Save(root, held)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []int{30, 24, 20} {
+		m := onTerminal(t, nil, root, 120, h)
+		if err := m.sessions.open(root, *m.theme, stored.ID); err != nil {
+			t.Fatal(err)
+		}
+		m.screen, m.sessions.restoring = m.sessions, stored.ID
+		for n := 1; n < 10; n++ {
+			m.sessions.walk = walk{restored: done[:n], last: core.Progress{Phase: core.PhaseLaunch, N: n + 1, Of: 10, Label: "home", Restored: done[n]}}
+			m.syncDetail()
+			got := strings.Join(strings.Fields(ansi.Strip(m.detail.View())), "")
+			if want := fmt.Sprintf("opening%dof10:%shome", n+1, name(n)); !strings.Contains(strings.ReplaceAll(got, "│", ""), want) {
+				t.Errorf("height %d, step %d:\n%s\nwant the step that runs whole", h, n+1, ansi.Strip(m.detail.View()))
+			}
+		}
 	}
 }

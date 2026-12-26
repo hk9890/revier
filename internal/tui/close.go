@@ -38,6 +38,8 @@ type closePlannedMsg struct {
 	shared   []revier.ProjectName // what holds the open targets a project's close leaves open
 	windows  int                  // the open windows a project's close leaves to their applications
 	raises   int                  // Model.raises at the press
+	acts     int                  // Model.acts at the press
+	hosts    string               // the hosts its survey waits for, as the footer names them
 	agent    bool                 // alt+q on an agent row: always asks
 	silent   string               // why the host of what was to close did not answer the survey, so an empty plan is not nothing open
 	pauses   *core.PauseScope     // what alt+p on the confirm pauses, nil for none
@@ -65,7 +67,7 @@ func (m Model) askClose() (tea.Model, tea.Cmd) {
 		r := rows[m.tcursor]
 		// Whether it is open is not known: the host says,
 		// not a plan made without it.
-		if m.err = m.unanswered(string(r.target.Name), "closed", r.target); m.err != nil {
+		if m.err = m.unanswered(string(r.target.Name), false, r.target); m.err != nil {
 			return m, nil
 		}
 		return m.closeRow(name, core.CloseRow{Target: r.target.Name}, string(r.target.Name), false)
@@ -132,9 +134,10 @@ func (m Model) planClose(asked closePlannedMsg) (tea.Model, tea.Cmd) {
 		projects = []core.Project{p}
 	}
 	c := m.core
-	asked.projects, asked.raises = projects, m.raises
+	asked.projects, asked.raises, asked.acts, asked.hosts = projects, m.raises, m.acts, m.closeHosts()
+	m.closeAsks = append(slices.Clone(m.closeAsks), closeAsk{label: asked.label, hosts: asked.hosts, acts: m.acts, runs: !whole && !drop && !asked.agent})
 	return m, func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), shutdownWait)
+		ctx, cancel := context.WithTimeout(context.Background(), hostWait)
 		defer cancel()
 		r := c.Survey(ctx, projects)
 		asked.silent = closeSilent(c, r, asked)
@@ -147,6 +150,56 @@ func (m Model) planClose(asked closePlannedMsg) (tea.Model, tea.Cmd) {
 		asked.plan = c.ClosePlan(r, project, row)
 		return asked
 	}
+}
+
+// closeAsk is a close whose survey is out: what it closes, as its question
+// names it, the hosts it waits for, and Model.acts at its press. Any act since
+// drops its question.
+type closeAsk struct {
+	label string
+	hosts string
+	acts  int
+	runs  bool // it can ask nothing, and then runs whatever the person did since
+}
+
+// closeWaits is the footer's line for the last close that waits for its survey,
+// and empty with none. later leaves out one that asks, which a later act dropped.
+func (m Model) closeWaits(later bool) string {
+	for _, asked := range slices.Backward(m.closeAsks) {
+		if later && !asked.runs {
+			continue
+		}
+		rest := ": waiting for " + asked.hosts
+		return m.theme.NameDim.Render(" " + ellipsis(m.nameBeside(asked.label, rest)+rest, m.help.Width()-1))
+	}
+	return ""
+}
+
+// closeSince is how many acts came since the press of the last close that waits,
+// and false with none that does.
+func (m Model) closeSince() (acts int, waits bool) {
+	if len(m.closeAsks) == 0 {
+		return 0, false
+	}
+	return m.acts - m.closeAsks[len(m.closeAsks)-1].acts, true
+}
+
+// closeHosts names the hosts a close waits for: its survey lists every host.
+func (m Model) closeHosts() string {
+	var hosts []string
+	if m.core.Runtime != nil {
+		hosts = append(hosts, m.core.Runtime.Name())
+	}
+	if m.core.Window != nil {
+		hosts = append(hosts, m.core.Window.Name())
+	}
+	return strings.Join(hosts, " and ")
+}
+
+// nameBeside is a name in the footer beside rest, cut in its middle where the
+// line is too narrow for both.
+func (m Model) nameBeside(name, rest string) string {
+	return elide(name, max(m.help.Width()-1-lipgloss.Width(rest), minTitleName))
 }
 
 // closeSilent is why the survey r cannot say whether what a close asked for is
@@ -174,14 +227,66 @@ func silentOver(c *core.Core, r core.Report, project revier.ProjectName) string 
 	return runtimeSilent(c, r)
 }
 
+// saysNotClosed says in the footer that a close was dropped, unless a later press
+// has the footer, or the shutdown screen answers for it (closing).
+func (m *Model) saysNotClosed(msg closePlannedMsg) {
+	since, waits := m.closeSince()
+	if m.said != "" || waits && since == 0 || m.closing(msg) {
+		return
+	}
+	rest := ": not " + msg.kept() + ", as you went on before " + msg.hosts + " answered"
+	if len(msg.plan) == 0 && msg.silent != "" {
+		rest = msg.silence()
+	}
+	m.said = m.nameBeside(msg.label, rest) + rest
+}
+
+// kept is what a close that did not run left undone.
+func (msg closePlannedMsg) kept() string {
+	if msg.drop {
+		return "deleted"
+	}
+	return "closed"
+}
+
+// silence says after the row's name that its host did not answer.
+func (msg closePlannedMsg) silence() string {
+	return ": " + msg.silent + "; nothing was " + msg.kept()
+}
+
+// closing reports that the shutdown screen answers for msg: it asks the same, or its
+// close runs or is done on the screen, holds the row of msg, and deletes it where
+// msg does.
+func (m Model) closing(msg closePlannedMsg) bool {
+	s, up := m.shut, m.under() == m.shut
+	if up && s.one && s.project == msg.project && s.pick == msg.row && s.drop == msg.drop {
+		return true
+	}
+	return (s.running || up && s.step == shutDone) && (s.drop || !msg.drop) &&
+		(s.whole || s.project == msg.project && (s.pick == core.CloseRow{} || s.pick == msg.row))
+}
+
+// waitShown reports the wait of a close in the footer: the person did nothing since
+// its press, and no error or note came since.
+func (m Model) waitShown() bool {
+	since, waits := m.closeSince()
+	return waits && since == 0 && m.screen == nil && m.err == nil && m.said == ""
+}
+
 // closePlanned takes the plan a del asked for. A screen opened since, a close
 // started since, a delete question open, a quit that waits, or a raise of the
-// popup since drops it, and nothing is asked: the press it answers is no longer the last. A
-// dropped plan writes the INFO line "close: plan dropped", with project and
-// target.
+// popup since drops it, and nothing is asked: the press it answers is no longer
+// the last. So does any act since, where the plan has a question: the Enter
+// of what the person does now would answer it. The footer then says so, unless
+// a later press has it. A dropped plan writes the INFO line "close: plan
+// dropped", with project and target.
 func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
+	m.closeAsks = slices.DeleteFunc(slices.Clone(m.closeAsks), func(a closeAsk) bool { return a.acts == msg.acts })
 	if msg.raises != m.raises || m.screen != nil || m.shut.running || m.confirm != "" || m.quits {
 		slog.Info("close: plan dropped", "project", msg.project, "target", msg.row.Target)
+		if msg.raises == m.raises {
+			m.saysNotClosed(msg)
+		}
 		return m, nil
 	}
 	if len(msg.plan) == 0 && msg.silent != "" {
@@ -190,11 +295,12 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 		// "close: host did not answer" at Warn with project, target, empty for
 		// a project and for an agent, and err.
 		slog.Warn("close: host did not answer", "project", msg.project, "target", msg.row.Target, "err", msg.silent)
-		kept := "closed"
-		if msg.drop {
-			kept = "deleted"
-		}
-		m.err = m.nothingDone(msg.label, msg.silent, kept)
+		m.err = m.nothingDone(msg)
+		return m, nil
+	}
+	if msg.acts != m.acts && (msg.drop || len(msg.plan) > 0 && confirms(msg)) {
+		slog.Info("close: plan dropped", "project", msg.project, "target", msg.row.Target)
+		m.saysNotClosed(msg)
 		return m, nil
 	}
 	if len(msg.plan) == 0 && msg.drop {
@@ -245,25 +351,23 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 	m.shut.row = m.shut.startRow()
 	if confirms(msg) {
 		m.screen = m.shut
+		m.body.SetYOffset(0)
 		return m, nil
 	}
 	return m.take(outcome{err: m.err, then: m.shut.run(m.surface(), false)}, nil)
 }
 
-// nothingDone refuses a close or a delete of what label names, as silent, in the
-// words of core.HostSilent, leaves unknown what of it is open. kept is what was not
-// done, "closed" or "deleted".
-func (m Model) nothingDone(label, silent, kept string) error {
-	rest := ": " + silent + "; nothing was " + kept
-	return errors.New(elide(label, max(m.help.Width()-1-lipgloss.Width(rest), minTitleName)) + rest)
+// nothingDone refuses a close, or the delete after it, whose host did not answer.
+func (m Model) nothingDone(msg closePlannedMsg) error {
+	return errors.New(m.nameBeside(msg.label, msg.silence()) + msg.silence())
 }
 
 // unanswered is nothingDone where the host of one of the targets did not answer
-// the last survey, and nil where each did.
-func (m Model) unanswered(label, kept string, targets ...revier.TargetView) error {
+// the last survey, and nil where each did. drop is a delete of what label names.
+func (m Model) unanswered(label string, drop bool, targets ...revier.TargetView) error {
 	for _, t := range targets {
 		if t.Unknown != "" {
-			return m.nothingDone(label, core.HostSilent(t.Host, m.report.Failed[t.Host]), kept)
+			return m.nothingDone(closePlannedMsg{label: label, drop: drop, silent: core.HostSilent(t.Host, m.report.Failed[t.Host])})
 		}
 	}
 	return nil

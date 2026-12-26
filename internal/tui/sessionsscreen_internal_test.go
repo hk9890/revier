@@ -72,3 +72,29 @@ func TestTheSessionsPaneHasALongNameWhole(t *testing.T) {
 		t.Errorf("title = %q, want the whole name on lines of its own", title)
 	}
 }
+
+// What a save could not record stands under a heading that says so, as a
+// warning: the save worked. A save that recorded all says it under Saved.
+func TestThePaneOfASaveSaysWhatWasNotRecorded(t *testing.T) {
+	root := t.TempDir()
+	stored, _, err := session.Save(root, session.Session{At: time.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	th := theme.Default()
+	sf := surface{theme: th, spun: th, keys: newKeyMap(), stateRoot: root, list: 60, pane: 60}
+	sc := newSessionsScreen(th)
+	if err := sc.open(root, th, ""); err != nil {
+		t.Fatal(err)
+	}
+	const note = "2 agents without a conversation id"
+	saved, notRecorded := heading(th, "Saved", sf.pane), heading(th, "Not recorded", sf.pane)
+	sc.outcome = sessionOutcome{id: stored.ID, saved: true, notes: []string{note}}
+	if pane := sc.detail(sf); !strings.Contains(pane, notRecorded+th.Warning.Render(note)) || strings.Contains(pane, saved) {
+		t.Errorf("pane = %q, want the note as a warning under Not recorded", pane)
+	}
+	sc.outcome.notes = nil
+	if pane := sc.detail(sf); !strings.Contains(pane, saved) || strings.Contains(pane, notRecorded) {
+		t.Errorf("pane = %q, want the section Saved alone", pane)
+	}
+}

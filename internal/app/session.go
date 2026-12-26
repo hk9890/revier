@@ -14,11 +14,11 @@ import (
 	"github.com/hk9890/revier/internal/state"
 )
 
-// ErrNothingOpen is a save with no project open, which is a normal outcome
-// and not a failure. An empty session is refused because it would become
+// ErrNothingOpen is a save with no project open in the runtime, which is a
+// normal outcome and not a failure. An empty session is refused because it would become
 // the newest, the one a plain restore opens: the save made before a reboot
 // would lose to one made after it.
-var ErrNothingOpen = errors.New("nothing is open; no session saved")
+var ErrNothingOpen = errors.New("nothing is open to save; no session saved")
 
 // SaveSession records what r found open under stateRoot, named name and
 // stamped at, and returns the session as stored, the file it wrote, and what
@@ -192,7 +192,7 @@ func Opens(c *core.Core, stateRoot string, r core.Report) (s session.Session, pe
 // Recover is Unclean that acts: on an end that lost something it returns
 // the session to offer and seenAt, when what was last seen last changed, and
 // what was last seen is taken, so it is offered once, unless the start
-// dialog's Not now sets it aside (SetUncleanAside). When the save a plain
+// dialog sets it aside (SetUncleanAside). When the save a plain
 // restore opens holds the same, that save is offered and the snapshot
 // dropped: its own time is that of the save, not of the snapshot. Otherwise the snapshot becomes a saved
 // session of the reason last-seen, of the moment it was written. Of two

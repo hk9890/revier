@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -222,7 +223,7 @@ func TestARestoreWithTargetsThatFailEndsOnTheListAndSaysSo(t *testing.T) {
 
 // The start dialog opens with its keys in the footer, and not with what an
 // earlier restore came to, which reads as an error of the dialog: on the raise,
-// on a refresh, and after an end with no shutdown.
+// also after an end with no shutdown, and on a refresh.
 func TestTheStartDialogOpensWithNoMessageOfAnEarlierRestore(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -232,7 +233,6 @@ func TestTheStartDialogOpensWithNoMessageOfAnEarlierRestore(t *testing.T) {
 		{"raise", func(root, session string) { shutDownAt(t, root, time.Now(), session) }, tui.Model.Raised},
 		{"refresh", func(root, session string) { shutDownAt(t, root, time.Now(), session) }, survey},
 		{"raise after an unclean end", func(root, session string) { setAside(t, root, session) }, tui.Model.Raised},
-		{"refresh after an unclean end", func(root, session string) { setAside(t, root, session) }, survey},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, rt, root, s := shutDownWorld(t)
@@ -245,7 +245,7 @@ func TestTheStartDialogOpensWithNoMessageOfAnEarlierRestore(t *testing.T) {
 
 			tc.again(root, s.ID)
 			m = tc.opens(m)
-			if foot := footer(m); strings.Contains(foot, "did not open") || !strings.Contains(foot, "enter confirm") {
+			if foot := footer(m); strings.Contains(foot, "did not open") || !strings.Contains(foot, "enter restore") {
 				t.Errorf("footer = %q, want the dialog's keys", foot)
 			}
 		})
@@ -526,15 +526,16 @@ func TestTheStartDialogFollowsALaterShutdown(t *testing.T) {
 }
 
 // A shutdown offered once is not offered again by the next state read: the
-// user who went on to the sessions screen and came back is not asked twice.
+// user whose restore of it could not start, which keeps it on record, is not
+// asked twice.
 func TestAShutdownOfferedOnceIsNotOfferedAgainOnARefresh(t *testing.T) {
-	m, _, _, _ := shutDownWorld(t)
-	m, _ = press(m, "down")
-	m, _ = press(m, "enter")
-	m, _ = press(m, "esc")
+	m, rt, root, _ := shutDownWorld(t)
+	rt.ProbeErr = errors.New("hc is not installed")
+	m, cmd := restoreConfirmed(t, m)
+	m = survey(run(m, cmd))
 
-	if m = survey(m); strings.Contains(lines(m)[2], "revier was shut down") {
-		t.Error("the start dialog came back on a refresh after the user left it")
+	if bar := barLine(m); shutDownOnRecord(t, root) == nil || !strings.Contains(bar, "sessions s") {
+		t.Errorf("top line = %q with the shutdown on record, want the project list kept on a refresh", bar)
 	}
 }
 
@@ -935,5 +936,242 @@ func TestTheDialogAfterAnUncleanEndSaysSoInItsTitle(t *testing.T) {
 	}
 	if title, _, _ := strings.Cut(pane(m), "\n"); title != all[0].ID {
 		t.Errorf("pane title = %q, want the session's ID %s", title, all[0].ID)
+	}
+}
+
+// Esc on the sessions screen that Pick another session opened goes back to the
+// start dialog, also after a confirm opened from that screen was left.
+func TestEscAfterPickAnotherSessionShowsTheStartDialogAgain(t *testing.T) {
+	for name, keys := range map[string][]string{
+		"at once":               nil,
+		"after a restore left":  {"enter", "esc"},
+		"after a shutdown left": {"alt+q", "esc"},
+		"after a name left":     {"alt+s", "esc"},
+	} {
+		m, _, _, _ := shutDownWorld(t)
+		for _, k := range append([]string{"down", "enter"}, keys...) {
+			m = step(m, k)
+		}
+		if bar := barLine(m); !strings.Contains(bar, "Sessions") {
+			t.Fatalf("%s: top line = %q, want the sessions screen", name, bar)
+		}
+		m, _ = press(m, "esc")
+		if bar, at := barLine(m), cursorOn(m); !strings.Contains(bar, "Welcome back") || !strings.Contains(at, "Pick another session") {
+			t.Errorf("%s: top line = %q, cursor on %q after Esc, want the start dialog where it was left", name, bar, at)
+		}
+	}
+}
+
+// The way back to the start dialog ends with its offer: once a save was made or
+// something opened elsewhere, Esc goes to the project list, as it does on a
+// sessions screen opened from there.
+func TestEscOnTheSessionsScreenGoesToTheListOnceTheOfferEnded(t *testing.T) {
+	m, _, root, _ := shutDownWorld(t)
+	m = step(step(m, "down"), "enter")
+	if err := (&state.State{}).Save(root); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = press(survey(m), "esc")
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
+		t.Errorf("top line = %q after an open elsewhere, want the project list", bar)
+	}
+
+	m, _, _, _ = shutDownWorld(t)
+	for _, k := range []string{"down", "enter", "alt+s", "enter", "esc"} {
+		m = step(m, k)
+	}
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
+		t.Errorf("top line = %q after a save, want the project list", bar)
+	}
+	m = step(step(m, "alt+s"), "esc")
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
+		t.Errorf("top line = %q after alt+s and Esc, want the project list", bar)
+	}
+}
+
+// The dialog after an end with no shutdown comes back in the same way, and Not
+// now on it still offers its session at the next start.
+func TestEscAfterPickAnotherSessionKeepsTheOfferOfAnUncleanEnd(t *testing.T) {
+	root := t.TempDir()
+	uncleanEnd(t, root)
+	m, _ := seenWorld(t, root)
+	m = seenSurvey(seenSurvey(m))
+	for _, k := range []string{"down", "enter", "esc"} {
+		m, _ = press(m, k)
+	}
+	if bar := barLine(m); !strings.Contains(bar, "revier ended unexpectedly") {
+		t.Fatalf("top line = %q, want the dialog again", bar)
+	}
+	if _, cmd := press(m, "esc"); !quits(cmd) {
+		t.Fatal("Not now did not quit")
+	}
+	next, _ := seenWorld(t, root)
+	next = seenSurvey(seenSurvey(next))
+	if bar := barLine(next); !strings.Contains(bar, "revier ended unexpectedly") {
+		t.Errorf("top line = %q at the next start, want the session offered again", bar)
+	}
+}
+
+// A save that ends after Esc went back to the start dialog ends its offer too:
+// the dialog would restore an older session than the one just saved, and Not now
+// would set the old end aside again. The restore confirm over the dialog goes
+// too: the cursor under it moves to the session just saved.
+func TestASaveThatEndsUnderTheStartDialogTakesItDown(t *testing.T) {
+	root := t.TempDir()
+	uncleanEnd(t, root)
+	unclean, _ := seenWorld(t, root)
+	shut, _, _, _ := shutDownWorld(t)
+	for name, m := range map[string]tui.Model{"unclean": seenSurvey(seenSurvey(unclean)), "shutdown": shut} {
+		for _, k := range []string{"down", "enter", "alt+s"} {
+			m, _ = press(m, k)
+		}
+		m, saves := press(m, "enter")
+		m, _ = press(m, "esc")
+		if bar := barLine(m); strings.Contains(bar, "Sessions") {
+			t.Fatalf("%s: top line = %q, want the dialog while the save runs", name, bar)
+		}
+		under, _ := press(m, "up")
+		under, _ = press(under, "enter")
+		if bar := barLine(under); !strings.Contains(bar, "Restore") {
+			t.Fatalf("%s: top line = %q, want the restore confirm over the dialog", name, bar)
+		}
+		// Each surface holds the screens by pointer, so one of them goes on.
+		if name == "unclean" {
+			m = run(under, saves)
+		} else {
+			m, _ = press(under, "esc")
+			m = run(m, saves)
+			if f := footer(m); !strings.Contains(f, "saved as session") {
+				t.Errorf("%s: footer = %q, want the session", name, f)
+			}
+		}
+		// An Enter on its way for the dialog must open no project.
+		if bar := barLine(m); !strings.Contains(bar, "Sessions") {
+			t.Errorf("%s: top line = %q after the save, want the sessions screen", name, bar)
+		}
+		if m, _ = press(m, "esc"); !strings.Contains(barLine(m), "sessions s") {
+			t.Errorf("%s: top line = %q after Esc, want the project list", name, barLine(m))
+		}
+	}
+}
+
+// Esc on the sessions screen does not go back to the dialog of an older shutdown
+// than the one on record: the project list comes, and then the newer offer.
+func TestEscDoesNotGoBackToTheDialogOfAnOlderShutdown(t *testing.T) {
+	m, _, root, _ := shutDownWorld(t)
+	m = step(step(m, "down"), "enter")
+	later := saved(t, root, "", 20, homeOf("project-01"))
+	shutDownAt(t, root, time.Date(2026, 9, 16, 9, 15, 0, 0, time.Local), later.ID)
+	m, _ = press(survey(m), "esc")
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
+		t.Errorf("top line = %q, sub %q, want no dialog of the older shutdown", bar, lines(m)[2])
+	}
+	if sub := lines(survey(m))[2]; !strings.Contains(sub, "revier was shut down at 2026-09-16 09:15.") {
+		t.Errorf("subtitle = %q at the next refresh, want the newer shutdown offered", sub)
+	}
+}
+
+// A save older than the shutdown whose dialog is up leaves that dialog: what it
+// offers is newer than the save.
+func TestASaveOlderThanTheShutdownLeavesItsDialog(t *testing.T) {
+	m, _, root, _ := shutDownWorld(t)
+	for _, k := range []string{"down", "enter", "alt+s"} {
+		m, _ = press(m, k)
+	}
+	m, saves := press(m, "enter")
+	m, _ = press(m, "esc")
+	later := saved(t, root, "", 20, homeOf("project-01"))
+	shutDownAt(t, root, time.Now().Add(time.Hour), later.ID)
+	m = survey(m)
+	if m = run(m, saves); !strings.Contains(barLine(m), "Welcome back") {
+		t.Errorf("top line = %q after the older save, want the dialog kept", barLine(m))
+	}
+}
+
+// A restore confirm of the start dialog whose offer ends elsewhere gives its place
+// to the sessions screen and says why: an Enter or an Esc on its way must open no
+// project and quit nothing.
+func TestTheRestoreConfirmOfAnOfferThatEndedShowsTheSessions(t *testing.T) {
+	m, _, root, _ := shutDownWorld(t)
+	m, _ = press(m, "enter")
+	if err := (&state.State{}).Save(root); err != nil {
+		t.Fatal(err)
+	}
+	m = survey(m)
+	if bar, f := barLine(m), footer(m); !strings.Contains(bar, "Sessions") || !strings.Contains(f, "the offer to restore ended: something else was opened or shut down") {
+		t.Errorf("top line = %q, footer = %q, want the sessions screen and why", bar, f)
+	}
+}
+
+// Something opened while the sessions screen stands over the dialog of an end with
+// no shutdown ends its offer, as it does for the dialog of a shutdown.
+func TestAnOpenElsewhereEndsTheUncleanOfferBehindTheSessions(t *testing.T) {
+	root := t.TempDir()
+	uncleanEnd(t, root)
+	m, rt := seenWorld(t, root)
+	m = seenSurvey(seenSurvey(m))
+	m, _ = press(m, "down")
+	m, _ = press(m, "enter")
+	// The end is on record, so whatever ends that of a shutdown ends it.
+	st, err := state.Load(root)
+	if err != nil || st.Unclean == nil {
+		t.Fatalf("end on record = %+v, %v after the pick, want it", st.Unclean, err)
+	}
+	rt.Add("session:project-00", "kitty")
+	if m, _ = press(survey(m), "esc"); !strings.Contains(barLine(m), "revier ended unexpectedly") {
+		t.Fatalf("top line = %q with the end on record, want the dialog", barLine(m))
+	}
+	m, _ = press(m, "enter")
+	st.Unclean = nil
+	if err := st.Save(root); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = press(survey(m), "esc")
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
+		t.Errorf("top line = %q, want the project list", bar)
+	}
+}
+
+// A surface that runs keeps its list when another one puts an end with no shutdown
+// on record: an Enter meant for a project must not reach the dialog. The next start
+// offers it.
+func TestAnEndAnotherSurfaceSetsAsideLeavesARunningOneAlone(t *testing.T) {
+	for name, keys := range map[string][]string{"pick": {"down", "enter"}, "restore": {"enter"}, "not now": {"esc"}} {
+		root := t.TempDir()
+		uncleanEnd(t, root)
+		a, _ := seenWorld(t, root)
+		a = seenSurvey(seenSurvey(a))
+		b, _ := seenWorld(t, root)
+		b = seenSurvey(seenSurvey(b))
+		for _, k := range keys {
+			a, _ = press(a, k)
+		}
+		if st, err := state.Load(root); err != nil || st.Unclean == nil {
+			t.Fatalf("%s: end on record = %+v, %v, want it", name, st.Unclean, err)
+		}
+		if bar := barLine(survey(b)); !strings.Contains(bar, "sessions s") {
+			t.Errorf("%s: top line of the other surface = %q, want its list", name, bar)
+		}
+		if next, _ := seenWorld(t, root); !strings.Contains(barLine(next), "revier ended unexpectedly") {
+			t.Errorf("%s: top line of the next start = %q, want the dialog", name, barLine(next))
+		}
+	}
+}
+
+// Where the state cannot be written, the dialog of an end with no shutdown is still
+// the way back: its offer is nowhere else.
+func TestAnEndThatCannotGoOnRecordKeepsItsDialog(t *testing.T) {
+	root := t.TempDir()
+	uncleanEnd(t, root)
+	m, _ := seenWorld(t, root)
+	m = seenSurvey(seenSurvey(m))
+	if err := os.Chmod(root, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(root, 0o755) })
+	m, _ = press(m, "down")
+	m, _ = press(m, "enter")
+	if m, _ = press(survey(m), "esc"); !strings.Contains(barLine(m), "revier ended unexpectedly") {
+		t.Errorf("top line = %q, want the dialog", barLine(m))
 	}
 }
