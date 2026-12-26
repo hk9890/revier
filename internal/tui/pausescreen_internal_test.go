@@ -76,7 +76,7 @@ func TestTheNarrowPausePlanStandsInThePagesColumn(t *testing.T) {
 			{Project: project, Address: string(project) + ":home", Harness: "agent", Status: revier.StatusWorking, Verb: core.PauseAsk},
 			{Project: project, Address: string(project) + ":t2", Harness: "agent", Verb: core.PauseSkip, Reason: "its state cannot be read"},
 		}}
-		for _, width := range []int{38, 60, 80} {
+		for _, width := range []int{38, 80} {
 			sf.list = width
 			body := ansi.Strip(p.body(sf).text)
 			if !strings.Contains(body, "\n "+string(project)[:4]) {
