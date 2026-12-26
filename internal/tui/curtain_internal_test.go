@@ -388,8 +388,8 @@ func corner(m curtainModel, screen string) (top, left int, shape curtainShape) {
 // The block stays where it is, and keeps the form whose change clears the
 // screen, from the plan of a walk to its last report, whatever its steps come
 // to. A short summary keeps its column. The run takes every report and draws
-// each third one and the last: that draws each target's step while it runs,
-// and what each step came to stays in its row.
+// those around the steps, and each third one of a step: that draws each
+// target's step while it runs, and what each step came to stays in its row.
 func TestTheBlockStaysInPlaceWhileTheWalkRuns(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
@@ -410,7 +410,7 @@ func TestTheBlockStaysInPlaceWhileTheWalkRuns(t *testing.T) {
 					top, left, shape := corner(m, m.View().Content)
 					for i, p := range reports {
 						r.take(p)
-						if i%3 != 0 && i != len(reports)-1 {
+						if step := p.Phase == core.PhaseClose || p.Phase == core.PhaseLaunch; step && i%3 != 0 {
 							continue
 						}
 						m.state = r.state
