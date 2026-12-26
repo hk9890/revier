@@ -288,3 +288,25 @@ name = "logs"
 		t.Errorf("agent = %+v, want the shared tab", tab)
 	}
 }
+
+// A shared target that needs the project's git URL is good in a new project that
+// has one, and is refused in one that has none.
+func TestCreateAsksTheSharedTargetsWithTheProjectsURL(t *testing.T) {
+	const web = `
+[[target]]
+name = "web"
+  [target.command]
+  run = ["repo-web", "{{.GitURL}}"]
+`
+	root := projectsRoot(t, web, nil)
+	p, err := config.Create(root, "demo", "/tmp/demo", "git@github.com:o/demo.git")
+	if err != nil {
+		t.Fatalf("Create with a git URL: %v", err)
+	}
+	if run := target(t, p, "web").Command.Run; run[1] != "git@github.com:o/demo.git" {
+		t.Errorf("run = %q, want the project's URL", run)
+	}
+	if _, err := config.Create(root, "bare", "/tmp/bare", ""); err == nil || !strings.Contains(err.Error(), "{{.GitURL}}") {
+		t.Errorf("err = %v with no git URL, want the target that needs one", err)
+	}
+}

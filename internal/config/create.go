@@ -110,22 +110,23 @@ func Create(root string, name revier.ProjectName, dir, gitURL string) (core.Proj
 	if err != nil {
 		return core.Project{}, err
 	}
-	if err := SharedFault(inh); err != nil {
+	if err := SharedFault(inh, gitURL); err != nil {
 		return core.Project{}, err
 	}
 	return write(root, name, projectTOML(name, dir, gitURL, inh.Targets), inh)
 }
 
-// SharedFault is why no new project can be made from what config.toml gives
-// each one, or nil: a shared target that is refused in a project whose file
-// declares nothing of its own beside what Create writes. The projects that
-// declare what the target misses load, so no other rule reports it.
-func SharedFault(inh Inherited) error {
+// SharedFault is why no new project with gitURL can be made from what
+// config.toml gives each one, or nil: a shared target that is refused in a
+// project whose file declares nothing of its own beside what Create writes. The
+// projects that declare what the target misses load, so no other rule reports
+// it.
+func SharedFault(inh Inherited, gitURL string) error {
 	if err := agentTabFree(inh.Targets); err != nil {
 		return err
 	}
 	const name = "new"
-	p := loadProject(name+".toml", []byte(projectTOML(name, "/"+name, "", inh.Targets)), inh)
+	p := loadProject(name+".toml", []byte(projectTOML(name, "/"+name, gitURL, inh.Targets)), inh)
 	for _, t := range p.Targets {
 		if t.Runtime == nil {
 			continue

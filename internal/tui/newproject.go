@@ -357,17 +357,31 @@ func (s *createScreen) submitField(sf surface) outcome {
 }
 
 // refusal is why Enter refuses what the field holds, nil when it takes it, and
-// what has to change first: the field, or config.toml when no path and no name
-// makes a project.
+// what has to change first: the field, or config.toml when no path, no name and
+// no clone URL makes a project.
+//
+// A shared target can need the project's git URL. A clone has one, and a folder
+// that is there can have one, which Enter reads: only a full path that is not
+// there is known to have none. A name goes into a folder still to be chosen.
 func (s *createScreen) refusal(sf surface) (until string, err error) {
+	path := isFullPath(s.typed())
 	fault := s.nameFault
-	if isFullPath(s.typed()) {
+	if path {
 		fault = s.pathFault
 	}
 	if err := fault(sf.projects); err != nil {
 		return "the field", err
 	}
-	return "config.toml", config.SharedFault(sf.usable)
+	const anyURL = "https://example.com/new"
+	if err := config.SharedFault(sf.usable, anyURL); err != nil {
+		return "config.toml", err
+	}
+	if path {
+		if there, _ := folderThere(s.fieldDir()); !there {
+			return "the field", config.SharedFault(sf.usable, "")
+		}
+	}
+	return "", nil
 }
 
 // nameFault is why Enter refuses the name or the clone URL in the field, nil

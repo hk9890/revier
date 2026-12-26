@@ -246,3 +246,27 @@ func TestTheTextOverTheFoldersComesBack(t *testing.T) {
 		}
 	}
 }
+
+// A shared target that needs the project's git URL refuses, before Enter, only a
+// folder that is to be created: it has no URL, and a clone has. A folder that is
+// there can have an origin, which Enter reads.
+func TestTheNewScreenRefusesForTheURLOnlyWhatHasNone(t *testing.T) {
+	testenv.NoTools(t)
+	const web = "\n[[target]]\nname = \"web\"\n  [target.command]\n  run = [\"repo-web\", \"{{.GitURL}}\"]\n"
+	m, _, _ := projectSurfaceOver(t, sharedTargets+web, demoProject, hosttest.NewRuntime("rt"))
+	m = step(resize(m, 100, 30), "alt+n")
+	for typed, refused := range map[string]bool{
+		"https://example.com/owner/zz.git":   false,
+		t.TempDir():                          false,
+		filepath.Join(t.TempDir(), "absent"): true,
+	} {
+		m = typeInto(clearField(m), typed)
+		s := oneLine(m)
+		if got := strings.Contains(s, "Enter writes nothing until the field changes") && strings.Contains(s, "{{.GitURL}}"); got != refused {
+			t.Errorf("%s: refused = %v, want %v:\n%s", typed, got, refused, screen(m))
+		}
+		if got := !strings.Contains(footer(m), "enter"); got != refused {
+			t.Errorf("%s: footer = %q, want enter left out: %v", typed, footer(m), refused)
+		}
+	}
+}
