@@ -237,6 +237,7 @@ func (h *Host) panelOf(t terminal) revier.Panel {
 		PID:           pid,
 		Command:       command,
 		Dir:           dir,
+		Ended:         t.State != "live",
 		ProgramStatus: programStatusOf(t),
 	}
 }

@@ -185,6 +185,9 @@ func (c *Core) Agent(ctx context.Context, p Project, addr string) (Agent, error)
 			}
 			probe, ok := c.agentProbe(panel)
 			if !ok {
+				if a.byPanel && panel.Ended {
+					return Agent{}, fmt.Errorf("%s: %w: %s", a.where, ErrAgentGone, leftBehind(panel))
+				}
 				if a.byPanel {
 					return Agent{}, fmt.Errorf("%s is %w: %s", a.where, ErrNotAgent, notAgentReason(panel))
 				}
@@ -423,9 +426,10 @@ func tabIn(in revier.Instance, name revier.TargetName) held {
 }
 
 // agentProbe returns the probe that reads the panel, when the panel is an
-// agent's: a probe claims it and its foreground is not a shell.
+// agent's: a probe claims it, its program still runs, and its foreground is
+// not a shell.
 func (c *Core) agentProbe(panel revier.Panel) (revier.AgentProbe, bool) {
-	if panel.Kind == revier.PanelShell {
+	if panel.Ended || panel.Kind == revier.PanelShell {
 		return nil, false
 	}
 	return c.probeFor(panel)
@@ -771,6 +775,9 @@ func (c *Core) reread(ctx context.Context, a Agent) (revier.AgentState, error) {
 // a shell is what the agent exited to, as a panel that holds its window
 // shows.
 func leftBehind(panel revier.Panel) string {
+	if panel.Ended {
+		return "its program ended, and its panel shows what it left"
+	}
 	if panel.Kind == revier.PanelShell {
 		return "it exited, and its panel runs a shell now"
 	}
