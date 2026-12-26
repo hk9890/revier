@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -638,6 +639,17 @@ func TestASilentRuntimeLeavesItsProjectsUnknown(t *testing.T) {
 	m = survey(switched(agents))
 	if row := selectedRow(t, m); !strings.Contains(row, g.Running) || !strings.Contains(row, g.NeedsYou+" 1") {
 		t.Errorf("row = %q once rt answers, want the project open with its agent", row)
+	}
+}
+
+// A runtime that cannot be used, as where it is not installed, is not one that
+// is slow to answer: the agent list says so, and promises no answer.
+func TestAnUnusableRuntimeIsNotSaidToBeSilent(t *testing.T) {
+	rt, _, c, projects := world(t, 1)
+	rt.SetInstancesErr(fmt.Errorf("rt is not installed: %w", revier.ErrNoRuntime))
+	m := switched(resize(refreshed(t, c, projects, emptyState(t)), 150, 30))
+	if s := oneLine(m); !strings.Contains(s, "rt cannot be used here") || strings.Contains(s, "answer") {
+		t.Errorf("agent list = %q, want that rt cannot be used here", s)
 	}
 }
 

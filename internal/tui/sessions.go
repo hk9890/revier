@@ -820,7 +820,7 @@ func restoreSteps(sf surface, steps core.Restored, w int, surveyed bool) []planB
 			names = append(names, recordedHarness(a))
 		}
 	}
-	nameWidth := planColumn(names, w)
+	column := planColumn(names, w)
 	var blocks []planBlock
 	var b strings.Builder
 	var project revier.ProjectName
@@ -879,14 +879,14 @@ func restoreSteps(sf surface, steps core.Restored, w int, surveyed bool) []planB
 		}
 		op, reason := targetOp(th, r)
 		b.WriteString(planRow(th, op, string(r.Target), state,
-			reason, th.PathMissing, nameWidth, w) + "\n")
+			reason, th.PathMissing, column, w) + "\n")
 		fine = fine && reason == ""
 		var live []revier.AgentView
 		if surveyed {
 			live = liveAgents(sf.views, r.Project, tv.Ref)
 		}
 		for i, a := range r.Resumes {
-			row, ok := planAgent(sf.projects, th, r, i, a, live, nameWidth, w, down)
+			row, ok := planAgent(sf.projects, th, r, i, a, live, column, w, down)
 			b.WriteString(row + "\n")
 			fine = fine && ok
 		}
@@ -900,12 +900,12 @@ func restoreSteps(sf surface, steps core.Restored, w int, surveyed bool) []planB
 // runs, what the restore said about it or the conversation it holds. down is
 // the state it then shows, empty with no survey newer than the step. ok is an
 // agent kept or started as recorded, with nothing to say about it.
-func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i int, a core.Resume, live []revier.AgentView, nameWidth, w int, down string) (row string, ok bool) {
+func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i int, a core.Resume, live []revier.AgentView, column nameColumn, w int, down string) (row string, ok bool) {
 	op, reason := agentOp(th, r, i)
 	if i < len(live) {
 		s := live[i].State
 		return planRow(th, op, recordedHarness(a),
-			statusStyle(th, s.Status).Render(statusLabel(th, s.Status)), s.Activity, th.Path, nameWidth, w), reason == ""
+			statusStyle(th, s.Status).Render(statusLabel(th, s.Status)), s.Activity, th.Path, column, w), reason == ""
 	}
 	// A restore keeps a running target as it is, so an agent that no longer
 	// runs in it is not started.
@@ -923,36 +923,35 @@ func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i 
 			text += " in " + config.ContractHome(a.Dir)
 		}
 	}
-	return planRow(th, op, recordedHarness(a), down, text, style, nameWidth, w), ok
+	return planRow(th, op, recordedHarness(a), down, text, style, column, w), ok
 }
 
 // recordedHarness names a recorded agent on its row: its harness, or "agent"
 // for a session that records none.
 func recordedHarness(a core.Resume) string { return cmp.Or(a.Harness, "agent") }
 
-// planColumn is the width of the name column of a plan's rows, over the names
-// that share it.
-func planColumn(names []string, w int) int {
-	return nameColumn(names, w-1-planOpWidth-detailStateWidth)
+// planColumn is the name column of a plan's rows, over the names that share
+// it.
+func planColumn(names []string, w int) nameColumn {
+	return columnOf(names, w-1-planOpWidth-detailStateWidth)
 }
 
 // planRow is a row of the Targets or Agents section behind an operation: the
 // operation, the name, the state, and the rest. A row with no state, as every
 // row of a walk that runs has, keeps no column for it, and a name longer than
-// nameWidth, the name column's, runs on over it. A rest too long for
-// what the row leaves goes on lines of its own under the operation's word, at
+// the name column runs on over it. A rest too long for what the row leaves goes on lines of its own under the operation's word, at
 // the pane's width: in the column right of the name a reason wrapped a few
 // words a line and pushed the rows after it off the pane.
-func planRow(th theme.Theme, op, name, state, rest string, restStyle lipgloss.Style, nameWidth, w int) string {
+func planRow(th theme.Theme, op, name, state, rest string, restStyle lipgloss.Style, column nameColumn, w int) string {
 	space := lipgloss.NewStyle()
 	head := " " + gridCell(op, planOpWidth, space)
 	switch {
 	case state != "":
-		head += nameCell(name, th.ProjectName, nameWidth, space) + gridCell(state, detailStateWidth, space)
-	case lipgloss.Width(name) < nameWidth:
-		head += nameCell(name, th.ProjectName, nameWidth, space)
+		head += column.cell(name, th.ProjectName, space) + gridCell(state, detailStateWidth, space)
+	case lipgloss.Width(name) < column.width:
+		head += column.cell(name, th.ProjectName, space)
 	default:
-		head += th.ProjectName.Render(elide(name, w-lipgloss.Width(head))) + " "
+		head += th.ProjectName.Render(column.cut(name, w-lipgloss.Width(head))) + " "
 	}
 	head = clipTo(head, w)
 	if rest == "" {

@@ -134,7 +134,7 @@ func TestARowDrawsItsKind(t *testing.T) {
 			blank(g.Window) + " web",
 		}
 		for i, row := range rows {
-			plain := ansi.Strip(m.detailRow(row, detailNameWidth, 60, false, false))
+			plain := ansi.Strip(m.detailRow(row, columnOf(nil, 0), 60, false, false))
 			if !strings.HasPrefix(plain, "  "+want[i]) {
 				t.Errorf("%s: row %q, want it to start with %q", set, plain, "  "+want[i])
 			}

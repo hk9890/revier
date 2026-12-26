@@ -42,9 +42,10 @@ Each project shows its name, its path, a mark when it is open, and its agents
 counted by [state](concepts.md#agents). The counts stand at the right of the
 row, the count of agents that need you last. A narrow list keeps only the
 count of the state closest to needing you, and cuts the name for it. The
-path is on the line under the name. While hc does not answer, revier cannot
-tell which projects are open. A project then has no mark, unless its editor or
-another window of it is open, and the pane gives its status as `unknown`. Projects with an agent that waits for you are on top: one with a blocked agent first, then one with a failed agent, then one with a done agent. Open projects come next, then all others. The list shows whole rows only: lines
+path is on the line under the name. While hc does not answer, or revier
+cannot use it, revier cannot tell which projects are open. A project then has
+no mark, unless its editor or another window of it is open, and the pane gives
+its status as `unknown`. Projects with an agent that waits for you are on top: one with a blocked agent first, then one with a failed agent, then one with a done agent. Open projects come next, then all others. The list shows whole rows only: lines
 left at the bottom stay blank.
 
 The line over the list says how many projects there are, or while you type,

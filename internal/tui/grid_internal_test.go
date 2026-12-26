@@ -210,7 +210,7 @@ func TestAPaneRowFitsThePane(t *testing.T) {
 	}}, revier.Project{Name: "a-long-project-name"}, revier.AgentDetail{At: time.Now()}, time.Now())
 	for _, w := range []int{20, 42, 60} {
 		rows := []string{
-			m.detailRow(targetRow{target: revier.TargetView{Name: "a-long-target-name", Key: "ctrl+shift+alt+u"}}, detailNameWidth, w, false, false),
+			m.detailRow(targetRow{target: revier.TargetView{Name: "a-long-target-name", Key: "ctrl+shift+alt+u"}}, columnOf(nil, 0), w, false, false),
 			agentLines(m.spun(), long, nil, w, true, false, true, false),
 			agentLines(m.spun(), long, nil, w, true, false, true, true),
 		}
@@ -349,13 +349,25 @@ func TestWrapPathBreaksAfterASlash(t *testing.T) {
 func TestACutTargetNameKeepsItsEnd(t *testing.T) {
 	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, "", t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
 	row := func(name string) string {
-		return ansi.Strip(m.detailRow(targetRow{target: revier.TargetView{Name: revier.TargetName(name), Key: "ctrl+shift+j", Command: true}}, detailNameWidth, 60, true, false))
+		return ansi.Strip(m.detailRow(targetRow{target: revier.TargetView{Name: revier.TargetName(name), Key: "ctrl+shift+j", Command: true}}, columnOf(nil, 0), 60, true, false))
 	}
 	if got := row("deploy-staging"); !strings.Contains(got, "dep…aging ") {
 		t.Errorf("row = %q, want the name cut to dep…aging", got)
 	}
 	if got := row("tab"); strings.Contains(got, "…") {
 		t.Errorf("row = %q, want a name that fits whole", got)
+	}
+}
+
+// Two names that share their start and their end differ in the middle: the cut
+// that would draw them alike gives way to one that keeps the start.
+func TestNamesThatDifferInTheMiddleAreToldApart(t *testing.T) {
+	names := []string{"test-unit-watch", "test-e2e-watch"}
+	c := columnOf(names, detailNameWidth)
+	for i, want := range []string{"test-uni…", "test-e2e…"} {
+		if got := c.cell(names[i], lipgloss.NewStyle(), lipgloss.NewStyle()); got != want+" " {
+			t.Errorf("%s = %q, want %q", names[i], got, want)
+		}
 	}
 }
 

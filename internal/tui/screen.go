@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -211,14 +212,22 @@ func (m Model) surface() surface {
 	}
 }
 
-// silentRuntime is the name of the runtime when it did not answer the last
-// survey, and empty when it did. No agent shows then, and none is known to be
-// gone.
-func silentRuntime(c *core.Core, r core.Report) string {
-	if c.Runtime == nil || r.Failed[c.Runtime.Name()] == nil {
+// runtimeSilent says why the last survey holds no agent when the runtime could
+// not list, as "hc does not answer", and is empty when it could. No agent shows
+// then, and none is known to be gone. A runtime of a version revier does not
+// work with can run agents too.
+func runtimeSilent(c *core.Core, r core.Report) string {
+	if c.Runtime == nil {
 		return ""
 	}
-	return c.Runtime.Name()
+	name := c.Runtime.Name()
+	switch err := r.Failed[name]; {
+	case err == nil:
+		return ""
+	case errors.Is(err, revier.ErrNoRuntime):
+		return name + " cannot be used here"
+	}
+	return name + " does not answer"
 }
 
 // shape is the shape of the screen in view, the zero one with none.

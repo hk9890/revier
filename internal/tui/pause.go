@@ -319,12 +319,12 @@ func (p *pauseScreen) planRows(sf surface) string {
 // none says why a plan holds no agent.
 func (p *pauseScreen) none(sf surface) string {
 	s := p.scope
-	silent := silentRuntime(sf.core, sf.report)
+	silent := runtimeSilent(sf.core, sf.report)
 	switch {
 	case !sf.settled.Surveyed:
 		return "surveying"
 	case silent != "":
-		return silent + " does not answer, so which agents run is unknown"
+		return silent + ", so which agents run is unknown"
 	case s.OneAgent():
 		return "the last survey of this machine found no such agent"
 	case s.Project != "":
@@ -340,7 +340,7 @@ func (p *pauseScreen) blocks(th theme.Theme, w int) []planBlock {
 	for i, r := range p.rows {
 		names[i] = agentName(r)
 	}
-	nameWidth := planColumn(names, w)
+	column := planColumn(names, w)
 	blocks := newStepBlocks(th, w)
 	for i, r := range p.rows {
 		name := names[i]
@@ -349,14 +349,14 @@ func (p *pauseScreen) blocks(th theme.Theme, w int) []planBlock {
 		switch r.Verb {
 		case core.PauseAsk:
 			op = startOp(th, "running")
-			rows = planRow(th, op, name, state, r.Harness, th.Path, nameWidth, w)
+			rows = planRow(th, op, name, state, r.Harness, th.Path, column, w)
 		case core.PauseSkip:
 			op = skipOp(th, "skip")
-			rows = planRow(th, op, name, state, r.Harness, th.Path, nameWidth, w) + "\n" +
+			rows = planRow(th, op, name, state, r.Harness, th.Path, column, w) + "\n" +
 				hang(strings.Repeat(" ", planRestIndent), r.Reason, w, th.NameDim)
 		default:
 			op = keepOp(th, "paused")
-			rows = planRow(th, op, name, state, r.Harness, th.Path, nameWidth, w)
+			rows = planRow(th, op, name, state, r.Harness, th.Path, column, w)
 		}
 		blocks.add(r.Project, name, op, rows, r.Verb != core.PauseSkip)
 	}

@@ -363,7 +363,7 @@ func (m Model) ruleCount() string {
 	switch {
 	case !m.ready():
 		return th.NameDim.Render("surveying")
-	case m.agents.shown && silentRuntime(m.core, m.report) != "":
+	case m.agents.shown && runtimeSilent(m.core, m.report) != "":
 		return th.NameDim.Render("unknown")
 	case m.agents.shown:
 		all := 0
@@ -445,8 +445,8 @@ func (m Model) ready() bool {
 func (m Model) empty() string {
 	th := *m.theme
 	say := func(s lipgloss.Style, text string) string { return sayIn(s, text, m.listWidth()) }
-	if silent := silentRuntime(m.core, m.report); m.agents.shown && silent != "" {
-		return say(th.NameDim, silent+" does not answer, so which agents run is unknown.")
+	if silent := runtimeSilent(m.core, m.report); m.agents.shown && silent != "" {
+		return say(th.NameDim, silent+", so which agents run is unknown.")
 	}
 	switch {
 	case m.agents.shown && m.agents.filter != "":

@@ -930,7 +930,7 @@ func (s *shutdown) detail(sf surface) string {
 				stated = append(stated, a.State.Harness)
 			}
 		}
-		nameWidth := planColumn(stated, w)
+		column := planColumn(stated, w)
 		blocks := newStepBlocks(th, w)
 		for _, step := range s.plan {
 			op := planOp(th, "close")
@@ -940,12 +940,12 @@ func (s *shutdown) detail(sf surface) string {
 			// A step that closes one agent's own panel is that agent: its
 			// state goes on the step's row, which named it once already.
 			if own := ownAgent(step); own != nil {
-				blocks.add(step.Project, step.Name(), op, planRow(th, op, step.Name(), state(*own), own.State.Activity, th.Path, nameWidth, w), false)
+				blocks.add(step.Project, step.Name(), op, planRow(th, op, step.Name(), state(*own), own.State.Activity, th.Path, column, w), false)
 				continue
 			}
-			rows := planRow(th, op, step.Name(), "", "", th.PathMissing, nameWidth, w)
+			rows := planRow(th, op, step.Name(), "", "", th.PathMissing, column, w)
 			for _, a := range step.Agents {
-				rows += "\n" + planRow(th, "", a.State.Harness, state(a), a.State.Activity, th.Path, nameWidth, w)
+				rows += "\n" + planRow(th, "", a.State.Harness, state(a), a.State.Activity, th.Path, column, w)
 			}
 			blocks.add(step.Project, step.Name(), op, rows, len(step.Agents) == 0)
 		}
