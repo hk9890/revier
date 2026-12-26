@@ -569,6 +569,9 @@ func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName
 
 	inst, found := c.locate(snap, p, i, host, m, bound[name])
 	if !found {
+		if err := c.beingCloned(p); err != nil {
+			return Result{}, err
+		}
 		res := Result{Target: name, Launched: true, Opened: true}
 		if c.Window != nil {
 			res.Before = snap[c.Window.Name()]

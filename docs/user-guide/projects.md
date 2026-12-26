@@ -21,8 +21,7 @@ the current directory and opens it. If the open then fails, the project file
 stays and the error names it: fix the cause and run the command again, or
 delete the file. In the TUI, alt+n takes a path, a name or
 a git URL. In a git checkout, the file records `origin` as `git_url`, and
-`revier open` clones the directory from it when it is missing. The directory
-appears when the clone is complete.
+`revier open` clones the directory from it when it is missing.
 
 The file gives you a workspace with an agent tab:
 

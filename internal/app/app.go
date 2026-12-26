@@ -9,6 +9,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -59,12 +60,14 @@ func CreateProject(ctx context.Context, cfgRoot string, ledger core.Ledger, proj
 
 // Clone clones the repository of a project whose directory is missing, with
 // git's output on out, and reports whether it cloned. git ends on ctx's
-// cancel (checkout.Ensure). The state record has
+// cancel (checkout.Ensure). It holds the clone's lock over git and mise trust: a
+// call that meets another's clone waits for it, says so on out, and uses the
+// directory it then finds. The state record has
 // each clone, and each refusal or failure, with its error (decisions/0151); a
-// clone cancelled before git was done is a cancel there, with no error, and
-// a directory that is there writes nothing.
+// clone cancelled before git was done, or in that wait, is a cancel there, with
+// no error, and a directory that is there writes nothing.
 func Clone(ctx context.Context, ledger core.Ledger, p revier.Project, out io.Writer) (bool, error) {
-	cloned, err := checkout.Ensure(ctx, p, out)
+	cloned, err := cloneAlone(ctx, ledger, p, out)
 	switch {
 	case checkout.Cancelled(ctx, err):
 		ledger.Note(record.Line{Kind: record.KindCloneCancelled, Project: p.Name, Dir: p.Path})
@@ -72,6 +75,18 @@ func Clone(ctx context.Context, ledger core.Ledger, p revier.Project, out io.Wri
 		ledger.Note(record.Line{Kind: record.KindClone, Project: p.Name, Dir: p.Path}.Failed(err))
 	}
 	return cloned, err
+}
+
+func cloneAlone(ctx context.Context, ledger core.Ledger, p revier.Project, out io.Writer) (bool, error) {
+	if ledger.Cloning(p.Path) {
+		_, _ = fmt.Fprintf(out, "another revier is cloning %s; waiting for it\n", p.Path)
+	}
+	release, err := ledger.HoldClone(ctx, p.Path)
+	if err != nil {
+		return false, err
+	}
+	defer release()
+	return checkout.Ensure(ctx, p, out)
 }
 
 // RenameProject moves a project to a new name in the three stores that hold

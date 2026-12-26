@@ -42,6 +42,12 @@ type Ledger interface {
 	// TryTabClose takes the project's tab close lock without a wait, and
 	// reports false when another close of a tab of the project holds it.
 	TryTabClose(p revier.ProjectName) (release func(), ok bool)
+	// HoldClone waits for the lock of a clone into path and returns its
+	// release. A clone holds it until path is ready to start in. It fails
+	// only when ctx ends first.
+	HoldClone(ctx context.Context, path string) (release func(), err error)
+	// Cloning reports, without a wait, whether a clone holds path's lock.
+	Cloning(path string) bool
 	// Record appends one event.
 	Record(e revier.Event)
 	// Note appends one line to the state record: what an operation did,

@@ -41,7 +41,7 @@ func cloning(t *testing.T, path, url string) (Model, func() clonedMsg) {
 	needGit(t)
 	t.Setenv("MISE_STATE_DIR", t.TempDir())
 	m := onTerminal(t, nil, t.TempDir(), 120, 30)
-	m.core.Ledger = ledger.File{}
+	m.core.Ledger = ledger.File{Root: t.TempDir()}
 	m, cmd := m.clone(core.Project{Project: revier.Project{Name: "demo", Path: path, GitURL: url}})
 	return m, func() clonedMsg { return cmd().(clonedMsg) }
 }
@@ -121,7 +121,7 @@ func TestTheCloneEndsWithTheSurface(t *testing.T) {
 	life, end := context.WithCancel(t.Context())
 	defer end()
 	m := onTerminal(t, nil, t.TempDir(), 120, 30).WithLife(life)
-	m.core.Ledger = ledger.File{}
+	m.core.Ledger = ledger.File{Root: t.TempDir()}
 	_, cmd := m.clone(core.Project{Project: revier.Project{Name: "demo", Path: filepath.Join(dir, "demo"), GitURL: filepath.Join(dir, "origin.git")}})
 	done := make(chan tea.Msg, 1)
 	go func() { done <- cmd() }()
@@ -137,7 +137,7 @@ func TestTheCloneEndsWithTheSurface(t *testing.T) {
 func TestACancelledCloneEndsGit(t *testing.T) {
 	dir, running := sleepingGit(t)
 	m := onTerminal(t, nil, t.TempDir(), 120, 30).WithLife(t.Context())
-	m.core.Ledger = ledger.File{}
+	m.core.Ledger = ledger.File{Root: t.TempDir()}
 	m, cmd := m.clone(core.Project{Project: revier.Project{Name: "demo", Path: filepath.Join(dir, "demo"), GitURL: filepath.Join(dir, "origin.git")}})
 	done := make(chan tea.Msg, 1)
 	go func() { done <- cmd() }()

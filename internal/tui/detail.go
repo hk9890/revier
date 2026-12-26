@@ -350,8 +350,8 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	// red path already says it.
 	// A file that did not load has no path to be missing and nothing to
 	// clone into: what is wrong with it is the reason printed above.
-	// A clone that runs is said also once a survey finds the directory there:
-	// mise still trusts it, or another revier cloned it first.
+	// git makes the directory as it starts, so a clone that runs is said
+	// also once a survey finds the directory there.
 	if m.cloning == v.Project.Name || !v.PathExists && !v.Held() && v.Invalid == "" {
 		if !v.PathExists {
 			b.WriteString(th.PathMissing.Render(clipTo("Directory is not on "+m.here(), w)))

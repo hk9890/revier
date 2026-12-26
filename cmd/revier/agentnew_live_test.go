@@ -240,10 +240,14 @@ func threeAgentsAtOnce(t *testing.T) {
 // returned path, is not on this machine; its git_url is a bare repository.
 func uncloned(t *testing.T) string {
 	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("MISE_STATE_DIR", t.TempDir())
 	work(t)
 	reboot(t)
 	origin := bareRepo(t)
-	t.Setenv("MISE_STATE_DIR", t.TempDir())
 	file := filepath.Join(config.ProjectsDir(os.Getenv("REVIER_CONFIG_HOME")), "work.toml")
 	body, err := os.ReadFile(file)
 	if err != nil {
@@ -279,30 +283,51 @@ func TestAgentNewNoFocusClonesAMissingCheckout(t *testing.T) {
 	}
 }
 
-// A SIGTERM during the clone ends git, and nothing of the clone stays, also what
-// git keeps when it is ended while it writes the files.
-func TestAnEndedAgentNewLeavesNothingOfItsClone(t *testing.T) {
+// A SIGTERM during the clone ends the command once git has cleaned up, as the
+// clone's lock holds until then. One while mise trusts the checkout ends mise.
+func TestASIGTERMEndsAnAgentNewThatClones(t *testing.T) {
 	path := uncloned(t)
+	noView(t)
 	bin := filepath.Join(t.TempDir(), "revier")
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
-	filling := filepath.Join(t.TempDir(), "filling")
-	testenv.Tool(t, "git", "for last; do :; done\nmkdir \"$last\" && touch '"+filling+"'\nexec sleep 600")
-	asked := exec.Command(bin, "agent", "new", "-p", "work", "--no-focus")
-	if err := asked.Start(); err != nil {
-		t.Fatal(err)
+	reached := filepath.Join(t.TempDir(), "reached")
+	endAtReached := func() {
+		t.Helper()
+		_ = os.Remove(reached)
+		asked := exec.Command(bin, "agent", "new", "-p", "work", "--no-focus")
+		if err := asked.Start(); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- asked.Wait() }()
+		t.Cleanup(func() { _ = asked.Process.Kill() })
+		testenv.Eventually(t, "the clone's step", func() bool { _, err := os.Stat(reached); return err == nil })
+		if err := asked.Process.Signal(syscall.SIGTERM); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case err := <-done:
+			if err == nil {
+				t.Error("the ended command reported no error")
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatal("the command runs on after the SIGTERM")
+		}
 	}
-	t.Cleanup(func() { _ = asked.Process.Kill() })
-	testenv.Eventually(t, "git filling a directory", func() bool { _, err := os.Stat(filling); return err == nil })
-	if err := asked.Process.Signal(syscall.SIGTERM); err != nil {
-		t.Fatal(err)
+
+	testenv.Tool(t, "git", "for last; do :; done\nmkdir \"$last\"\ntrap 'sleep 0.3; rmdir \"$last\"; exit 1' TERM\ntouch '"+reached+"'\nsleep 600 &\nwait")
+	endAtReached()
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("stat %s: %v, want the command to end after git removed it", path, err)
 	}
-	if err := asked.Wait(); err == nil {
-		t.Error("the ended command reported no error")
-	}
-	if entries, err := os.ReadDir(filepath.Dir(path)); err != nil || len(entries) != 0 {
-		t.Errorf("where the checkout would be: %v, %v; want nothing", entries, err)
+
+	testenv.Tool(t, "git", "for last; do :; done\nmkdir \"$last\"")
+	testenv.Tool(t, "mise", "touch '"+reached+"'\nexec sleep 600")
+	endAtReached()
+	if all := instances(t); len(all) != 0 {
+		t.Errorf("instances = %+v, want nothing started", all)
 	}
 }
 
@@ -345,6 +370,7 @@ func TestConcurrentAgentsInAnUnclonedProjectAllStart(t *testing.T) {
 func TestConcurrentAgentsInAClosedProjectMakeOneWorkspace(t *testing.T) {
 	work(t)
 	reboot(t)
+	noView(t)
 	threeAgentsAtOnce(t)
 	if all := instances(t); len(all) != 1 || len(all[0].Panels) != 8 {
 		t.Errorf("instances = %+v, want one: the layout's agent and shell, and those of three tabs", all)

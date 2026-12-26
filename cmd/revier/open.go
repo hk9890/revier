@@ -14,7 +14,9 @@ import (
 	"syscall"
 
 	usecase "github.com/hk9890/revier/internal/app"
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/procgroup"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -78,21 +80,22 @@ func (a *app) openProject(ctx context.Context, name string, attach bool) error {
 	if err != nil {
 		return err
 	}
-	home, _ := p.Home()
-	open, err := core.Open(p, func() (bool, error) {
-		return a.core.Running(ctx, p, home.Name)
-	})
-	if err != nil {
-		return err
-	}
-	if open == core.OpenClone {
-		var cancel context.CancelFunc
-		if ctx, cancel, err = a.clone(ctx, p, os.Stderr); err != nil {
+	var ref revier.TargetRef
+	err = a.onCheckout(ctx, os.Stderr, func(ctx context.Context) error {
+		p, _ = a.project(p.Name)
+		home, _ := p.Home()
+		open, err := core.Open(p, func() (bool, error) {
+			return a.core.Running(ctx, p, home.Name)
+		})
+		if err != nil {
 			return err
 		}
-		defer cancel()
-	}
-	ref, _, err := a.goTarget(ctx, p, home.Name)
+		if open == core.OpenClone {
+			return core.MissingCheckout{Project: p}
+		}
+		ref, _, err = a.goTarget(ctx, p, home.Name)
+		return err
+	})
 	if err != nil {
 		return err
 	}
@@ -105,24 +108,49 @@ func (a *app) openProject(ctx context.Context, name string, attach bool) error {
 	return nil
 }
 
-// clone clones p's missing checkout with git's output on out
-// (checkout.Ensure), and returns the context for what follows. The clone runs
-// without a deadline. The host calls after it still need one, and the one set at
-// startup may have been spent waiting for git. An interrupt or a SIGTERM ends
-// git first, so that nothing of the clone stays.
-func (a *app) clone(ctx context.Context, p core.Project, out io.Writer) (context.Context, context.CancelFunc, error) {
-	walk, stop := interruptible(ctx, nil)
+// onCheckout runs start, and runs it again after each clone, or wait for
+// another's, that a core.MissingCheckout of it asks for. git's output goes to
+// out. The clone runs without a deadline. The host calls after it still need
+// one, and the one set at startup may have been spent waiting for git.
+func (a *app) onCheckout(ctx context.Context, out io.Writer, start func(context.Context) error) error {
+	for {
+		err := start(ctx)
+		missing, ok := errors.AsType[core.MissingCheckout](err)
+		if !ok {
+			return err
+		}
+		if err := a.clone(ctx, missing.Project, out); err != nil {
+			return err
+		}
+		after, cancel := context.WithTimeout(context.Background(), commandWait)
+		defer cancel()
+		ctx = after
+	}
+}
+
+// clone clones p, or waits for the clone of another revier, and reads the
+// project files again: a clone takes minutes, and p may be gone from them or
+// have moved since. An interrupt or a SIGTERM ends git or mise first and then
+// the command: the clone's lock holds until git has removed what it cloned.
+func (a *app) clone(ctx context.Context, p core.Project, out io.Writer) error {
+	ctx, stop := signal.NotifyContext(context.WithoutCancel(ctx), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	cloning, end := signal.NotifyContext(walk, syscall.SIGTERM)
-	defer end()
-	if _, err := usecase.Clone(cloning, a.core.Ledger, p.Project, out); err != nil {
-		return nil, nil, err
+	defer context.AfterFunc(ctx, procgroup.KillAll)()
+	if _, err := usecase.Clone(ctx, a.core.Ledger, p.Project, out); err != nil {
+		return err
 	}
-	if cloning.Err() != nil {
-		return nil, nil, fmt.Errorf("%s is cloned; interrupted before it opened", p.Name)
+	if ctx.Err() != nil {
+		return fmt.Errorf("%s is cloned; interrupted before anything started", p.Name)
 	}
-	after, cancel := context.WithTimeout(context.Background(), commandWait)
-	return after, cancel, nil
+	_, projects, err := config.Load(a.cfgRoot)
+	if err != nil {
+		return err
+	}
+	if now, ok := core.ProjectNamed(projects, p.Name); !ok || now.Path != p.Path {
+		return fmt.Errorf("%s is cloned to %s, but no project %s has that directory now, so nothing started", p.Name, p.Path, p.Name)
+	}
+	a.projects = projects
+	return nil
 }
 
 // attach ends the command with this terminal on the instance: the process

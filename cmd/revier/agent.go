@@ -77,7 +77,7 @@ beside the new agent, and a line on stderr says so; the next revier open shows
 it. A missing checkout is cloned first, from the git_url of the project file:
 that can take minutes, and git's output goes to stderr. git cannot ask for a
 password or a host key there, and the command fails where it would: revier open
-in a terminal lets it ask.
+in a terminal lets it ask. A clone that another revier runs is waited for.
 With --panel in a window that is no project's open workspace, it opens what
 [terminal] outside says: a plain shell tab beside the window, the agent in
 the window's directory, or nothing. An agent that cannot be focused is ended
@@ -647,15 +647,11 @@ func (a *app) agentTab(ctx context.Context, project, panel, dir string, r core.R
 		return err
 	}
 	req.Resume, req.NoFocus, req.Outside = r, noFocus, a.cfg.OutsideKey(r.Agent)
-	placed, err := a.core.PlaceTab(ctx, a.projects, req)
-	if missing, ok := errors.AsType[core.MissingCheckout](err); ok {
-		var cancel context.CancelFunc
-		if ctx, cancel, err = a.clone(ctx, missing.Project, checkout.Unattended{Writer: os.Stderr}); err != nil {
-			return err
-		}
-		defer cancel()
+	var placed core.PlacedTab
+	err = a.onCheckout(ctx, checkout.Unattended{Writer: os.Stderr}, func(ctx context.Context) (err error) {
 		placed, err = a.core.PlaceTab(ctx, a.projects, req)
-	}
+		return err
+	})
 	if placed.Address != "" {
 		_, _ = fmt.Fprintln(a.out, placed.Address)
 	}

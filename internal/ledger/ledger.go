@@ -1,6 +1,6 @@
-// Package ledger is the state file, the event file, the state record and the
-// press locks, one per project and one of the popup, as the core uses them: the
-// one implementation of core.Ledger outside a test.
+// Package ledger is the state file, the event file, the state record, the press
+// locks, one per project and one of the popup, the tab close locks and the clone
+// locks, as the core uses them: the one implementation of core.Ledger outside a test.
 //
 // It is the one caller of state.Load and state.Update outside a test, so
 // every state write takes the state lock in File.Update, and File.Update
@@ -10,6 +10,7 @@ package ledger
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -214,6 +215,36 @@ func (f File) TryTabClose(p revier.ProjectName) (release func(), ok bool) {
 		return func() {}, true
 	}
 	return func() { fsutil.Unlock(lock) }, true
+}
+
+// HoldClone takes the lock of a clone into path, a flock on one file per path
+// under the root, so a crash releases it. It waits for another clone to release
+// it, and returns an error only when ctx ends first.
+//
+// A lock file that cannot be opened or locked must not cost the clone, so the
+// clone runs unguarded. That writes "clone lock" with root, path and err through
+// logging.Repeat, once per path, and the first lock taken for that path after it
+// "clone lock: recovered" with root and path.
+func (f File) HoldClone(ctx context.Context, path string) (release func(), err error) {
+	lock, _, err := fsutil.Lock(ctx, f.cloneLock(path), 0o644)
+	if cause := ctx.Err(); cause != nil && errors.Is(err, cause) {
+		return nil, fmt.Errorf("%s: another clone holds its lock: %w", path, cause)
+	}
+	logging.Repeat("clone lock:"+path, "clone lock", err, "root", f.Root, "path", path)
+	if err != nil {
+		return func() {}, nil
+	}
+	return func() { fsutil.Unlock(lock) }, nil
+}
+
+// Cloning reports whether a clone holds path's lock. One that runs unguarded is
+// not seen.
+func (f File) Cloning(path string) bool { return fsutil.Locked(f.cloneLock(path)) }
+
+// cloneLock names path's lock file by a digest: a path can be longer than a
+// file name.
+func (f File) cloneLock(path string) string {
+	return filepath.Join(f.Root, "clone-locks", fmt.Sprintf("%x.lock", sha256.Sum256([]byte(filepath.Clean(path)))))
 }
 
 // Update applies a change to the state on disk and returns the state after

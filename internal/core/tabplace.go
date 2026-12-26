@@ -64,7 +64,7 @@ type PlacedTab struct {
 
 // PlaceTab opens the tab req asks for in the open workspace the core places
 // it in. A workspace that is not open is refused with ErrNotOpen, unless NoFocus
-// starts it (openUnshown), which a checkout to clone first refuses with
+// starts it (openUnshown), which a checkout that is not whole refuses with
 // MissingCheckout. The place is the owner of Panel; or the project req names,
 // else the one Dir is in, or without Dir the one Cwd is in, with req's target or the
 // kind's. A Panel that no project's workspace holds gets what Outside says, with

@@ -402,6 +402,31 @@ func TestACorruptStateFileIsLogged(t *testing.T) {
 	})
 }
 
+// One clone holds a path's lock at a time, however the path is written, and
+// Cloning sees it without taking it. A wait ends with its context.
+func TestHoldCloneHoldsOnePath(t *testing.T) {
+	f := ledger.File{Root: t.TempDir()}
+	if f.Cloning("/src/demo") {
+		t.Error("Cloning = true before any clone")
+	}
+	release, err := f.HoldClone(t.Context(), "/src/demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.Cloning("/src/demo/") || f.Cloning("/src/other") {
+		t.Errorf("Cloning = %v, and %v of another path; want true and false", f.Cloning("/src/demo/"), f.Cloning("/src/other"))
+	}
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := f.HoldClone(ended, "/src/demo"); !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v, want the wait to end with its context", err)
+	}
+	release()
+	if f.Cloning("/src/demo") {
+		t.Error("Cloning = true after the release")
+	}
+}
+
 // One press holds a project's lock at a time. A wait ends with its context,
 // another project is not held back, and a release frees the lock.
 func TestHoldPressHoldsOneProject(t *testing.T) {
