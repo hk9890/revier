@@ -640,3 +640,23 @@ func TestTheConfigCursorFollowsADuplicateTargetThatMoves(t *testing.T) {
 		t.Errorf("config.toml =\n%s\nwant the target the cursor was on gone\nfooter: %s", got, footer(m))
 	}
 }
+
+// Of two targets that read the same, the cursor stays on the second when that
+// one is changed: the first is the good one.
+func TestTheConfigCursorStaysOnATwinThatChanges(t *testing.T) {
+	m, root := targetsSurfaceOver(t, editorTarget+editorTarget)
+	m = onTargetRow(m, 1)
+	m = rewritten(t, m, root, editorTarget+strings.Replace(editorTarget, `"idea"`, `"code"`, 1))
+	if row := selectedRow(t, m); !strings.Contains(row, "invalid") {
+		t.Errorf("cursor on %q, want it on the second, refused target:\n%s", row, screen(m))
+	}
+}
+
+// A file that lost every target leaves the cursor on a row the screen has.
+func TestTheConfigCursorHasARowOnceTheTargetsAreGone(t *testing.T) {
+	m, root := targetsSurface(t)
+	m = rewritten(t, onTargetRow(m, 2), root, "")
+	if row := selectedRow(t, m); !strings.Contains(row, "Filter") {
+		t.Errorf("cursor on %q, want the last row left", row)
+	}
+}

@@ -293,6 +293,7 @@ type configPlace struct {
 	filter int            // the index of the default filter's row then
 	target *revier.Target // the shared target of the row, nil for none
 	nth    int            // how many targets of its name stand over it
+	twin   bool           // another target reads the same
 	tag    *catalogRow    // its tag, nil for none
 }
 
@@ -301,6 +302,7 @@ func (cs *configScreen) place(sf surface) configPlace {
 	if i, ok := cs.targetRow(sf); ok {
 		p.target = &sf.targets[i]
 		p.nth = len(sameName(sf.targets[:i], p.target.Name))
+		p.twin = readTwice(sf.targets, *p.target)
 	}
 	if tag, ok := cs.tagRow(sf); ok {
 		p.tag = &tag
@@ -330,18 +332,26 @@ func (cs *configScreen) follow(sf surface, was configPlace) {
 	case was.target != nil:
 		// config.toml can hold a name twice, which revier refuses on the second:
 		// a target that changed is then the one in its place among them.
-		if i := targetIndex(sf.targets, *was.target); i >= 0 && targetIndex(sf.targets[i+1:], *was.target) < 0 {
+		if i := targetIndex(sf.targets, *was.target); i >= 0 && !was.twin && !readTwice(sf.targets, *was.target) {
 			cs.row = int(configRows) + i
 			return
 		}
 		if same := sameName(sf.targets, was.target.Name); len(same) > 0 {
 			cs.row = int(configRows) + same[min(was.nth, len(same)-1)]
+			return
 		}
+		cs.row = min(cs.row, last)
 		return
 	case was.row < int(configRows):
 		return
 	}
 	cs.row = min(max(cs.filterRow(sf)+was.row-was.filter, cs.addTargetRow(sf)), last)
+}
+
+// readTwice reports whether two of targets are the same as t.
+func readTwice(targets []revier.Target, t revier.Target) bool {
+	i := targetIndex(targets, t)
+	return i >= 0 && targetIndex(targets[i+1:], t) >= 0
 }
 
 // sameName is the indices of the targets called name.
