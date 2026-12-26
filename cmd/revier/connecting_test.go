@@ -9,8 +9,6 @@ import (
 
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
-
-	"github.com/hk9890/revier/internal/testenv"
 )
 
 // A visit draws on the alternate screen from its first byte to its last, also
@@ -45,47 +43,37 @@ func onPage(t *testing.T) (page *connecting, master *os.File, left <-chan struct
 	return page, master, leaves
 }
 
-// typeOn types keys at master.
-func typeOn(t *testing.T, master *os.File, keys string) {
-	t.Helper()
-	if _, err := master.WriteString(keys); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // Until the machine's surface draws, the greeting before it included, no key
 // reaches ssh, what the login shell there prints is not shown, and Esc leaves.
 // From its first output on every key is ssh's, Esc too.
 func TestTheKeysAreThePagesUntilTheMachinesSurfaceDraws(t *testing.T) {
-	page, master, left := onPage(t)
-	typeOn(t, master, "early")
+	page, _, _ := onPage(t)
+	take := func(keys string) {
+		t.Helper()
+		if page.typed([]byte(keys)) {
+			t.Errorf("%q left the page", keys)
+		}
+	}
+	take("early")
 	if _, err := page.Write([]byte("message of the day")); err != nil || page.shown.Load() {
 		t.Errorf("the page went at the output of a login shell: %v", err)
 	}
 	page.greeted.Store(true)
-	testenv.Eventually(t, "the page has read the early keys", func() bool {
-		n, err := unix.IoctlGetInt(int(page.in.Fd()), unix.TIOCINQ)
-		return err == nil && n == 0
-	})
+	take("greeted")
 	if _, err := page.Write([]byte("surface")); err != nil {
 		t.Fatal(err)
 	}
-	typeOn(t, master, "\x1b[A")
-	typeOn(t, master, "\x1b\r")
+	take("\x1b\r")
 	got := make([]byte, 64)
-	n, err := page.keys.Read(got)
-	if err != nil || !strings.HasPrefix(string(got[:n]), "\x1b[A") {
+	if n, err := page.keys.Read(got); err != nil || string(got[:n]) != "\x1b\n" {
 		t.Errorf("ssh read %q, %v; want the keys typed after the surface drew alone", got[:n], err)
 	}
-	select {
-	case <-left:
-		t.Error("a key on the machine's surface ended the visit")
-	default:
-	}
 
-	page, master, left = onPage(t)
+	page, master, left := onPage(t)
 	page.greeted.Store(true)
-	typeOn(t, master, "\x1b")
+	if _, err := master.WriteString("\x1b"); err != nil {
+		t.Fatal(err)
+	}
 	select {
 	case <-left:
 	case <-time.After(10 * time.Second):

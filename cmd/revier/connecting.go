@@ -151,14 +151,24 @@ func (c *connecting) watch(leave func()) {
 			// The terminal is gone, and ssh does not see that.
 			leave()
 			return
-		case c.shown.Load():
-			_, _ = c.master.Write(b[:n])
-		case leavesConnecting(b[:n]):
-			c.left.Store(true)
+		case c.typed(b[:n]):
 			leave()
 			return
 		}
 	}
+}
+
+// typed takes keys, as one read gave them, and reports whether the person left
+// with them.
+func (c *connecting) typed(keys []byte) (left bool) {
+	switch {
+	case c.shown.Load():
+		_, _ = c.master.Write(keys)
+	case leavesConnecting(keys):
+		c.left.Store(true)
+		return true
+	}
+	return false
 }
 
 // leavesConnecting reports whether keys, as one read gave them, hold ctrl+c or
