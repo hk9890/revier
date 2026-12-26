@@ -14,7 +14,9 @@ import (
 // colours or 16 gets the palette index revier has always drawn each colour
 // with, chosen as termenv chose it. The renderer's own choice is darker for
 // the greys, and black for the hover row in 16 colours, where a dark terminal
-// does not show it.
+// does not show it. Two colours are chosen apart, as termenv's do not say what
+// they mean: the red of what needs the user (attentionRed), and latte's yellow
+// in 16 colours.
 func (t Theme) In(p colorprofile.Profile) Theme {
 	in := fromFlavor(t.Name, flavors[t.Name], t.Glyphs, p)
 	in.Spinner = t.Spinner

@@ -94,7 +94,8 @@ wait prints the status it ended on, and with --json the id of the
 conversation the agent holds as well: how a script learns it for an agent
 that agent new --no-focus started. On a panel that is not an agent's, such as
 the one agent new --no-focus prints before its harness has started, wait
-waits for the harness to start, within --timeout.
+waits for the harness to start, within --timeout. It fails at once when the
+panel's program ended.
 
 prompt types one line and submits it, and returns once an agent at rest has
 started on it, so

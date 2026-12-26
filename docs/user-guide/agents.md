@@ -97,7 +97,8 @@ named agents, both name the default agent, the one that runs no named agent.
   timeout from a failure. On a panel address that is not an agent's yet, such
   as the one `agent new --no-focus` prints, `wait` first waits for an agent to
   start in the panel, within the same `--timeout`, so you can run it at once.
-  Without `--timeout`, a panel where no agent starts holds the wait for good.
+  Without `--timeout`, a panel that stays a shell holds the wait for good. When
+  the panel's program ended, `wait` fails at once.
   With `--json`, `wait` also prints the id of the conversation the agent
   holds, such as `{"status": "idle", "session": "..."}`. It is the id when
   the wait ends: Claude Code starts another conversation on `/clear`. A

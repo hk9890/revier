@@ -36,9 +36,9 @@ var (
 	// a prompt picks the highlighted option instead.
 	ErrBlocked = errors.New("agent is waiting for an answer")
 
-	// ErrAgentGone means the agent a wait or a prompt was following is no
-	// longer in its panel: it exited, or its panel is closed. What follows it
-	// says which.
+	// ErrAgentGone means the agent a wait or a prompt was following, or an
+	// address names by its panel, is no longer there: it exited, or its panel
+	// is closed. What follows it says which.
 	ErrAgentGone = errors.New("the agent is gone")
 
 	// ErrNoMessage means nothing here can say what the agent said last: its
@@ -463,7 +463,8 @@ func (c *Core) Wait(ctx context.Context, a Agent, until []revier.Status) (revier
 // panel of a new agent tab is a shell until then, so a panel that is not an
 // agent's is looked up again, every pollEvery, until ctx ends, and the refusal
 // it ended on is returned. Only a panel address is refused with ErrNotAgent: an
-// address with no agent in it fails at once.
+// address with no agent in it fails at once, and so does a panel whose program
+// ended.
 func (c *Core) StartedAgent(ctx context.Context, p Project, addr string) (Agent, error) {
 	var notAgent error
 	for {
