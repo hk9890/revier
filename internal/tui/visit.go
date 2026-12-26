@@ -257,7 +257,8 @@ func (m Model) back(msg backMsg) (tea.Model, tea.Cmd) {
 		why = noRevier{why}
 	}
 	// Logs "machine: lost" at Warn with machine and err: the surface of
-	// another machine ended by itself, or never came up.
+	// another machine ended by itself, or never came up. A visit that this desktop
+	// could not begin writes the "tui" error of the footer in its place.
 	slog.Warn("machine: lost", "machine", msg.host, "err", why)
 	m.machines.lost(msg.host, why, status == FailedThere)
 	m.redial = msg.host
