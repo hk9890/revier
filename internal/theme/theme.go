@@ -345,6 +345,12 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 	if sameColor(yellow.GetForeground(), red.GetForeground()) {
 		yellow = lipgloss.NewStyle().Foreground(ansi.Yellow)
 	}
+	// In 16 colours every Catppuccin peach falls on bright red: a match is
+	// underlined there, so its letters do not read as an alarm.
+	match := accent(f.Peach()).Bold(true)
+	if sameColor(match.GetForeground(), red.GetForeground()) {
+		match = fg(f.Text()).Bold(true).Underline(true)
+	}
 	// A dim name, a note and a label are a step under the text colour.
 	dim := min(first+2, len(ladder)-2)
 	lifts := []lift{
@@ -357,7 +363,7 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 		Header:      fg(f.Text()).Bold(true),
 		Heading:     fg(f.Blue()).Bold(true),
 		Count:       fg(step(first)),
-		Match:       accent(f.Peach()).Bold(true),
+		Match:       match,
 		Accent:      fg(f.Mauve()),
 		Cursor:      lipgloss.NewStyle().Foreground(c(f.Mauve())).Background(c(f.Surface1())).Bold(true),
 		Hover:       lipgloss.NewStyle().Background(c(f.Surface0())),

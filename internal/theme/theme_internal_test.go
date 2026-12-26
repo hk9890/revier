@@ -59,7 +59,7 @@ func TestA256Or16ColourTerminalGetsTheIndexRevierAlwaysDrew(t *testing.T) {
 }
 
 // Red is the colour of what needs the user, in every flavour and any number
-// of colours: never a grey, nor the colour of a name or a warning.
+// of colours: never a grey, nor the colour of a name, a warning or a match.
 func TestAttentionIsRedInEveryProfile(t *testing.T) {
 	for _, name := range Themes() {
 		th, err := Lookup(name, DefaultGlyphs)
@@ -78,7 +78,7 @@ func TestAttentionIsRedInEveryProfile(t *testing.T) {
 				t.Errorf("%s %s in 256 colours = %v, want a colour of the cube", name, role, got)
 			}
 			for _, in := range []Theme{in256, in16} {
-				for other, s := range map[string]lipgloss.Style{"ProjectName": in.ProjectName, "Warning": in.Warning, "PathMissing": in.PathMissing} {
+				for other, s := range map[string]lipgloss.Style{"ProjectName": in.ProjectName, "Warning": in.Warning, "PathMissing": in.PathMissing, "Match": in.Match} {
 					if sameColor(of(in).GetForeground(), s.GetForeground()) {
 						t.Errorf("%s: %s is the %s colour %v", name, role, other, s.GetForeground())
 					}
