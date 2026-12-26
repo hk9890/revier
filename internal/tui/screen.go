@@ -126,7 +126,7 @@ type outcome struct {
 	err    error  // the footer's from now on; sf.err leaves the one that stands
 	scroll int    // the lines the body moves; -allRows is its top
 	then   effect // what the surface does next, nil for nothing
-	spins  bool   // a save of this screen runs: the spinner starts
+	spins  bool   // a save or a pause of this screen runs: the spinner starts
 }
 
 // effect is one thing a screen asks of the surface: a plain value declared

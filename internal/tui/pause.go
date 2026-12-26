@@ -39,7 +39,10 @@ type pauseScreen struct {
 	row    int
 	list   choiceList
 	asking bool
-	back   screen
+	// reading is a body the reader scrolled, which stays where they left it
+	// until the cursor moves.
+	reading bool
+	back    screen
 }
 
 // pausedMsg is a pause's answer.
@@ -120,12 +123,13 @@ func (p *pauseScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case !p.asking && key.Matches(msg, sf.keys.Back):
 		res.then = goes{to: p.back}
 	case !p.asking && key.Matches(msg, sf.keys.Up) && p.offered(sf):
-		p.row = max(p.row-1, 0)
+		p.row, p.reading = max(p.row-1, 0), false
 	case !p.asking && key.Matches(msg, sf.keys.Down):
-		p.row = min(p.row+1, pauseCancelRow)
+		p.row, p.reading = min(p.row+1, pauseCancelRow), false
 	case !p.asking && key.Matches(msg, sf.keys.Enter):
 		return p.enter(sf)
 	default:
+		p.reading = true
 		res.scroll, _ = sf.keys.move(msg, func(int) int { return sf.page })
 	}
 	return res, nil
@@ -223,15 +227,21 @@ func (p *pauseScreen) header(sf surface) header {
 
 // body is the choices. With no pane, the plan under them can be longer than
 // the body, and scrolls as the help does: a survey arriving under the reader
-// must not move it.
+// must not move it. Until the reader scrolls, the cursor's row is in view.
 func (p *pauseScreen) body(sf surface) bodyText {
-	return bodyText{text: p.choices(sf), offset: sf.offset, more: true}
+	text, offset := p.choices(sf), sf.offset
+	if !p.asking && !p.reading {
+		at := p.list.first + p.row
+		offset = inViewOverMore(text, offset, at, at, sf.room)
+	}
+	return bodyText{text: text, offset: offset, more: true}
 }
 
 // mouse is the wheel, which scrolls the body, and a click on a choice, which
 // puts the cursor on it. The second one of a double click is Enter, unless a
 // survey took the cursor off the choice since the first.
 func (p *pauseScreen) mouse(sf surface, at pointing) (outcome, tea.Cmd) {
+	p.reading = true
 	if at.over.kind != hoverChoice {
 		return outcome{err: sf.err, scroll: at.wheel}, nil
 	}

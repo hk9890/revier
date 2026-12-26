@@ -351,3 +351,25 @@ func TestAPauseWhileTheRuntimeIsSilentClaimsNoAgentIsGone(t *testing.T) {
 		t.Errorf("pane = %q, want that rt does not answer", p)
 	}
 }
+
+// On a terminal too short for the choices, the one the cursor is on stays in
+// view over the line that says more is below.
+func TestAShortPauseConfirmKeepsItsCursorInView(t *testing.T) {
+	for h := 8; h <= 14; h++ {
+		for _, title := range []string{"agent busy", "agent idle"} {
+			m, rt := pauseWorld(t)
+			rt.Retitle("1", title)
+			m, _ = press(survey(resize(m, 80, h)), "alt+p")
+			for i, k := range []string{"", "down", "up", "pgdown", "down"} {
+				if k != "" {
+					m, _ = press(m, k)
+				}
+				// Up scrolls a plan that locks the cursor on Cancel.
+				scrolls := k == "pgdown" || k == "up" && title == "agent idle"
+				if body := strings.Join(rows(m), "\n"); !scrolls && !strings.Contains(body, theme.Default().Glyphs.Cursor) {
+					t.Errorf("height %d, %s, press %d %q: rows = %q, want the cursor in them", h, title, i, k, body)
+				}
+			}
+		}
+	}
+}
