@@ -321,3 +321,29 @@ func TestAnEditOfTheSharedTargetsKeepsTheViewFromAway(t *testing.T) {
 		t.Errorf("web after the edit = %+v, want it asked of the desktop still", web)
 	}
 }
+
+// A target refused only for a desktop elsewhere is refused on the screens too,
+// which that desktop shows: the project's own command, and a shared remote part.
+func TestARefusalFromAwayReachesTheScreens(t *testing.T) {
+	const cfg = sharedConfig + "\n[[target]]\nname = \"far\"\n  [target.remote.runtime]\n  launch = [\"sh\"]\n"
+	root := projectsRoot(t, cfg, map[string]string{"demo.toml": "path = \"/tmp/demo\"\n\n[[target]]\nname = \"mine\"\n  [target.command]\n  run = [\"true\"]\n"})
+	config.WorkForDesktop()
+	t.Cleanup(config.WorkForThisMachine)
+	c, projects, err := config.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, err := config.ReadProject(config.ProjectFile(root, "demo"), c.Inherited())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pt := range text.Targets {
+		if refused := pt.Refused != nil; refused != (pt.Target.Name == "mine") {
+			t.Errorf("%s: refused = %v, want mine alone refused", pt.Target.Name, pt.Refused)
+		}
+	}
+	refused := config.SharedRefusals(projects, c.Targets, c.Inherited())
+	if n := len(refused); refused[n-1] == nil || refused[0] != nil {
+		t.Errorf("shared refusals = %v, want far, the last, alone", refused)
+	}
+}

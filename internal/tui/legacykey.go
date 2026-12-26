@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strings"
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
@@ -23,8 +24,12 @@ type keyPress struct {
 // pressedKey is a press as it reaches the screens.
 func pressedKey(k tea.KeyPressMsg) keyPress { return keyPress{KeyPressMsg: k} }
 
-// pastedText is a paste as it reaches the screens.
-func pastedText(text string) keyPress { return keyPress{pasted: true, paste: text} }
+// pastedText is a paste as it reaches the screens. A line copied with its
+// newline is pasted without it: a text field turns the newline into a space,
+// which nobody sees at the end of a name.
+func pastedText(text string) keyPress {
+	return keyPress{pasted: true, paste: strings.Trim(text, "\r\n")}
+}
 
 // input is the message a text field takes for the press.
 func (k keyPress) input() tea.Msg {

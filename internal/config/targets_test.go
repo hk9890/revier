@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -272,6 +273,65 @@ name = "web"
 		edit.Key = []string{"ctrl-shift-h", "ctrl-shift-u"}[i%2]
 		if _, err := config.ReplaceTarget(root, 0, shared, config.TargetEdit{Target: edit, PanelFrom: []int{0, 1}}); err != nil {
 			t.Fatalf("ReplaceTarget(home) = %v, want it written", err)
+		}
+	}
+}
+
+// A shared target is refused for what config.toml itself makes wrong: its own
+// rules, or that no project can use it as it is there. What one project's file
+// breaks, mends or leaves out is that project's.
+func TestSharedRefusalsNamesOnlyWhatConfigTomlBreaks(t *testing.T) {
+	const plain = "path = \"/tmp/demo\"\n"
+	web := func(key string) string {
+		return "\n[[target]]\nname = \"web\"\nkey = \"" + key + "\"\n  [target.command]\n  run = [\"true\"]\n"
+	}
+	keyed := func(name string) string {
+		return plain + "\n[[target]]\nname = \"" + name + "\"\nkey = \"ctrl-w\"\n"
+	}
+	notes := func(realization string) string {
+		return plain + "\n[[target]]\nname = \"notes\"\n" + realization
+	}
+	const (
+		tab   = "  [target.runtime]\n  inside = \"home\"\n  launch = [\"nvim\"]\n"
+		repo  = "\n[[target]]\nname = \"repo\"\n  [target.command]\n  run = [\"open\", \"{{.GitURL}}\"]\n"
+		named = "\n[[agent]]\nname = \"rex\"\ncommand = [\"rex\"]\n\n[[target]]\nname = \"rex\"\n  [target.runtime]\n  inside = \"home\"\n    [[target.runtime.panels]]\n    kind = \"agent\"\n    agent = \"rex\"\n"
+	)
+	clash, listed := sharedConfig+web("ctrl-shift-o"), strings.Replace(tabsConfig, `["tickets"]`, `["tickets", "notes"]`, 1)
+	for name, tc := range map[string]struct {
+		config   string
+		projects []string
+		want     []string
+	}{
+		"two shared targets on one key":              {clash, []string{plain}, []string{"web"}},
+		"a value of the wrong type":                  {sharedConfig + "\n[[target]]\nname = \"web\"\nhome = \"yes\"\n", []string{plain}, []string{"web"}},
+		"a project that overrides another target":    {clash, []string{keyed("agent")}, []string{"web"}},
+		"a project that mends it for itself":         {clash, []string{keyed("web")}, nil},
+		"one that mends it beside one that does not": {clash, []string{keyed("web"), plain}, []string{"web"}},
+		"one that mends the other target of the key": {clash, []string{keyed("editor"), plain}, []string{"web"}},
+		"a project whose override takes its key":     {sharedConfig + web("ctrl-w"), []string{keyed("editor")}, nil},
+		"a project that breaks an agent it runs":     {sharedConfig + named, []string{plain + "\n[[agent]]\nname = \"rex\"\ncommand = [\"{{.Vars.nope}}\"]\n"}, nil},
+		"a value one project has and one has not":    {sharedConfig + repo, []string{plain, plain + "git_url = \"https://example.com/a/b\"\n"}, nil},
+		"a value one has that breaks it itself":      {sharedConfig + strings.Replace(repo, "\n  [", "\nkey = \"ctrl-w\"\n  [", 1), []string{plain, strings.Replace(keyed("editor"), plain, plain+"git_url = \"https://example.com/a/b\"\n", 1)}, nil},
+		"a value no project has":                     {sharedConfig + repo, []string{plain}, []string{"repo"}},
+		"a tab each project declares":                {listed, []string{notes(tab)}, nil},
+		"a tab one project declares wrong":           {listed, []string{notes("  [target.command]\n  run = [\"true\"]\n"), notes(tab)}, nil},
+	} {
+		files := map[string]string{}
+		for i, body := range tc.projects {
+			files[fmt.Sprintf("p%d.toml", i)] = body
+		}
+		cfg, projects, err := config.Load(projectsRoot(t, tc.config, files))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for i, err := range config.SharedRefusals(projects, cfg.Targets, cfg.Inherited()) {
+			if err != nil {
+				got = append(got, cfg.Targets[i]["name"].(string))
+			}
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: refused = %v, want %v", name, got, tc.want)
 		}
 	}
 }

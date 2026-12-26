@@ -481,6 +481,38 @@ func TestTheConfigScreenSaysAFilterProblemWhileItIsTyped(t *testing.T) {
 	}
 }
 
+// Where the row has no room beside the filter, the problem stands on lines of
+// its own under it, in view also on a terminal whose last line is the row.
+func TestTheConfigScreenSaysAFilterProblemUnderANarrowRow(t *testing.T) {
+	const problem = `at 14: expected a tag key, not, or "(", found the end`
+	inColour(t)
+	m, _ := taggedWorld(t, "")
+	m, _ = press(m, "alt+c")
+	m = configOn(t, m, "Filter")
+	m, _ = press(m, "enter")
+	m = typeInto(clearField(m), "lang=go and (")
+	if row := selectedRow(t, resize(m, 120, 40)); !strings.Contains(row, problem) {
+		t.Errorf("Filter row = %q at 120 columns, want the problem beside the filter", row)
+	}
+	for _, size := range [][2]int{{80, 24}, {90, 24}, {60, 20}, {60, 14}} {
+		m = resize(m, size[0], size[1])
+		fits(t, m, size[0])
+		if row := selectedRow(t, m); !strings.Contains(row, "lang=go and (") || strings.Contains(row, "at 14") {
+			t.Errorf("Filter row = %q at %v, want the filter alone", row, size)
+		}
+		if said := strings.Join(strings.Fields(ansi.Strip(screen(m))), " "); !strings.Contains(said, problem) {
+			t.Errorf("the screen at %v does not say the problem whole:\n%s", size, screen(m))
+		}
+	}
+	th := theme.Default()
+	if want := th.Attention.Render(`at 14: expected a tag key, not, or "(",`); !strings.Contains(drawn(m), want) {
+		t.Errorf("the problem is not in the colour of an error:\n%s", drawn(m))
+	}
+	if m = typeInto(m, "type=work)"); strings.Contains(screen(m), "expected a tag key") {
+		t.Errorf("the problem is still said once the filter parses:\n%s", screen(m))
+	}
+}
+
 // longFilter is a default filter wider than a third of an 80-column query
 // line.
 const longFilter = "lang=go and (type=work or type=private) and not lang=rust"

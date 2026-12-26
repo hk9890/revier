@@ -137,9 +137,9 @@ func (s *createScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	if !s.choosing() {
 		switch {
 		case key.Matches(msg, sf.keys.Up):
-			return outcome{err: sf.err, scroll: -1}, nil
+			return outcome{scroll: -1}, nil
 		case key.Matches(msg, sf.keys.Down):
-			return outcome{err: sf.err, scroll: 1}, nil
+			return outcome{scroll: 1}, nil
 		}
 	}
 	step := s.step
@@ -153,7 +153,7 @@ func (s *createScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 // stepKey is a press on the step in view. Esc goes back a step, and from the
 // field closes the screen.
 func (s *createScreen) stepKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
-	res := outcome{err: sf.err}
+	var res outcome
 	if key.Matches(msg, sf.keys.Quit) {
 		return res, tea.Quit
 	}
@@ -165,7 +165,7 @@ func (s *createScreen) stepKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	}
 	switch {
 	case key.Matches(msg, sf.keys.Back):
-		res.err, res.then = nil, goes{layout: true}
+		res.then = goes{layout: true}
 		s.path.Blur()
 		return res, nil
 	case key.Matches(msg, sf.keys.Enter):
@@ -185,7 +185,6 @@ func (s *createScreen) stepKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	if altRune(msg) {
 		return res, nil
 	}
-	res.err = nil
 	in, cmd := s.path.Update(msg.input())
 	s.path = in
 	s.syncRows()
@@ -194,10 +193,9 @@ func (s *createScreen) stepKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 
 // rootKey is the step that chooses the folder a name or a clone goes in.
 func (s *createScreen) rootKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
-	res := outcome{err: sf.err}
+	var res outcome
 	switch {
 	case key.Matches(msg, sf.keys.Back):
-		res.err = nil
 		s.step = newField
 		s.syncRows()
 		return res, s.path.Focus()
@@ -245,7 +243,7 @@ func (s *createScreen) mkdirKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		}
 		return s.make(sf, s.dir), nil
 	}
-	return outcome{err: sf.err}, nil
+	return outcome{}, nil
 }
 
 // make writes the project for dir, which is not there: cloned from the URL
