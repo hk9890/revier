@@ -799,6 +799,9 @@ func goAgent(c *core.Core, p core.Project, agent revier.AgentView, errands int) 
 // facts, and lit is the one the pointer is over, -1 for none.
 func (al *agentList) pane(sf surface, mi *mirror, now time.Time, rows, lit int, actions func(agentItem) string) (text string, at int, copies []copySpot) {
 	it, ok := al.selected()
+	if silent := runtimeSilent(sf.core, sf.report); !ok && silent != "" {
+		return hang("", "The agents show here once "+sf.core.Runtime.Name()+" can list them.", sf.pane, sf.theme.NameDim), -1, nil
+	}
 	if !ok && len(al.list.Items()) == 0 {
 		return hang("", "Enter on a project in the project list opens it, and its agents show here.", sf.pane, sf.theme.NameDim), -1, nil
 	}
