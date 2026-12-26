@@ -6,7 +6,7 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
-## Unreleased
+## v0.45.0
 
 This release makes revier smaller. hc runs every workspace and kitty only shows
 them, and links, actions and attached windows are gone. The steps below take you
