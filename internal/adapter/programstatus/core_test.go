@@ -331,6 +331,94 @@ func (v hangingView) KeptRecords(ctx context.Context) ([]revier.KeptRecords, err
 	return nil, ctx.Err()
 }
 
+// The time of a wait can run out while the view is asked what was seen: a done
+// record nobody could say was seen is no result then.
+func TestAWaitCutInTheQuestionToTheViewReadsNoRecord(t *testing.T) {
+	stopped := []revier.Status{revier.StatusIdle, revier.StatusDone}
+	named := []core.Addressed{{Project: demo()}}
+	for name, wait := range map[string]func(context.Context, *core.Core, []core.Agent) error{
+		"one": func(ctx context.Context, c *core.Core, agents []core.Agent) error {
+			_, err := c.Wait(ctx, agents[0], stopped)
+			return err
+		},
+		"several": func(ctx context.Context, c *core.Core, agents []core.Agent) error {
+			_, err := c.WaitAny(ctx, agents, stopped)
+			return err
+		},
+		"the lookup": func(ctx context.Context, c *core.Core, _ []core.Agent) error {
+			_, err := c.Agents(ctx, named)
+			return err
+		},
+	} {
+		rt := hosttest.NewRuntime("hc")
+		rt.Add("session:demo", "", agentPanel(panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "working", App: "codex"})))
+		c := newCore(rt, hangingView{hosttest.NewView("kitty")})
+		agents, err := c.Agents(t.Context(), named)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rt.Replace(agentPanel(panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "done", App: "codex"})))
+		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		defer cancel()
+		if err := wait(ctx, c, agents); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("%s: err = %v, want the deadline", name, err)
+		}
+	}
+}
+
+// An agent panel's command can run other programs before its harness, as a
+// wrapper that installs tools first: the shell between them is no agent that
+// exited.
+func TestAWaitOutlastsTheProgramsBeforeTheHarness(t *testing.T) {
+	shell := agentPanel(panel(revier.PanelShell, "sh"))
+	rt := hosttest.NewRuntime("hc")
+	c := newCore(rt, rt)
+	starts := func() {
+		listings := 0
+		rt.OnInstances = func() {
+			listings++
+			switch listings {
+			case 2:
+				rt.Replace(agentPanel(panel(revier.PanelTool, "mise")))
+			case 3:
+				rt.Replace(shell)
+			case 5:
+				rt.Replace(agentPanel(panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "working", App: "codex"})))
+			case 6:
+				rt.Replace(shell)
+			}
+		}
+	}
+	rt.Add("session:demo", "", shell)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	for name, tc := range map[string]struct {
+		until revier.Status
+		gone  bool
+	}{
+		"the harness starts":               {until: revier.StatusWorking},
+		"the harness starts and then ends": {until: revier.StatusBlocked, gone: true},
+	} {
+		rt.Replace(shell)
+		starts()
+		agents, err := c.Agents(ctx, []core.Addressed{{Project: demo(), Addr: "home:1"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.WaitAny(ctx, agents, []revier.Status{tc.until}); err != nil || agents[0].Gone != tc.gone || agents[0].State.Status != revier.StatusWorking {
+			t.Errorf("%s: WaitAny = %v with %+v; want gone %v, last working", name, err, agents, tc.gone)
+		}
+		rt.Replace(shell)
+		starts()
+		if agents, err = c.Agents(ctx, []core.Addressed{{Project: demo(), Addr: "home:1"}}); err != nil {
+			t.Fatal(err)
+		}
+		if state, err := c.Wait(ctx, agents[0], []revier.Status{tc.until}); errors.Is(err, core.ErrAgentGone) != tc.gone || state.Status != revier.StatusWorking {
+			t.Errorf("%s: Wait = %+v, %v; want gone %v, last working", name, state, err, tc.gone)
+		}
+	}
+}
+
 // A view that hangs costs a survey a moment and the answer to what was seen,
 // not its agents: they are read after it, on time that is left.
 func TestAViewThatHangsCostsNoAgentItsState(t *testing.T) {

@@ -362,12 +362,26 @@ func TestAgentWaitOnSeveralTimesOutNamingEach(t *testing.T) {
 	}
 }
 
-// An address that names no agent at the start is an error, one whose program
-// ended before the wait included, although another agent matches already.
-func TestAgentWaitOnSeveralRefusesAnAddressThatNamesNoAgent(t *testing.T) {
-	rt, open := severalAgents(t, "idle", "idle")
+// An agent whose program ended before the wait is gone at once among several,
+// and an error alone.
+func TestAgentWaitOnAnAgentThatEndedBefore(t *testing.T) {
+	rt, open := severalAgents(t, "busy", "idle")
 	rt.Replace(revier.Panel{ID: "2", Kind: revier.PanelTool, Title: "agent idle", Command: []string{"agent"}, Ended: true})
-	for _, address := range []string{"nosuch", "demo:home:9", "demo:home:2"} {
+	var out bytes.Buffer
+	if err := agentWait(&out, []string{"demo:home:1", "demo:home:2", "--until", "idle", "--timeout", "10"}, open); err != nil || out.String() != "demo:home:2 gone\n" {
+		t.Errorf("wait printed %q, %v; want demo:home:2 gone", out.String(), err)
+	}
+	err := agentWait(io.Discard, []string{"demo:home:2", "--until", "idle", "--timeout", "10"}, open)
+	if !errors.Is(err, core.ErrAgentGone) || !strings.Contains(err.Error(), "its program ended") {
+		t.Errorf("wait on it alone = %v, want ErrAgentGone with the reason", err)
+	}
+}
+
+// An address that names no agent at the start is an error, although another
+// agent matches already.
+func TestAgentWaitOnSeveralRefusesAnAddressThatNamesNoAgent(t *testing.T) {
+	_, open := severalAgents(t, "idle", "idle")
+	for _, address := range []string{"nosuch", "demo:home:9"} {
 		var out bytes.Buffer
 		err := agentWait(&out, []string{"demo:home:1", address, "--until", "idle", "--timeout", "10"}, open)
 		if err == nil || errors.Is(err, errWaitTimeout) || !strings.Contains(err.Error(), address) || out.Len() > 0 {

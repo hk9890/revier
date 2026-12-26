@@ -100,7 +100,11 @@ With several agents, wait ends on the first that reaches the status and
 prints its address, as you gave it, in front of the status. Where several
 match at once, that is the first in the order you gave. An agent that ends or
 whose tab closes during the wait ends it as "<address> gone", with exit
-status 0. A timeout names every agent with its status.
+status 0. One whose program had ended before gives the same, at once. An
+address that names no listed panel is an error for all. A timeout names every
+agent with its status.
+While hc does not answer, as when an update restarts it, wait goes on until
+its timeout. Without --timeout it fails after 10 seconds of that.
 
 prompt types one line and submits it, and returns once an agent at rest has
 started on it, so
@@ -308,12 +312,13 @@ func waitFor(ctx context.Context, out io.Writer, open func(context.Context, io.W
 	if err != nil {
 		return revier.AgentState{}, err
 	}
-	// The panel of `agent new --no-focus` is a shell until its harness starts.
-	ag, err := a.core.StartedAgent(ctx, p, addr)
+	// The panel of `agent new --no-focus` is a shell until its harness starts,
+	// which Agents takes and Wait waits for.
+	agents, err := a.core.Agents(ctx, []core.Addressed{{Project: p, Addr: addr}})
 	if err != nil {
 		return revier.AgentState{}, err
 	}
-	state, err := a.core.Wait(ctx, ag, until)
+	state, err := a.core.Wait(ctx, agents[0], until)
 	if err != nil {
 		return state, fmt.Errorf("%s: %w", address, err)
 	}
