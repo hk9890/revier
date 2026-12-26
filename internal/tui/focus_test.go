@@ -773,3 +773,29 @@ func TestAPopupThatAsksIsNotTakenAsHidden(t *testing.T) {
 		t.Errorf("footer = %q, want the delete question still asked", f)
 	}
 }
+
+// A query field without the focus lights under the pointer, as a click moves
+// the cursor there. The field with the focus stays as it is, and the light goes
+// out as the pointer leaves or a key is pressed.
+func TestAQueryFieldLightsUnderThePointer(t *testing.T) {
+	inColour(t)
+	th := theme.Default()
+	m, _, _ := listedSurface(t, 140, 40, listed{project: "alpha", status: revier.StatusWorking, on: "one"})
+	for _, tc := range []struct{ field, focus string }{{"agents", "projects"}, {"projects", "agents"}} {
+		lit := th.OnHover(th.NameDim).Render("❯ filter " + tc.field)
+		// The cursor stands on the first letter of the field with the focus.
+		x, y := cellOf(t, m, "ilter "+tc.field)
+		over := motion(m, x, y)
+		if s := drawn(over); !strings.Contains(s, lit) {
+			t.Errorf("%s under the pointer is not lit:\n%s", tc.field, s)
+		}
+		x2, y2 := cellOf(t, m, "ilter "+tc.focus)
+		if s := drawn(motion(over, x2, y2)); s != drawn(m) {
+			t.Errorf("the pointer on %s, which has the focus, changes the screen:\n%s", tc.focus, s)
+		}
+		if s := drawn(step(over, "down")); strings.Contains(s, lit) {
+			t.Errorf("%s stays lit after a key:\n%s", tc.field, s)
+		}
+		m, _ = clickCell(m, x, y)
+	}
+}
