@@ -659,9 +659,14 @@ func sharedStart(names []string) int {
 	return at
 }
 
+// shown is a name as its cell in the column shows it.
+func (c nameColumn) shown(name string) string {
+	return cmp.Or(c.cells[name], elide(name, c.width-1))
+}
+
 // cell is a name in the column.
 func (c nameColumn) cell(name string, style, space lipgloss.Style) string {
-	return gridCell(style.Render(cmp.Or(c.cells[name], elide(name, c.width-1))), c.width, space)
+	return gridCell(style.Render(c.shown(name)), c.width, space)
 }
 
 func gridCell(s string, width int, space lipgloss.Style) string {

@@ -1221,11 +1221,14 @@ func planRow(th theme.Theme, op, name, state, rest string, restStyle lipgloss.St
 }
 
 // foldedRow is a project folded to one line: the operation, the project's name
-// in column, which every folded project of the plan shares, and what it holds,
-// cut to what the column leaves.
+// in column, which every folded project of the plan shares, and what it holds.
+// What does not fit right of the column takes the free cells of a shorter name,
+// and is cut where they end.
 func foldedRow(th theme.Theme, op string, project revier.ProjectName, holds string, column nameColumn, w int) string {
 	space := lipgloss.NewStyle()
-	head := " " + gridCell(op, planOpWidth, space) + column.cell(string(project), th.ProjectName.Bold(true), space)
+	head, name := " "+gridCell(op, planOpWidth, space), column.shown(string(project))
+	width := min(column.width, max(lipgloss.Width(name)+1, w-lipgloss.Width(head)-lipgloss.Width(holds)))
+	head += gridCell(th.ProjectName.Bold(true).Render(name), width, space)
 	return head + th.NameDim.Render(ellipsis(holds, w-lipgloss.Width(head))) + "\n"
 }
 

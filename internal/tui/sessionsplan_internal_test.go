@@ -404,3 +404,36 @@ func TestAPlanCostsAsManyDrawsAsItHasProjects(t *testing.T) {
 		t.Errorf("a plan of 80 projects takes %.0f allocations and one of 20 %.0f, want about four times as many", many, few)
 	}
 }
+
+// A short name leaves its free cells to the steps that a long list of them
+// needs: beside one long name, no row of a close said whole what it closes.
+func TestAFoldedCloseSaysItsStepsBesideALongName(t *testing.T) {
+	th := theme.Default()
+	var plan []core.CloseStep
+	for _, project := range []revier.ProjectName{"infra-0", "infra-1", "observability-platform-metrics-and-tracing"} {
+		for _, target := range []revier.TargetName{"home", "tests", "server", "database"} {
+			plan = append(plan, core.CloseStep{Project: project, Target: target})
+		}
+	}
+	s := shutdown{plan: plan}
+	blocks := s.planBlocks(th, 56)
+	var at []int
+	for i, b := range blocks {
+		row := strings.TrimSuffix(ansi.Strip(b.folded), "\n")
+		if lipgloss.Width(row) > 56 {
+			t.Errorf("row %q is %d wide", row, lipgloss.Width(row))
+		}
+		if i < 2 {
+			before, _, ok := strings.Cut(row, "home, tests, server, database")
+			if !ok {
+				t.Errorf("row %q, want every step that closes", row)
+			}
+			at = append(at, lipgloss.Width(before))
+		} else if !strings.Contains(row, "tracing ") || !strings.Contains(row, "home") {
+			t.Errorf("row %q, want the end of the name and the first step", row)
+		}
+	}
+	if at[0] != at[1] {
+		t.Errorf("the steps start at columns %v, want one", at)
+	}
+}
