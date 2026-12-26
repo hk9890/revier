@@ -528,7 +528,7 @@ func TestEnterAsksBeforeARestoreWhileTheRuntimeIsSilent(t *testing.T) {
 		t.Errorf("plan = %q, want the target and its agent unknown", plan)
 	}
 	naming, _ := press(m, "alt+s")
-	if s := oneLine(naming); strings.Contains(s, "nothing is open") || strings.Contains(s, "0 projects") {
+	if s := oneLine(naming); strings.Contains(s, "Nothing is open") || strings.Contains(s, "0 projects") {
 		t.Errorf("name step = %q, want no claim that nothing is open", s)
 	}
 

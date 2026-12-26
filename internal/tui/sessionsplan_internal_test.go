@@ -298,8 +298,14 @@ func TestTheNameStepsHintsKeepTheirLastWord(t *testing.T) {
 			t.Errorf("line %q holds one word alone", line)
 		}
 	}
-	silent := core.Report{Failed: map[string]error{"rt": errors.New("no answer")}}
-	for _, sf := range []surface{{}, {settled: core.Settled{Surveyed: true}}, {settled: core.Settled{Surveyed: true}, report: silent}} {
+	silent, rt := agentSurface(t, "agent idle")
+	rt.SetInstancesErr(errors.New("no answer"))
+	silent.views = silent.core.Survey(t.Context(), silent.projects).Views
+	for found, sf := range map[string]surface{
+		"Surveying what is open now":  {},
+		"Nothing is open to save":     {settled: core.Settled{Surveyed: true}},
+		"What is open now is unknown": silent,
+	} {
 		sf.theme, sf.list = th, 80
 		text := ansi.Strip(sc.nameScreen(sf))
 		for line := range strings.Lines(text) {
@@ -307,8 +313,8 @@ func TestTheNameStepsHintsKeepTheirLastWord(t *testing.T) {
 				t.Errorf("line %q starts in lower case", line)
 			}
 		}
-		if !strings.Contains(text, "A restore finds the session by its name too") {
-			t.Errorf("text = %q, want the session named", text)
+		if !strings.Contains(text, found) || !strings.Contains(text, "A restore finds the session by its name too") {
+			t.Errorf("text = %q, want %q and the session named", text, found)
 		}
 	}
 }

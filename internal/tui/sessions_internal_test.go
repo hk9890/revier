@@ -124,7 +124,7 @@ func TestTheFooterOfARestoreNamesTheSession(t *testing.T) {
 		"":                       " restoring 2026-12-22T10-00-00: surveying",
 		"friday":                 " restoring friday: surveying",
 		strings.Repeat("x", 128): "x…: surveying",
-		"two\nlines":             " restoring two lines: surveying",
+		"two\n  spaces":          " restoring two  spaces: surveying",
 	} {
 		m := onTerminal(t, nil, t.TempDir(), 120, 30)
 		stored, _, err := session.Save(m.stateRoot, session.Session{Name: name, At: time.Date(2026, 12, 22, 10, 0, 0, 0, time.Local), Projects: []session.Project{{Name: "demo"}}})

@@ -1292,29 +1292,25 @@ func TestAProjectIsUnknownOnlyWhileTheRuntimeIsSilent(t *testing.T) {
 	}
 }
 
-// What closed has its noun: agents where each step ends an agent alone, else
-// targets.
+// What closed has its noun: targets, agents where each step ends one agent
+// alone, and steps where one ends more agents or none.
 func TestWhatClosedIsCountedWithItsNoun(t *testing.T) {
-	agent := core.CloseResult{CloseStep: core.CloseStep{Panel: "1"}}
-	target := core.CloseResult{CloseStep: core.CloseStep{Target: "home"}}
-	tab := core.CloseResult{CloseStep: core.CloseStep{Tab: true, Panel: "1"}}
-	split := core.CloseResult{CloseStep: core.CloseStep{Panel: "1", Agents: make([]revier.AgentView, 2)}}
+	ends := func(agents int) core.CloseResult {
+		return core.CloseResult{CloseStep: core.CloseStep{Panel: "1", Agents: make([]revier.AgentView, agents)}}
+	}
+	target := core.CloseResult{CloseStep: core.CloseStep{Target: "home", Agents: make([]revier.AgentView, 1)}}
 	open := target
 	open.Open = true
 	for want, closed := range map[string]core.Closed{
-		"1 agent closed":                 {agent},
-		"2 agents closed":                {agent, agent},
-		"2 targets closed":               {agent, target},
+		"1 agent closed":                 {ends(1)},
+		"2 agents closed":                {ends(1), ends(1)},
+		"2 steps closed":                 {ends(1), ends(2)},
+		"1 step closed":                  {ends(0)},
+		"2 targets closed":               {target, target},
 		"1 target closed · 1 still open": {target, open},
-		"1 target closed":                {tab},
-		"nothing closed · 2 not reached": nil,
-		"3 agents closed":                {agent, split},
+		"nothing closed":                 nil,
 	} {
-		notReached := 0
-		if closed == nil {
-			notReached = 2
-		}
-		if got := closed.Summary(notReached); got != want {
+		if got := closed.Summary(0); got != want {
 			t.Errorf("Summary = %q, want %q", got, want)
 		}
 	}

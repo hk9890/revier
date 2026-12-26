@@ -270,7 +270,8 @@ func TestAShutdownOfManyProjectsFitsThePane(t *testing.T) {
 // a project's shutdown, also of a part of it, within the list's column.
 func TestTheResultSaysWhatWasShutDown(t *testing.T) {
 	closed := core.Closed{{CloseStep: homeStep}}
-	agents := core.Closed{{CloseStep: core.CloseStep{Project: "multi", Panel: "1"}}, {CloseStep: core.CloseStep{Project: "multi", Panel: "2"}}}
+	one := make([]revier.AgentView, 1)
+	agents := core.Closed{{CloseStep: core.CloseStep{Project: "multi", Panel: "1", Agents: one}}, {CloseStep: core.CloseStep{Project: "multi", Panel: "2", Agents: one}}}
 	failed := core.Closed{{CloseStep: homeStep, Err: errors.New("broke")}}
 	long := revier.ProjectName("a-project-with-" + strings.Repeat("a-really-quite-long-", 8) + "name-of-its-own")
 	for _, tc := range []struct {
