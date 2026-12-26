@@ -451,3 +451,18 @@ func TestSetupSaysWhyThePanelButtonIsSkipped(t *testing.T) {
 		t.Errorf("panel = %+v, skipped %q", report.Panel, report.Skipped["panel"])
 	}
 }
+
+// An uninstall removes revier's keys also while config.toml asks for a trigger
+// key that is misspelled, the shortcut an older revier installed for it too.
+func TestSetupUninstallNeedsNoTriggerKey(t *testing.T) {
+	a, w := keysApp(t,
+		hosttest.Custom("<Alt>spcae", `sh -lc "revier popup"`, "revier-picker"),
+		hosttest.Custom("<Shift><Control>o", `sh -lc "revier go editor --picker"`, "revier-editor"))
+	a.cfg.UI.TriggerKey = "alt-spcae"
+	if _, err := runSetup(t, a, "status"); err == nil {
+		t.Error("status took a trigger key that is none")
+	}
+	if out, err := runSetup(t, a, "uninstall"); err != nil || len(w.Bindings) != 0 {
+		t.Errorf("err = %v, bindings = %+v, want revier's own gone:\n%s", err, w.Bindings, out)
+	}
+}

@@ -9,10 +9,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/internal/testenv"
+	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
 )
 
@@ -513,5 +518,132 @@ func TestAFailedSurveyOpensTheLogsOnItsLine(t *testing.T) {
 	*now = now.Add(time.Hour)
 	if got := silence(m, rt).FooterErrAt(); !got.Equal(at) {
 		t.Errorf("time = %v once the window host answers, want the runtime's again, %v", got, at)
+	}
+}
+
+// The pointer lights the row it is over on every screen of rows that take a
+// click, so the row says so before it is clicked. The selected row keeps its
+// own band, no column moves, and the light goes out as the pointer leaves the
+// rows and as a key is pressed.
+func TestThePointerLightsARowOfEveryScreen(t *testing.T) {
+	inColour(t)
+	machines := func() tui.Model {
+		m, _ := machinesWorld(t, "[[machine]]\nhost = \"buildbox\"\n", "Host buildbox\nHost router\nHost farbox\n", nil)
+		return step(resize(m, 110, 24), "alt+r")
+	}
+	for name, open := range map[string]func() tui.Model{
+		"machines":      machines,
+		"add a machine": func() tui.Model { return step(machines(), "alt+n") },
+		"sessions": func() tui.Model {
+			_, _, c, projects := world(t, 2)
+			root := emptyState(t)
+			saved(t, root, "one", 10, homeOf("project-00"))
+			saved(t, root, "two", 20, homeOf("project-00"))
+			m, _ := press(resize(refreshed(t, c, projects, root), 110, 24), "alt+s")
+			return m
+		},
+		"logs": func() tui.Model {
+			m, _ := logged(t)
+			m, _ = press(resize(m, 110, 24), "alt+l")
+			return m
+		},
+	} {
+		m, _ := press(open(), "home")
+		_, mc := margins(m)
+		first := rowTop(m)
+		plain := drawn(m)
+		if got := drawn(motion(m, mc+6, first)); got != plain {
+			t.Errorf("%s: the selected row changed under the pointer", name)
+		}
+		m = motion(m, mc+6, first+1)
+		lit := drawn(m)
+		if lit == plain {
+			t.Errorf("%s: the second row is not lit under the pointer", name)
+			continue
+		}
+		th := theme.Default()
+		if edge := th.OnHover(th.Path).Render("  "); !strings.Contains(lit, edge) {
+			t.Errorf("%s: the light under the pointer does not start at the row's first cell", name)
+		}
+		if ansi.Strip(lit) != ansi.Strip(plain) {
+			t.Errorf("%s: the text moved under the pointer:\n%s\nwas\n%s", name, ansi.Strip(lit), ansi.Strip(plain))
+		}
+		if got := drawn(motion(m, mc+6, first+10)); got != plain {
+			t.Errorf("%s: the row stays lit after the pointer left it", name)
+		}
+		if m, _ = press(m, "up"); drawn(m) != plain {
+			t.Errorf("%s: the row stays lit after a key", name)
+		}
+	}
+}
+
+// An ERROR line and a WARN line have marks of their own, so a terminal that
+// shows no colour tells them apart, in every glyph set and in one column.
+func TestAnErrorLineAndAWarningLineHaveTheirOwnMarks(t *testing.T) {
+	for _, glyphs := range theme.GlyphSets() {
+		th, err := theme.Lookup("", glyphs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, c, projects := world(t, 1)
+		root := emptyState(t)
+		m, hand := clocked(resize(tui.NewWithoutWaits(c, projects, root, configHome(), &config.Config{}, time.Second, th, ""), 110, 24))
+		writeLog(t, root, *hand,
+			logLine(t, hand.Add(-2*time.Second), "ERROR", "same message", os.Getpid(), nil),
+			logLine(t, hand.Add(-time.Second), "WARN", "same message", os.Getpid(), nil))
+		m, _ = press(m, "alt+l")
+		warn, failed := rows(m)[0], rows(m)[1]
+		at := column(warn, "same message")
+		if at < 0 || column(failed, "same message") != at {
+			t.Fatalf("%s: the messages are not in one column: %q and %q", glyphs, warn, failed)
+		}
+		mark := func(row string) string { return ansi.Cut(row, at-2, at-1) }
+		if mark(warn) == mark(failed) || strings.TrimSpace(mark(warn)) == "" {
+			t.Errorf("%s: an ERROR line has the mark %q and a WARN line %q", glyphs, mark(failed), mark(warn))
+		}
+	}
+}
+
+// The log line of a failed press says what the footer said: the operation
+// and the project. The footer sends the user to it.
+func TestAFailedPressIsLoggedByItsNameAndProject(t *testing.T) {
+	for pressed, want := range map[string]string{"enter": "open failed", "alt+e": "edit failed"} {
+		m, _, _ := projectSurface(t, "path = \"/tmp/demo\"\n[[target\nname = \"x\"\n", hosttest.NewRuntime("rt"))
+		log := testenv.CaptureLog(t)
+		m, cmd := press(m, pressed)
+		if cmd != nil {
+			m = run(m, cmd)
+		}
+		if !strings.Contains(footer(m), want+": demo") {
+			t.Fatalf("footer after %s = %q, want %q", pressed, footer(m), want)
+		}
+		var line struct{ Level, Msg, Project, Err string }
+		if err := json.Unmarshal(log.Bytes(), &line); err != nil {
+			t.Fatalf("log after %s = %q: %v", pressed, log.String(), err)
+		}
+		if line.Level != "ERROR" || line.Msg != want || line.Project != "demo" || line.Err == "" {
+			t.Errorf("log after %s = %+v, want an ERROR %q of project demo with its reason", pressed, line, want)
+		}
+	}
+}
+
+// An opened log line that goes on under the screen says so.
+func TestAnOpenedLogLineThatGoesOnSaysSo(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	root := emptyState(t)
+	m, hand := clocked(resize(refreshed(t, c, projects, root), 40, 12))
+	writeLog(t, root, *hand, logLine(t, hand.Add(-time.Second), "WARN", "config problem", os.Getpid(),
+		map[string]any{"project": "broken-file", "file": "/a/long/path/to/broken-file.toml", "err": "line 2: expected a value"}))
+	m, _ = press(m, "alt+l")
+	m, _ = press(m, "enter")
+	if !saysMore(m) || strings.Contains(oneLine(m), " time ") {
+		t.Fatalf("the line does not say that it goes on:\n%s", screen(m))
+	}
+	m, _ = press(m, "end")
+	if saysMore(m) || !strings.Contains(oneLine(m), " time ") {
+		t.Errorf("the line's end:\n%s\nwant its last field, and no more", screen(m))
+	}
+	if m = resize(m, 100, 40); saysMore(m) {
+		t.Errorf("a line shown whole says more:\n%s", screen(m))
 	}
 }

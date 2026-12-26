@@ -198,7 +198,7 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 	default:
 		// All else over a screen of text is what its shape.at found.
 		if m.shape().at != nil {
-			twice := m.again(m.over.index, m.screen)
+			twice := m.again(m.over.index, [2]any{m.screen, m.over})
 			return m.point(pointing{over: m.over, twice: twice})
 		}
 	}

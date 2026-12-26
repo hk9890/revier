@@ -1,7 +1,9 @@
 package tui_test
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -741,5 +743,278 @@ func TestAQueryWithNoMatchNamesTheFilterInForce(t *testing.T) {
 	m, _ = taggedWorld(t, "")
 	if got := screen(typeInto(m, "zzz")); !strings.Contains(got, `No project matches "zzz".`) || strings.Contains(got, "changes it") {
 		t.Errorf("screen = %q with no filter, want the query alone blamed", got)
+	}
+}
+
+// Under a search that finds nothing no row is under the cursor, so alt+x turns
+// nothing: the key open before the search is not on the screen.
+func TestAltXUnderASearchWithNoResultChangesNothing(t *testing.T) {
+	m, _ := taggedWorld(t, "")
+	m, _ = press(m, "alt+f")
+	m, _ = press(m, " ")
+	want := filterExpression(m)
+	m = typeInto(m, "zzz")
+	m, _ = press(m, "alt+x")
+	if e := filterExpression(m); e != want || !strings.Contains(e, "type=private") {
+		t.Errorf("expression = %q after alt+x with no row, want %q", e, want)
+	}
+	m = typeInto(clearField(m), "lang=go")
+	m, _ = press(m, "alt+x")
+	if e := filterExpression(m); !strings.Contains(e, "type=private and lang!=go") {
+		t.Errorf("expression = %q, want alt+x to leave out the value found", e)
+	}
+}
+
+// The footer of the filter screen names no key that does nothing where the
+// cursor is: on a clause no key holds, with no tag at all, and under a search
+// that finds nothing.
+func TestTheFilterFooterNamesOnlyKeysThatAct(t *testing.T) {
+	m, _ := taggedWorld(t, "lang=go or type=private")
+	m, _ = press(m, "alt+f")
+	m, _ = press(m, "shift+tab")
+	if f := footer(m); !strings.Contains(f, "space remove") || strings.Contains(f, "alt+x") {
+		t.Errorf("footer = %q on a clause, want space and no alt+x", f)
+	}
+
+	configRoot(t, "")
+	_, _, c, projects := world(t, 1)
+	bare := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
+	bare, _ = press(bare, "alt+f")
+	if f := footer(bare); strings.Contains(f, "space") || strings.Contains(f, "alt+x") || !strings.Contains(f, "enter apply") {
+		t.Errorf("footer = %q with no tag, want neither space nor alt+x", f)
+	}
+
+	m, _ = taggedWorld(t, "lang!=go")
+	m, _ = press(m, "alt+f")
+	m = typeInto(m, "zzz")
+	if f := strings.TrimSpace(footer(m)); f != "esc end the search · ctrl+c quit" {
+		t.Errorf("footer = %q under a search with no result, want the two keys that act", f)
+	}
+	m = typeInto(clearField(m), "lang=go")
+	if f := footer(m); !strings.Contains(f, "enter choose") || !strings.Contains(f, "alt+x is ·") {
+		t.Errorf("footer = %q on a value of a key that is not, want alt+x to say is", f)
+	}
+}
+
+// A tag with an empty value is named as an expression writes it, on the filter
+// screen, in the search, and on the config screen: a blank reads as a mistake
+// of the drawing.
+func TestAnEmptyTagValueIsNamed(t *testing.T) {
+	m, root := taggedWorld(t, "")
+	file := filepath.Join(config.ProjectsDir(root), "delta.toml")
+	if err := os.WriteFile(file, []byte("path = \"/tmp/delta\"\n\n[tags]\ntype = \"\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m = rewritten(t, m, root, sharedTargets)
+	m = survey(m)
+
+	m, _ = press(m, "alt+f")
+	m = typeInto(m, `type=""`)
+	if r := valueRow(m, `type=""`); !strings.HasPrefix(r, `▌ [ ] type=""`) {
+		t.Fatalf("the search does not find the empty value by its name:\n%s", screen(m))
+	}
+	m, _ = press(m, "enter")
+	for _, want := range []string{`[x] ""  `, `is ""`, `type=""`} {
+		if !strings.Contains(screen(m), want) {
+			t.Errorf("the filter screen does not show %q:\n%s", want, screen(m))
+		}
+	}
+	m, _ = press(m, "esc")
+	m, _ = press(m, "alt+c")
+	if row := selectedRow(t, configOn(t, m, `""`)); !strings.Contains(row, "none  1 project") {
+		t.Errorf("row = %q, want the empty value with its count", row)
+	}
+}
+
+// An expression wider than the screen is repeated from the part where it stops
+// parsing, so the mark stands under the error at every width.
+func TestTheMarkOfAnErrorPastTheEdgeStandsUnderIt(t *testing.T) {
+	const long = "type=work and (lang=go or lang=rust) and not kind=poc and "
+	for _, tc := range []struct {
+		w     int
+		typed string
+		under string // what the line over the mark holds from the mark's column on
+	}{
+		{50, long + "and", "and"},
+		{50, long, ""},
+		{50, long + "and " + long, "and type=work"},
+		{120, strings.Repeat(long, 2) + "and", "and"},
+		{120, strings.Repeat(long, 2) + "and " + long, "and type=work"},
+		{50, "type=\"日本語日本語日本語日本語日本語日本語日本語\" and and", "and"},
+	} {
+		m, _ := taggedWorld(t, "")
+		m = typeInto(filterText(resize(m, tc.w, 14)), tc.typed)
+		fits(t, m, tc.w)
+		l := lines(m)
+		at := slices.IndexFunc(l, func(s string) bool { return strings.HasPrefix(strings.TrimSpace(s), "^") })
+		if at < 0 {
+			t.Errorf("no mark at %d columns for %q:\n%s", tc.w, tc.typed, screen(m))
+			continue
+		}
+		over := l[at-1]
+		if !strings.HasPrefix(strings.TrimSpace(over), "…") {
+			t.Errorf("line = %q, want an ellipsis at its cut start", over)
+		}
+		if got := truncateTo(over, column(l[at], "^")); !strings.HasPrefix(got, tc.under) || (tc.under == "" && got != "") {
+			t.Errorf("the mark at %d columns stands over %q, want %q:\n%s", tc.w, got, tc.under, screen(m))
+		}
+		if !strings.Contains(oneLine(m), "expected a tag key") {
+			t.Errorf("the screen does not say what is wrong:\n%s", screen(m))
+		}
+	}
+}
+
+// truncateTo is a line from a column on.
+func truncateTo(line string, column int) string { return ansi.TruncateLeft(line, column, "") }
+
+// While the expression typed does not parse, the tags show the longest part of
+// it before the error that does, and not what an earlier press said: "and" half
+// typed is the tag key "an", which nobody wrote once the word is whole.
+func TestAnExpressionThatStopsParsingShowsItsPartBeforeTheError(t *testing.T) {
+	for _, tc := range []struct {
+		typed string
+		want  []string
+	}{
+		{"type=work and lang=go and and", []string{"is work", "is go"}},
+		{"type=work and lang=go and ", []string{"is work", "is go"}},
+		{"type=work and lang=", []string{"is work"}},
+		{"type=work and (lang=go or ", []string{"is work"}},
+		{"type=work lang", []string{"is work"}},
+		{"type=\"work", nil},
+		{"(type=work and lang=go", nil},
+		{"and and", nil},
+	} {
+		m, _ := taggedWorld(t, "")
+		m = typeInto(filterText(m), tc.typed)
+		var got []string
+		for _, l := range lines(m) {
+			if key, _, ok := strings.Cut(l, "│"); ok {
+				if _, choice, ok := strings.Cut(key, " is "); ok {
+					got = append(got, "is "+strings.TrimSpace(choice))
+				}
+			}
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("choices = %q for %q, want %q:\n%s", got, tc.typed, tc.want, screen(m))
+		}
+	}
+
+	m, _ := taggedWorld(t, "")
+	m = typeInto(filterText(m), "type=work and lang=go and and")
+	if r := valueRow(m, "] work"); !strings.HasPrefix(r, "[x] work          1") {
+		t.Errorf("row = %q, want the one project with work and go counted", r)
+	}
+}
+
+// Under the width that has room for the key column, the heading of the open key
+// says which of the keys it is and the key that opens the next; with the column
+// the hint stands over it alone.
+func TestANarrowFilterScreenSaysThatThereAreMoreKeys(t *testing.T) {
+	m, _ := taggedWorld(t, "lang=go or type=private")
+	m = resize(m, 56, 16)
+	m, _ = press(m, "alt+f")
+	for _, want := range []string{"type is  Who the", "lang is", "also"} {
+		if l := lines(m)[chromeLines+2]; !strings.Contains(l, want) {
+			t.Errorf("heading = %q, want it to start with %q", l, want)
+		}
+		m, _ = press(m, "tab")
+	}
+	for i := range 3 {
+		if l, want := lines(m)[chromeLines+2], fmt.Sprintf("tab next key · %d of 3", i+1); !strings.HasSuffix(l, want) {
+			t.Errorf("heading = %q, want it to end in %q", l, want)
+		}
+		fits(t, m, 56)
+		m, _ = press(m, "tab")
+	}
+	if s := screen(resize(m, 120, 40)); strings.Count(s, "next key") != 1 || strings.Contains(s, "1 of 3") {
+		t.Errorf("the hint is not over the key column alone at 120 columns:\n%s", s)
+	}
+	m = resize(m, 56, 16)
+	if s := screen(typeInto(m, "go")); strings.Contains(s, "next key") {
+		t.Errorf("a search has no open key, and names the next:\n%s", s)
+	}
+	m, _ = press(clearField(m), "alt+e")
+	if s := screen(m); strings.Contains(s, "next key") {
+		t.Errorf("tab opens no key while the expression is typed, and is named:\n%s", s)
+	}
+}
+
+// The open key and the cursor stay on their tag when the files or the survey put
+// another in its place: a key that sorts first, and a value more projects have.
+func TestTheFilterCursorStaysOnItsTag(t *testing.T) {
+	m, root := taggedWorld(t, "type=work or lang=go")
+	m, _ = press(m, "alt+f")
+	m, _ = press(m, "tab")
+	m, _ = press(m, "down")
+	on := func(why, heading, row string) {
+		t.Helper()
+		if s := screen(m); !strings.Contains(s, heading) {
+			t.Fatalf("%q is not open %s:\n%s", heading, why, s)
+		}
+		if r := cursorOn(m); !strings.Contains(r, row) {
+			t.Errorf("cursor on %q %s, want %s", r, why, row)
+		}
+	}
+	on("at first", "lang is", "] rust")
+	m = docWritten(t, m, root, strings.Replace(taggedDoc, "---\n", firstTag, 1))
+	on("with a key added over it", "lang is", "] rust")
+
+	gamma := filepath.Join(config.ProjectsDir(root), "gamma.toml")
+	if err := os.WriteFile(gamma, []byte("path = \"/tmp/gamma\"\n[tags]\nlang = \"rust\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m = survey(rewritten(t, m, root, sharedTargets))
+	on("once more projects have it", "lang is", "] rust")
+	if r := valueRow(m, "] go"); strings.HasPrefix(r, "▌") {
+		t.Errorf("the cursor moved to go:\n%s", screen(m))
+	}
+
+	m = typeInto(m, "r")
+	m = downs(m, 1)
+	tag := func() string {
+		_, row, _ := strings.Cut(cursorOn(m), "▌")
+		return strings.Fields(row)[2]
+	}
+	was := tag()
+	m = docWritten(t, m, root, "---\nlang:\n  values:\n    rar: New.\n---\n")
+	if got := tag(); got != was {
+		t.Errorf("cursor on %s under a search after a value was added, want it on %s:\n%s", got, was, screen(m))
+	}
+	m = clearField(m)
+
+	m, _ = press(m, "shift+tab")
+	for range 5 {
+		if !strings.Contains(screen(m), "names more than one key") {
+			m, _ = press(m, "tab")
+		}
+	}
+	m = docWritten(t, m, root, strings.Replace(taggedDoc, "---\n", firstTag, 1))
+	if !strings.Contains(screen(m), "names more than one key") {
+		t.Errorf("the clause is not open after a key was added:\n%s", screen(m))
+	}
+}
+
+// Rows that the wheel scrolled off the cursor stay where they are at a survey.
+func TestASurveyLeavesTheFilterRowsWhereTheWheelPutThem(t *testing.T) {
+	m, root := taggedWorld(t, "")
+	m = resize(m, 120, 9)
+	m, _ = press(m, "alt+f")
+	was := drawn(m)
+	m = wheel(m, 80, tea.MouseWheelDown)
+	scrolled := drawn(m)
+	if scrolled == was {
+		t.Fatalf("the wheel scrolls nothing:\n%s", screen(m))
+	}
+	if got := drawn(survey(m)); got != scrolled {
+		t.Errorf("a survey scrolled the rows:\n%s", got)
+	}
+
+	gamma := filepath.Join(config.ProjectsDir(root), "gamma.toml")
+	if err := os.WriteFile(gamma, []byte("path = \"/tmp/gamma\"\n[tags]\ntype = \"aaa\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m = survey(rewritten(t, m, root, sharedTargets))
+	if strings.Contains(screen(m), "▌") {
+		t.Errorf("a survey that sorts the values again brought the cursor back:\n%s", screen(m))
 	}
 }

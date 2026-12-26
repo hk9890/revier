@@ -75,7 +75,7 @@ func (c *Config) validateTerminal(refused []error) []error {
 		if raw == "" {
 			return
 		}
-		chord, err := core.ParseChord(raw)
+		chord, err := core.ParseTermChord(raw)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", what, err))
 			return

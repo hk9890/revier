@@ -505,9 +505,9 @@ func screenHeading(th theme.Theme, title string, w int) string {
 // detailRow is one row of the Targets section: the target's name, whether it is
 // up, and its key in the spelling the footer uses. A stopped target says
 // "stopped" rather than "-", which would read as a value that failed to load.
-// The row under the pane's cursor carries the list's bar and selection
-// background across its width, so the two cursors read as one; the row under
-// the pointer carries the hover background, because a click reaches it.
+// The row under the pane's cursor carries the list's bar and the selection's
+// band across its width, so the two cursors read as one; the row under the
+// pointer carries the hover's mark, because a click reaches it.
 func (m Model) detailRow(row targetRow, column nameColumn, w int, sel, over bool) string {
 	th := *m.theme
 	style := rowStyle(th, sel, over)
@@ -629,6 +629,9 @@ func cutApart(names []string, width int) map[string]string {
 		alike := map[string][]string{}
 		for name, drawn := range cuts {
 			alike[drawn] = append(alike[drawn], name)
+		}
+		if len(alike) == len(cuts) {
+			break
 		}
 		for _, group := range alike {
 			if len(group) > 1 {
