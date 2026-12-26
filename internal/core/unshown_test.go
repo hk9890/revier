@@ -267,7 +267,7 @@ func TestAMissingCheckoutIsToCloneOnlyWhenNothingElseRefuses(t *testing.T) {
 			}
 
 			_, err := c.PlaceTab(t.Context(), []core.Project{prepared(t, raw)}, req)
-			missing, ok := errors.AsType[core.MissingCheckout](err)
+			missing, ok := errors.AsType[*core.MissingCheckout](err)
 			if err == nil || ok != tc.clone || ok && missing.Project.GitURL != tc.gitURL {
 				t.Errorf("err = %v, asks for a clone = %v; want %v", err, ok, tc.clone)
 			}
@@ -294,7 +294,7 @@ func TestNothingStartsInACheckoutBeingCloned(t *testing.T) {
 		},
 	}
 	for name, start := range starts {
-		if missing, ok := errors.AsType[core.MissingCheckout](start()); !ok || !missing.Filling {
+		if missing, ok := errors.AsType[*core.MissingCheckout](start()); !ok || !missing.Filling {
 			t.Errorf("%s: err = %v, want the clone named", name, start())
 		}
 	}

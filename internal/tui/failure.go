@@ -94,7 +94,7 @@ func refused(p core.Project, err error) bool {
 			return true
 		}
 	}
-	if _, ok := errors.AsType[core.MissingCheckout](err); ok {
+	if _, ok := errors.AsType[*core.MissingCheckout](err); ok {
 		return true
 	}
 	for i := range p.Targets {

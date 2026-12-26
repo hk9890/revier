@@ -218,4 +218,10 @@ func TestAnotherReviersCloneIsNamedInTheFooter(t *testing.T) {
 	if f := footer(m); !strings.Contains(f, "project-00: another revier is still cloning") {
 		t.Errorf("footer = %q, want the clone named", f)
 	}
+	// The refusal stands over a survey, and a second press gives it again.
+	m, cmd = press(survey(m), "enter")
+	m = run(m, cmd)
+	if f := footer(m); !strings.Contains(f, "project-00: another revier is still cloning") {
+		t.Errorf("footer = %q after a second Enter, want the clone named", f)
+	}
 }

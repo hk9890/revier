@@ -91,7 +91,7 @@ func (a *app) openProject(ctx context.Context, name string, attach bool) error {
 			return err
 		}
 		if open == core.OpenClone {
-			return core.MissingCheckout{Project: p}
+			return &core.MissingCheckout{Project: p}
 		}
 		ref, _, err = a.goTarget(ctx, p, home.Name)
 		return err
@@ -115,7 +115,7 @@ func (a *app) openProject(ctx context.Context, name string, attach bool) error {
 func (a *app) onCheckout(ctx context.Context, out io.Writer, start func(context.Context) error) error {
 	for {
 		err := start(ctx)
-		missing, ok := errors.AsType[core.MissingCheckout](err)
+		missing, ok := errors.AsType[*core.MissingCheckout](err)
 		if !ok {
 			return err
 		}

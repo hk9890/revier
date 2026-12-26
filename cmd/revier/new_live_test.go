@@ -179,7 +179,7 @@ func TestACloneIsNotCutByTheCommandsTimeLimit(t *testing.T) {
 	runs := 0
 	err := a.onCheckout(spent, io.Discard, func(ctx context.Context) error {
 		if runs++; runs == 1 {
-			return core.MissingCheckout{Project: p}
+			return &core.MissingCheckout{Project: p}
 		}
 		if _, limited := ctx.Deadline(); ctx.Err() != nil || !limited {
 			t.Errorf("the context after the clone: err %v, limited %v; want a new limit", ctx.Err(), limited)
@@ -215,7 +215,7 @@ func TestAProjectThatMovedDuringItsCloneStartsNothing(t *testing.T) {
 				if err := change(p.File, p.Path); err != nil {
 					t.Fatal(err)
 				}
-				return core.MissingCheckout{Project: p}
+				return &core.MissingCheckout{Project: p}
 			})
 			if err == nil || !strings.Contains(err.Error(), "is cloned to "+p.Path) || !strings.Contains(err.Error(), "nothing started") || runs != 1 {
 				t.Errorf("err = %v after %d runs, want the clone said and nothing started", err, runs)

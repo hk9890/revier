@@ -63,7 +63,7 @@ func (c *Core) unshownRefusal(ctx context.Context, w Workspace, r Resume) error 
 	}
 	missing := c.missingCheckout(w.Project)
 	if missing != nil {
-		if _, ok := errors.AsType[MissingCheckout](missing); !ok {
+		if _, ok := errors.AsType[*MissingCheckout](missing); !ok {
 			return missing
 		}
 		if _, inside := projectAt([]Project{w.Project}, r.Dir); inside {
@@ -82,13 +82,14 @@ func (c *Core) unshownRefusal(ctx context.Context, w Workspace, r Resume) error 
 // MissingCheckout refuses a start in a checkout that is not whole: it is not on
 // this machine and the project's file records where to clone it from, or with
 // Filling a clone fills it now. Nothing else refuses the start, so the caller can
-// clone it, or wait for that clone, and ask again.
+// clone it, or wait for that clone, and ask again. It is a pointer, as a surface
+// compares the errors it shows, and a Project has no ==.
 type MissingCheckout struct {
 	Project Project
 	Filling bool
 }
 
-func (e MissingCheckout) Error() string {
+func (e *MissingCheckout) Error() string {
 	if e.Filling {
 		return fmt.Sprintf("%s: another revier is still cloning %s", e.Project.Name, e.Project.Path)
 	}
@@ -102,7 +103,7 @@ func (c *Core) notWhole(p Project) error {
 	case c.Ledger == nil:
 		return nil
 	case c.Ledger.Cloning(p.Path):
-		return MissingCheckout{Project: p, Filling: true}
+		return &MissingCheckout{Project: p, Filling: true}
 	case c.Ledger.Unfinished(p.Path) && dirExists(filepath.Join(p.Path, ".git")):
 		return UnfinishedClone(p.Project)
 	}
@@ -129,7 +130,7 @@ func (c *Core) missingCheckout(p Project) error {
 	case p.GitURL == "":
 		return fmt.Errorf("%s: its checkout %s is missing, and the project file records no git_url to clone it from", p.Name, p.Path)
 	}
-	return MissingCheckout{Project: p}
+	return &MissingCheckout{Project: p}
 }
 
 // notADirectory refuses the directory --dir names.
