@@ -269,11 +269,12 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 		for i, p := range msg.shared {
 			holders[i] = string(p)
 		}
-		// Another project holds what is open of it. A normal outcome: the
-		// footer says so, and the INFO line "close: held open" names the
-		// holders in by. No ERROR line is written.
+		// Another project holds what is open of it. A normal outcome: a note
+		// in the footer says so, and the INFO line "close: held open" names the
+		// holders in by.
 		slog.Info("close: held open", "project", msg.project, "by", holders)
-		m.err = fmt.Errorf("%s: what is open of it stays open for %s", msg.label, strings.Join(holders, ", "))
+		rest := ": what is open of it stays open for " + strings.Join(holders, ", ")
+		m.said = elide(msg.label, max(m.help.Width()-1-lipgloss.Width(rest), minTitleName)) + rest
 		return m, nil
 	}
 	if len(msg.plan) == 0 && msg.windows > 0 {

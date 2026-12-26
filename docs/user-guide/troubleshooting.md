@@ -22,6 +22,10 @@ problem. See [Agents](agents.md#let-an-agent-configure-revier).
 reason and the fix. The TUI still opens, and its footer says the same. See
 [hc](integrations/hc.md#what-you-need).
 
+When hc's core is away while its programs still run, as for a moment while hc
+restarts or after its core crashed, revier opens nothing until it is back. If it
+stays away, run `hc server start`.
+
 ## A key does nothing
 
 ```

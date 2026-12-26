@@ -550,10 +550,10 @@ func (m *Model) reload() {
 	// and the cursor's place on them is nobody's choice unless the user
 	// moved it. SetItems keeps the cursor's index, not its project, so the
 	// first survey places the cursor itself: on the project the user moved
-	// to, else on the project of the working directory, the way the shell
-	// picker preselects it (os_list_json.py:570), else on the top row, which
-	// is the project that needs the user most. After that the user's own
-	// selection wins.
+	// to, else on the one a query typed meanwhile is for, else on the project
+	// of the working directory, the way the shell picker preselects it
+	// (os_list_json.py:570), else on the top row, which is the project that
+	// needs the user most. After that the user's own selection wins.
 	moved := hadSelection && was.unsurveyed && m.plist.Index() != 0 && was.view.Project.Name != m.start
 	switch {
 	case hadSelection && (!was.unsurveyed || moved):
@@ -570,11 +570,13 @@ func (m *Model) reload() {
 			m.plist.Select(clampRow(at, len(m.plist.VisibleItems())))
 		}
 		m.shifted = m.shifted || m.plist.Index() != at
+	case m.filter != "":
+		m.selectMatch()
 	case m.start != "":
 		// Only a cursor that landed on the starting project is placed
-		// around it. A filter or an empty list leaves it on the first row,
-		// and placing that row would scroll the list under the user later,
-		// on the frame that finally has rows.
+		// around it. An empty list has no row for it, and placing the first
+		// one would scroll the list under the user later, on the frame that
+		// finally has rows.
 		m.placing = m.selectName(m.start)
 	default:
 		m.plist.Select(0)
@@ -678,8 +680,40 @@ func (m *Model) setFilter(f string) {
 	}
 	if f != "" {
 		m.plist.SetFilterText(f)
+		m.selectMatch()
 		return
 	}
 	m.plist.ResetFilter()
 	m.selectName(m.before)
+}
+
+// selectMatch puts the cursor on the row whose name is the query, else is it but
+// for the case, else on the first whose name holds it whole, else on the first row: the matches keep the
+// list's groups, so an open project can stand above the project typed for. The
+// list shows its top, with the best matches, as far as the cursor lets it.
+func (m *Model) selectMatch() {
+	if m.screen == nil && !m.agents.shown {
+		m.body.SetYOffset(0)
+	}
+	whole, folded := -1, -1
+	for i, item := range m.plist.VisibleItems() {
+		it, ok := item.(projectItem)
+		if !ok {
+			continue
+		}
+		if it.FilterValue() == m.filter {
+			m.plist.Select(i)
+			return
+		}
+		if folded < 0 && strings.EqualFold(it.FilterValue(), m.filter) {
+			folded = i
+		}
+		if whole < 0 && wholeMatch(m.filter, it.FilterValue()) != nil {
+			whole = i
+		}
+	}
+	if folded >= 0 {
+		whole = folded
+	}
+	m.plist.Select(max(whole, 0))
 }

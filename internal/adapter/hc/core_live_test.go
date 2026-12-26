@@ -177,8 +177,59 @@ func TestABindingDoesNotOutliveItsCore(t *testing.T) {
 	}
 }
 
+// While the core restarts, no listing misses what it runs: each one holds it or
+// fails. Once the core is stopped, its programs are over and nothing is listed.
+func TestNoListingOfARestartMissesAnInstance(t *testing.T) {
+	h, c := world(t), ctx(t)
+	if _, err := h.Open(c, revier.Realization{Name: "home", Launch: []string{"sleep", "60"}}); err != nil {
+		t.Fatal(err)
+	}
+	was, err := h.CorePID(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restarted := make(chan error, 1)
+	go func() {
+		out, err := exec.CommandContext(c, hcPath(t), "server", "restart").CombinedOutput()
+		if err != nil {
+			err = fmt.Errorf("%w: %s", err, out)
+		}
+		restarted <- err
+	}()
+	empty, unanswered := 0, 0
+	testenv.Eventually(t, "another core answers", func() bool {
+		for range 200 {
+			switch got, err := h.Instances(c); {
+			case err != nil:
+				unanswered++
+			case len(got) == 0:
+				empty++
+			}
+		}
+		pid, err := h.CorePID(c)
+		return err == nil && pid != was
+	})
+	if err := <-restarted; err != nil {
+		t.Fatalf("hc server restart: %v", err)
+	}
+	if empty > 0 {
+		t.Errorf("%d listings of the restart were empty and %d failed, want none empty", empty, unanswered)
+	}
+	if unanswered == 0 {
+		t.Log("no listing fell into the restart: this run does not prove the rule")
+	}
+
+	if out, err := exec.CommandContext(c, hcPath(t), "server", "stop").CombinedOutput(); err != nil {
+		t.Fatalf("hc server stop: %v: %s", err, out)
+	}
+	testenv.Eventually(t, "the stopped core lists nothing", func() bool {
+		got, err := h.Instances(c)
+		return err == nil && len(got) == 0
+	})
+}
+
 // A restart of the core, as an update of hc makes, ends no program, so a wait on
-// it goes on: the core is away for a moment, and lists nothing then.
+// it goes on: the core is away for a moment, and answers no listing then.
 func TestAWaitOutlastsARestartOfTheCore(t *testing.T) {
 	h, c := world(t), ctx(t)
 	probe := &hosttest.FakeProbe{Harness: "sleep", State: revier.AgentState{Status: revier.StatusWorking}}

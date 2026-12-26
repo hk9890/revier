@@ -103,12 +103,12 @@ func TestTheHintWhereToAddAProjectScrolls(t *testing.T) {
 }
 
 // A terminal narrower than twenty columns wraps a sentence to its own width:
-// wrapped for twenty and cut at the edge, it lost words. The pane of a
-// project draws at every width down to one column.
+// wrapped for twenty and cut at the edge, it lost words. Thirteen columns hold
+// its longest word between two blank ones. The pane of a project draws at every width down to one column.
 func TestANarrowTerminalWrapsToItsWidth(t *testing.T) {
 	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
 	_, _, c, projects := world(t, 1)
-	for _, width := range []int{12, 16, 19} {
+	for _, width := range []int{13, 16, 19} {
 		m := resize(refreshed(t, c, nil, emptyState(t)), width, 30)
 		if s := strings.Join(strings.Fields(screen(m)), " "); !strings.Contains(s, "No projects configured. Add one as") {
 			t.Errorf("at %d, the sentence lost words:\n%s", width, screen(m))

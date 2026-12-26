@@ -261,10 +261,28 @@ func TestAFailedLaunchSaysSoInTheFooter(t *testing.T) {
 		t.Fatal("enter on a project returned no command")
 	}
 	m = run(m, cmd)
-	if f := footer(m); !strings.Contains(f, "go failed: project-00") {
+	if f := footer(m); !strings.Contains(f, "open failed: project-00") {
 		t.Errorf("footer = %q, want the launch failure said", f)
 	}
 	assertSearchEnded(t, m, "00", " 3 ", "project-00")
+}
+
+// A target that is not the home is named in the footer when its launch fails,
+// by its key and by Enter on its row: the project alone reads as if its
+// workspace had failed.
+func TestAFailedTargetIsNamedInTheFooter(t *testing.T) {
+	_, wm, c, projects := world(t, 1)
+	checkedOut(t, projects)
+	wm.OpenErr = errors.New("code is not installed")
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 30)
+	byKey, byKeyCmd := send(m, tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl | tea.ModShift})
+	onRow, _ := press(m, "alt+t")
+	byRow, byRowCmd := press(downs(onRow, 1), "enter")
+	for how, m := range map[string]tui.Model{"its key": run(byKey, byKeyCmd), "Enter on its row": run(byRow, byRowCmd)} {
+		if f := footer(m); !strings.Contains(f, "go to editor failed: project-00 (alt+l for details)") {
+			t.Errorf("footer after %s = %q, want the target and the project named", how, f)
+		}
+	}
 }
 
 // assertSearchEnded checks that the typed query is gone, every project is listed
@@ -707,15 +725,6 @@ func TestAListThatScrollsEndsOnAWholeRow(t *testing.T) {
 			t.Errorf("height %d: the list ends on %q, want a path line:\n%s", h, last, screen(m))
 		}
 	}
-}
-
-// listedOrderOf is the names of the project list, from the top.
-func listedOrderOf(m tui.Model) []string {
-	var out []string
-	for _, row := range listedRows(m) {
-		out = append(out, regexp.MustCompile(`project-\d+`).FindString(row))
-	}
-	return out
 }
 
 // A host that misses a survey has closed nothing: no row changes its place, and
