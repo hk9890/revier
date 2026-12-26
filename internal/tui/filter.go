@@ -1062,7 +1062,8 @@ func filterProblem(th theme.Theme, text string, err error, w int) []string {
 	}
 	body := strings.TrimLeftFunc(text, unicode.IsSpace)
 	col := lipgloss.Width(plain.Line(text[:len(text)-len(body)+min(fe.Pos, len(body))]))
-	echo := ellipsis(" "+th.ProjectName.Render(plain.Line(text)), w)
+	line, col := partAt(plain.Line(text), col, w-1)
+	echo := ellipsis(" "+th.ProjectName.Render(line), w)
 	mark := " " + strings.Repeat(" ", col)
 	if w-lipgloss.Width(mark)-2 < minTyped {
 		lines := []string{echo, clipTo(mark+th.Attention.Render("^"), w)}
@@ -1070,6 +1071,20 @@ func filterProblem(th theme.Theme, text string, err error, w int) []string {
 	}
 	lines := strings.Split(hang(mark+th.Attention.Render("^ "), fe.Msg, w, th.Attention), "\n")
 	return capLines(append([]string{echo}, lines...), filterProblemLines, w)
+}
+
+// partAt is the part of a line that shows its column col in width columns, and
+// where that column is in it. The line is whole, or cut at its end alone, while
+// col is in view so. Else it is cut at its start too, with a mark, and shows
+// what it has on both sides of col.
+func partAt(line string, col, width int) (string, int) {
+	end := max(lipgloss.Width(line), col+1)
+	if end <= width || col < width-1 {
+		return line, col
+	}
+	whole := lipgloss.Width(line)
+	rest := tailAtWidth(line, whole-min(col-width/2, end-width)-1)
+	return "…" + rest, col + 1 - (whole - lipgloss.Width(rest))
 }
 
 // capLines is the first n of lines, the last of them marked when more were

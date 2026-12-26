@@ -807,3 +807,44 @@ func TestAnEmptyTagValueIsNamed(t *testing.T) {
 		t.Errorf("row = %q, want the empty value with its count", row)
 	}
 }
+
+// An expression wider than the screen is repeated from the part where it stops
+// parsing, so the mark stands under the error at every width.
+func TestTheMarkOfAnErrorPastTheEdgeStandsUnderIt(t *testing.T) {
+	const long = "type=work and (lang=go or lang=rust) and not kind=poc and "
+	for _, tc := range []struct {
+		w     int
+		typed string
+		under string // what the line over the mark holds from the mark's column on
+	}{
+		{50, long + "and", "and"},
+		{50, long, ""},
+		{50, long + "and " + long, "and type=work"},
+		{120, strings.Repeat(long, 2) + "and", "and"},
+		{120, strings.Repeat(long, 2) + "and " + long, "and type=work"},
+		{50, "type=\"日本語日本語日本語日本語日本語日本語日本語\" and and", "and"},
+	} {
+		m, _ := taggedWorld(t, "")
+		m = typeInto(filterText(resize(m, tc.w, 14)), tc.typed)
+		fits(t, m, tc.w)
+		l := lines(m)
+		at := slices.IndexFunc(l, func(s string) bool { return strings.HasPrefix(strings.TrimSpace(s), "^") })
+		if at < 0 {
+			t.Errorf("no mark at %d columns for %q:\n%s", tc.w, tc.typed, screen(m))
+			continue
+		}
+		over := l[at-1]
+		if !strings.HasPrefix(strings.TrimSpace(over), "…") {
+			t.Errorf("line = %q, want an ellipsis at its cut start", over)
+		}
+		if got := truncateTo(over, column(l[at], "^")); !strings.HasPrefix(got, tc.under) || (tc.under == "" && got != "") {
+			t.Errorf("the mark at %d columns stands over %q, want %q:\n%s", tc.w, got, tc.under, screen(m))
+		}
+		if !strings.Contains(oneLine(m), "expected a tag key") {
+			t.Errorf("the screen does not say what is wrong:\n%s", screen(m))
+		}
+	}
+}
+
+// truncateTo is a line from a column on.
+func truncateTo(line string, column int) string { return ansi.TruncateLeft(line, column, "") }
