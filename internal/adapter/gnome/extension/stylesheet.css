@@ -8,7 +8,7 @@
 .revier-done { color: #8ff0a4; }
 .revier-working { color: #99c1f1; }
 .revier-idle { color: #89dceb; }
-.revier-segments { spacing: 8px; max-width: 30em; }
+.revier-segments { spacing: 8px; }
 .revier-segment { max-width: 15em; }
 .revier-warning { color: #f8e45c; }
 .revier-critical { color: #ff7b63; font-weight: bold; }

@@ -66,6 +66,12 @@ func (m Model) WithErr(err error) Model {
 	return m
 }
 
+// RestoreCancelled is the answer of a restore of the session called name that was
+// cancelled with left targets not reached.
+func RestoreCancelled(name string, left int) tea.Msg {
+	return restoredMsg{name: name, notReached: left}
+}
+
 // SaveFailed is the answer of a save that failed.
 func SaveFailed(err error) tea.Msg { return savedMsg{err: err} }
 
@@ -93,6 +99,13 @@ func (m Model) MirrorGap() time.Duration { return m.mirrorGap }
 // well, and QuitWait how long the result of a full shutdown stays.
 func (m Model) CurtainLift() time.Duration { return m.curtainLift }
 
+// WithCurtainLift is the model whose curtains lift after wait: a socket that
+// closes at once can end before it wrote the walk's end.
+func (m Model) WithCurtainLift(wait time.Duration) Model {
+	m.curtainLift = wait
+	return m
+}
+
 func (m Model) QuitWait() time.Duration { return m.quitWait }
 
 // MirrorInterval, CurtainLift and QuitAfterShutdown are those waits of a
@@ -102,6 +115,17 @@ const (
 	CurtainLift       = curtainLift
 	QuitAfterShutdown = quitAfterShutdown
 )
+
+// Walking reports a shutdown or a restore that runs.
+func (m Model) Walking() bool { return m.walking() }
+
+// CurtainDrawWait makes curtains wait at most wait for the raised surface to
+// draw, for the rest of the test.
+func CurtainDrawWait(t *testing.T, wait time.Duration) {
+	was := curtainDrawWait
+	curtainDrawWait = wait
+	t.Cleanup(func() { curtainDrawWait = was })
+}
 
 // ShortCurtainOpen makes a walk give up on its curtains after wait, for the
 // rest of the test.
@@ -231,4 +255,11 @@ func (m Model) Projects() []core.Project { return m.projects }
 // with after in front of the cursor: its text, or why it could not be read.
 func (m Model) Clipboard(after, text string, err error) tea.Msg {
 	return clipboardMsg{moves: m.moves, after: after, text: text, err: err}
+}
+
+// FooterErrAt is when the error in the footer was set, which the logs screen
+// opens on.
+func (m Model) FooterErrAt() time.Time {
+	at, _ := m.footerErr()
+	return at
 }

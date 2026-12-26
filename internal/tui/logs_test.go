@@ -326,23 +326,8 @@ func TestARefusedGoSaysWhyInTheFooter(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("enter on the editor ran nothing")
 	}
-	if f := footer(run(m, cmd)); !strings.Contains(f, "no host can realize this target") || strings.Contains(f, "failed") {
+	if f := footer(run(m, cmd)); !strings.Contains(f, "editor of project-00: no window host can open it") || strings.Contains(f, "failed") {
 		t.Errorf("footer = %q, want the refusal's own words", f)
-	}
-}
-
-// A refusal longer than the footer is cut where the line ends, and the mark
-// says it goes on: a cut with no mark reads as the whole reason.
-func TestALongRefusalEndsInAnEllipsis(t *testing.T) {
-	_, _, c, projects := world(t, 1)
-	c.Window = nil
-	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
-	m, _ = press(m, "alt+t")
-	m, _ = press(m, "down")
-	m, cmd := press(m, "enter")
-	m = resize(run(m, cmd), 30, 30)
-	if f := strings.TrimRight(footer(m), " "); !strings.HasSuffix(f, "…") {
-		t.Errorf("footer = %q, want the cut refusal to end in an ellipsis", f)
 	}
 }
 
@@ -506,6 +491,33 @@ func TestThePointerLightsLogsAndTheFootersError(t *testing.T) {
 		if before := drawn(m); drawn(motion(m, x, y)) == before {
 			t.Errorf("the surface is unchanged with the pointer on %q", text)
 		}
+	}
+}
+
+// The key and the click on a failed survey open the logs on the line of the
+// first survey that failed so, though other lines came since.
+func TestAFailedSurveyOpensTheLogsOnItsLine(t *testing.T) {
+	rt, wm, c, projects := world(t, 2)
+	m, now := clocked(resize(refreshed(t, c, projects, emptyState(t)), 120, 30))
+	m = silence(m, rt)
+	at := m.FooterErrAt()
+	if at.IsZero() {
+		t.Fatal("the failed survey has no time, want the time it was first said")
+	}
+	*now = now.Add(time.Hour)
+	m = silence(m, rt)
+	if got := m.FooterErrAt(); !got.Equal(at) {
+		t.Errorf("time = %v after another failed survey, want the first one's, %v", got, at)
+	}
+	wm.SetInstancesErr(errors.New("wctl: timed out"))
+	m = silence(m, rt)
+	if got := m.FooterErrAt(); !got.Equal(*now) {
+		t.Errorf("time = %v as the window host fails too, want now, %v", got, *now)
+	}
+	wm.SetInstancesErr(nil)
+	*now = now.Add(time.Hour)
+	if got := silence(m, rt).FooterErrAt(); !got.Equal(at) {
+		t.Errorf("time = %v once the window host answers, want the runtime's again, %v", got, at)
 	}
 }
 

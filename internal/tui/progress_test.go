@@ -131,12 +131,12 @@ func TestAShutdownShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 		t.Errorf("runtime closed %v, want project-01's home not reached after the cancel", rt.Closed)
 	}
 	body := strings.Join(rows(m), "\n")
-	for _, want := range []string{"closed 0, 2 still open", "cancelled: 1 step not reached", "1 step asked to close may still close"} {
+	for _, want := range []string{"0 closed · 1 still open · 1 not reached", "1 step asked to close may still close"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("rows lack %q:\n%s", want, body)
 		}
 	}
-	if p := pane(m); !strings.Contains(p, "Closed") || !strings.Contains(p, "project-00") {
+	if p := pane(m); !strings.Contains(p, "Result") || !strings.Contains(p, "project-00") {
 		t.Errorf("pane = %q, want the step that closed", p)
 	}
 	m, _ = press(m, "esc")
@@ -342,9 +342,10 @@ func TestARestoreCancelledOnItsLastTargetCancelsTheReturnHomeAlone(t *testing.T)
 	}
 }
 
-// A shutdown cancelled during its first step counts the step it never
-// reached as still open and lists it, and its footer keeps the keys.
-func TestACancelledShutdownCountsTheStepsNotReachedAsOpen(t *testing.T) {
+// A shutdown cancelled during its first step says so over its result, counts the
+// step it never reached apart, as the curtain does, and lists it, and its footer
+// keeps the keys.
+func TestACancelledShutdownCountsTheStepsNotReached(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	rt.Add("session:project-00", "kitty")
 	first := newHeld()
@@ -359,8 +360,11 @@ func TestACancelledShutdownCountsTheStepsNotReachedAsOpen(t *testing.T) {
 	close(first.release)
 	m, _ = update(m, <-answer)
 
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "closed 1, 1 still open") {
-		t.Errorf("rows = %q, want the step not reached counted as still open", body)
+	if sub := lines(m)[2]; !strings.Contains(sub, "Shutdown cancelled") {
+		t.Errorf("subtitle = %q, want the cancel said", sub)
+	}
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 closed · 1 not reached") {
+		t.Errorf("rows = %q, want the step not reached counted", body)
 	}
 	if p := pane(m); !strings.Contains(p, "project-01") || !strings.Contains(p, "not reached") {
 		t.Errorf("pane = %q, want project-01's home listed as not reached", p)
@@ -513,7 +517,7 @@ func TestAShutdownStepThatDidNotCloseIsSaidOnTheResult(t *testing.T) {
 	m = toFirstChoice(m)
 	m = run(press(m, "enter"))
 
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 step did not close") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "0 closed · 1 failed") {
 		t.Errorf("rows = %q, want the step that did not close said", body)
 	}
 	if foot := footer(m); !strings.Contains(foot, "esc") || !strings.Contains(foot, "back") || strings.Contains(foot, "did not close") {

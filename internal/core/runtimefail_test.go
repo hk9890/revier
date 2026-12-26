@@ -536,3 +536,21 @@ func TestGoAgentRecordsNoEventForAFailure(t *testing.T) {
 		t.Errorf("events = %+v, want none", got)
 	}
 }
+
+// A workspace whose second tab does not open names that tab and the host's
+// reason alone in the error's own part, for a row that names the workspace.
+func TestATabThatFailsWithItsWorkspaceIsNamedOnce(t *testing.T) {
+	rt := hosttest.NewRuntime("hc")
+	rt.OpenTabErr = errors.New("hc: no room")
+	c := &core.Core{Runtime: rt, View: rt}
+	p := core.PrepareProject(revier.Project{Name: "demo", Path: t.TempDir(), Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{Name: "demo", Match: revier.Match{Title: "^demo$"}, Tabs: []revier.TargetName{"agent", "notes"}}},
+		{Name: "agent", Runtime: &revier.Realization{Inside: "home", Panels: []revier.PanelSpec{{Kind: revier.PanelAgent, Command: []string{"claude"}}}}},
+		{Name: "notes", Runtime: &revier.Realization{Inside: "home", Launch: []string{"vi"}}},
+	}})
+	_, err := press(t.Context(), c, p, "home")
+	var open *core.OpenError
+	if !errors.As(err, &open) || open.Target != "home" || open.Err.Error() != "tab notes: hc: no room" || err.Error() != "hc: open home: tab notes: hc: no room" {
+		t.Errorf("err = %v, want the open of home with its tab notes and the reason", err)
+	}
+}

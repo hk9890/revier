@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -112,8 +113,16 @@ func (m Model) View() tea.View {
 	return v
 }
 
-// draw is the surface as text.
+// draw is the surface as text. It is empty while a walk runs under curtains, and
+// after a restore until the rows show what it opened: the curtains hide the
+// popup, and its window shows the picture it hid with for a moment when it is
+// raised, which would say that the walk still runs or that the projects are
+// stopped.
 func (m Model) draw() string {
+	restore := m.sessions.walk.curtain
+	if w := m.runningWalk(); w != nil && w.curtain.coming() || restore.awaits() && restore.coming() {
+		return ""
+	}
 	if m.sel.active {
 		return m.sel.view()
 	}
@@ -454,17 +463,25 @@ func (m Model) empty() string {
 	if silent := runtimeSilent(m.core, m.report); m.agents.shown && silent != "" {
 		return say(th.NameDim, silent+", so which agents run is unknown.")
 	}
+	under := "under the filter " + plain.Line(m.tagFilter.String())
+	filtered := func(text string) string {
+		return say(th.NameDim, text) + "\n" + say(th.NameDim, filterChanges)
+	}
 	switch {
+	case m.agents.shown && m.agents.filter != "" && !m.tagFilter.Empty():
+		return filtered(fmt.Sprintf("No agent %s matches %q.", under, m.agents.filter))
 	case m.agents.shown && m.agents.filter != "":
 		return say(th.NameDim, fmt.Sprintf("No agent matches %q.", m.agents.filter))
 	case m.agents.shown && !m.tagFilter.Empty():
-		return say(th.NameDim, fmt.Sprintf("No agent runs under the filter %s.", plain.Line(m.tagFilter.String()))) + "\n" + say(th.NameDim, filterChanges)
+		return filtered(fmt.Sprintf("No agent runs %s.", under))
 	case m.agents.shown:
 		return say(th.NameDim, "No agent runs in an open project.")
 	case len(m.projects) == 0:
 		return m.noProjects()
 	case m.filter == "" && !m.tagFilter.Empty():
-		return say(th.NameDim, fmt.Sprintf("No project holds the filter %s.", plain.Line(m.tagFilter.String()))) + "\n" + say(th.NameDim, filterChanges)
+		return filtered(fmt.Sprintf("No project holds the filter %s.", plain.Line(m.tagFilter.String())))
+	case !m.tagFilter.Empty():
+		return filtered(fmt.Sprintf("No project %s matches %q.", under, m.filter))
 	default:
 		return say(th.NameDim, fmt.Sprintf("No project matches %q.", m.filter))
 	}
@@ -476,11 +493,12 @@ func (m Model) empty() string {
 const filterChanges = filterKey + " changes it."
 
 // sayIn is a sentence of a screen in the list's place, w wide: it starts in
-// the gutter column every line starts in, and wraps, since a sentence cut at
-// the edge reads as a different one. It wraps as wrap does, so a path in the
+// the gutter column every line starts in, leaves the last column blank before
+// the pane's divider, and wraps, since a sentence cut at the edge reads as a
+// different one. It wraps as wrap does, so a path in the
 // sentence breaks after a slash and not at a hyphen in a directory's name.
 func sayIn(st lipgloss.Style, text string, w int) string {
-	lines := wrap(text, w-1)
+	lines := wrap(text, w-2)
 	for i, line := range lines {
 		lines[i] = st.PaddingLeft(1).Width(w).Render(line)
 	}
@@ -497,7 +515,7 @@ func (m Model) noProjects() string {
 	// The directory wraps after its slashes, as a path in the pane does: a
 	// break at a hyphen in a directory's name read as two names.
 	lines := []string{say(th.NameDim, "No projects configured. Add one as")}
-	for _, part := range wrapPath(where, m.listWidth()-1) {
+	for _, part := range wrapPath(where, m.listWidth()-2) {
 		lines = append(lines, say(th.Path, part))
 	}
 	return strings.Join(lines, "\n")
@@ -546,9 +564,10 @@ func (m Model) footerPrompt() (string, bool) {
 }
 
 // footerErr is the error the footer shows, and when it was set: a key's or
-// an activation's, else the last survey's, which has no time, since its
-// host's line is logged once for a run of failures. None while a prompt
-// stands in the footer.
+// an activation's, else on the two lists the last survey's, set when the outage
+// began, as its host's line was logged then. A screen shows no
+// failed survey: it says itself what it cannot know, and its keys say how to
+// leave it. None while a prompt stands in the footer.
 func (m Model) footerErr() (time.Time, error) {
 	if _, ok := m.footerPrompt(); ok {
 		return time.Time{}, nil
@@ -556,7 +575,10 @@ func (m Model) footerErr() (time.Time, error) {
 	if m.err != nil {
 		return m.errAt, m.err
 	}
-	return time.Time{}, m.surveyErr
+	if m.screen != nil {
+		return time.Time{}, nil
+	}
+	return m.surveyErrAt, m.surveyErr
 }
 
 // bodyScrolls reports a text in the body longer than the body shows: only
@@ -566,8 +588,8 @@ func (m Model) bodyScrolls() bool {
 }
 
 // footer is the key legend, or the last failure. An error replaces the legend
-// rather than being added to it: a survey that failed is the only thing worth
-// reading on that line. A prompt is the exception: no error hides it. A click
+// rather than being added to it, until the next key press: the line has no
+// room for both. A prompt is the exception: no error hides it. A click
 // on the error opens the logs screen on its line, so the pointer lights it.
 func (m Model) footer() string {
 	if line, ok := m.footerPrompt(); ok {
@@ -586,11 +608,17 @@ func (m Model) footer() string {
 		// after is drawn always, so the line does not change width on
 		// hover.
 		room := m.help.Width() - 1
+		// A refusal too long for the line loses its end, where the reason can
+		// stand: the logs screen shows it whole, where the log has it. The line
+		// keeps the text alone where it has no room for both.
+		logged := m.screen != m.logs && (m.err == nil || !m.errUnlogged)
+		hinted := lipgloss.Width(" ("+logsKey+" for details)") + minTitleName
+		if logged && lipgloss.Width(text) > room && room >= hinted {
+			key = logsKey
+		}
 		if key != "" {
 			room -= lipgloss.Width(" (" + key + " for details)")
 		}
-		// A refusal too long for the line is cut where the line ends, and
-		// the mark says it goes on: the logs screen shows it whole.
 		line := style.Render(" " + ellipsis(text, room))
 		if key != "" {
 			// The key is drawn as every key is; the words stay the error's.
@@ -610,19 +638,6 @@ func (m Model) footer() string {
 		// its end is cut with the mark, not at the terminal's edge.
 		return m.theme.NameDim.Render(" " + ellipsis(m.said, m.help.Width()-1))
 	}
-	// The clone is said on the surface it started from. A screen over it
-	// keeps its keys, which the clone takes nothing of.
-	if m.cloning != "" && m.screen == nil {
-		if m.stopClone == nil {
-			return m.theme.NameDim.Render(" " + ellipsis("cancelling the clone of "+string(m.cloning)+"…", m.help.Width()-1))
-		}
-		if !m.onClone() {
-			return m.theme.NameDim.Render(" " + ellipsis("cloning "+string(m.cloning)+"…", m.help.Width()-1))
-		}
-		said := m.theme.NameDim.Render(" cloning " + string(m.cloning) + "… ")
-		cancel := m.keyLine([]key.Binding{helpKey(m.keys.Close.Help().Key, "cancel clone")})
-		return ellipsis(said+cancel, m.help.Width())
-	}
 	if m.copied > 0 {
 		unit := "characters"
 		if m.copied == 1 {
@@ -634,29 +649,41 @@ func (m Model) footer() string {
 		return " " + m.keyLine(s.help(m.surface()))
 	}
 	if m.agents.shown {
-		return " " + m.keyLine(m.agents.help(m.keys, !m.tagFilter.Empty(), m.agentsEsc()))
+		return m.listKeys(m.agents.help(m.keys, !m.tagFilter.Empty(), m.agentsEsc()))
 	}
 	v, ok := m.selected()
 	if !ok {
 		// A filter that matches no project leaves no row for enter, the
 		// target keys or the file keys to act on, and no section for tab to
 		// step to.
-		keys := m.keys.helpFor(m.focus, false, false, m.escLeaves())
+		keys := m.keys.helpFor(m.focus, "", false, m.escLeaves())
 		if !m.tagFilter.Empty() {
 			keys = append(keys, m.keys.Filter)
 		}
-		return " " + m.keyLine(append(keys, m.keys.Quit))
+		return m.listKeys(append(keys, m.keys.Quit))
 	}
 	// An agents query that matches nothing leaves no agent for enter or del
 	// to act on, and a project with no agents has no section for tab to step
 	// to: its targets are reached by alt+t.
 	row := m.focus != focusAgents || len(m.agentRows()) > 0
 	step := m.focus == focusTargets || len(v.Agents) > 0
-	keys := m.keys.helpFor(m.focus, row, step, m.escLeaves())
+	// Nothing of a project opens, and its file stays, while its clone runs
+	// (stillCloning), and no second clone starts beside it.
+	cloning := m.cloning == v.Project.Name
+	waits := m.cloning != "" && m.focus == focusList && m.enterClones(v) != ""
+	enter := ""
+	if row && !cloning && !waits {
+		enter = m.enterDoes(v)
+	}
+	var keys []key.Binding
+	if m.onClone() {
+		keys = append(keys, helpKey(m.keys.Close.Help().Key, "cancel clone"))
+	}
+	keys = append(keys, m.keys.helpFor(m.focus, enter, step, m.escLeaves())...)
 	// The pane names each target's key on its row, so the footer names
 	// them only where no pane is on the screen: beside it they took the
 	// room the keys after them need.
-	if m.paneCols() == 0 {
+	if m.paneCols() == 0 && !cloning {
 		keys = append(keys, m.keys.targetHelp(m.targetKeysOf(v))...)
 	}
 	// alt+t is offered only where it does something: a project with no target
@@ -668,37 +695,142 @@ func (m Model) footer() string {
 	// Last, so a narrow footer cuts the file keys and not the row's own
 	// target keys: those change from row to row, and these never do.
 	// del, the pause and the shutdown on a project with nothing open here
-	// only say so: they are offered where they act, and alt+del, which acts
-	// there, stays. Before the first survey what is open is not known. The
+	// only say so: they are offered where they act, on the project and on its
+	// targets, and alt+del, which acts there, stays. The project screen opens
+	// no file that does not parse, a project in no file has none to edit
+	// or delete, and an agent is in no file. Before the first survey what is open is not known. The
 	// top bar has no pause or shutdown button, so the footer shows their keys
 	// before the file keys, which a narrow footer cuts first.
-	if row && (m.focus != focusList || !m.surveyed || m.openHere(v)) {
+	if row && !m.onClone() && (m.focus == focusAgents || !m.surveyed || m.openHere(v)) {
 		keys = append(keys, m.keys.Close)
 		keys = append(keys, m.pauseShutdownHelp(row)...)
 	}
-	keys = append(keys, m.keys.Edit, m.keys.Delete, m.keys.Filter, m.keys.Quit)
-	return " " + m.keyLine(keys)
+	if p, _ := m.project(v.Project.Name); p.File != "" {
+		if !p.Unparsed {
+			keys = append(keys, m.keys.Edit)
+		}
+		if !cloning && m.focus != focusAgents {
+			keys = append(keys, m.keys.Delete)
+		}
+	}
+	return m.listKeys(append(keys, m.keys.Filter, m.keys.Quit))
 }
 
+// enterDoes is what Enter does on the project's row or on a row of its pane,
+// as the footer says it, "" where the directory is missing and there is nothing
+// to clone it from: Enter only says so. On a file that does not load Enter
+// stays, as it leads to the reason.
+func (m Model) enterDoes(v revier.ProjectView) string {
+	if m.focus != focusList {
+		return "go"
+	}
+	clones := m.enterClones(v)
+	if clones == "" && !v.PathExists && !v.Running && v.Invalid == "" {
+		return ""
+	}
+	return cmp.Or(clones, "open")
+}
+
+// enterClones is what the footer and the pane say of an Enter that clones the
+// project, "" for one that does not: the directory is here, or no clone can
+// be made from what the file says. After a clone that failed, Enter is offered
+// again only when git ran, since a refusal before it repeats until the file
+// changes.
+func (m Model) enterClones(v revier.ProjectView) string {
+	last, failed := m.lastClone(v.Project)
+	switch {
+	case v.PathExists, v.Invalid != "", v.Project.GitURL == "", config.ValidateCloneURL(v.Project.GitURL) != nil, failed && !last.ran:
+		return ""
+	case failed:
+		return "clone again"
+	}
+	return "clone and open"
+}
+
+// listKeys is the key line of the two lists, behind the note of a clone that
+// runs. A screen over them has its keys alone, as the clone takes nothing of
+// them.
+func (m Model) listKeys(keys []key.Binding) string {
+	note := ""
+	switch {
+	case m.cloning == "":
+		return " " + m.keyLine(keys)
+	case m.stopClone == nil:
+		note = "cancelling the clone of " + string(m.cloning) + "…"
+	default:
+		note = "cloning " + string(m.cloning) + "…"
+	}
+	whole := m.help
+	whole.SetWidth(0)
+	sep := " " + barSeparator + " "
+	quit := whole.ShortHelpView(keys[len(keys)-1:])
+	// The name gives way to the keys that stay: quit, and on the clone's row
+	// the key that cancels it. Where that key does not fit beside the note, it
+	// stands without one, and the note alone where the key does not fit at all.
+	room := m.help.Width() - lipgloss.Width(sep+quit)
+	if m.onClone() {
+		stay := whole.ShortHelpView(keys[:1]) + " …" + sep + quit
+		switch left := m.help.Width() - lipgloss.Width(sep+stay); {
+		case left >= minCloneNote:
+			room = left
+		case lipgloss.Width(stay) <= m.help.Width():
+			return " " + m.keyLine(keys)
+		}
+	}
+	if room < minCloneNote {
+		return " " + m.keyLine(keys)
+	}
+	note = ellipsis(note, room)
+	m.help.SetWidth(m.help.Width() - lipgloss.Width(note+sep))
+	line := m.keyLine(keys)
+	if strings.HasPrefix(ansi.Strip(line), "…") {
+		// The note's own ellipsis stands before quit already.
+		line = quit
+	}
+	return m.theme.NameDim.Render(" "+note) + m.theme.Path.Render(sep) + line
+}
+
+// minCloneNote is the least columns of a clone's note, which still say that one
+// runs.
+const minCloneNote = 10
+
 // keyLine is the footer's keys in the room the footer has. Where they do not
-// fit, the ones before the last give way, from the end, and an ellipsis says
-// so: the last is quit, which every screen ends in, and a cut at the end took
-// it first.
+// fit, they give way from the end, and an ellipsis stands where the first one
+// is missing. Quit, the last, stays, and on a screen so does esc, the way out
+// of it. Where the two do not fit, esc stays alone.
 func (m Model) keyLine(keys []key.Binding) string {
 	whole := m.help
 	whole.SetWidth(0)
+	last, cut := len(keys)-1, m.theme.Help.Render(" …")
 	line := whole.ShortHelpView(keys)
-	if len(keys) < 2 || lipgloss.Width(line) <= m.help.Width() {
+	if last < 1 || lipgloss.Width(line) <= m.help.Width() {
 		return line
 	}
-	last := m.theme.Path.Render(" "+barSeparator+" ") + whole.ShortHelpView(keys[len(keys)-1:])
-	for n := len(keys) - 2; n > 0; n-- {
-		line = whole.ShortHelpView(keys[:n]) + m.theme.Help.Render(" …") + last
+	esc := -1
+	if m.screen != nil {
+		esc = slices.IndexFunc(keys, func(b key.Binding) bool { return b.Help().Key == m.keys.Back.Help().Key })
+	}
+	for i := last - 1; i >= 0; i-- {
+		if i == esc {
+			continue
+		}
+		after := keys[last:]
+		if esc > i {
+			after = []key.Binding{keys[esc], keys[last]}
+		}
+		line = m.theme.Help.Render("…")
+		if i > 0 {
+			line = whole.ShortHelpView(keys[:i]) + cut
+		}
+		line += m.theme.Path.Render(" "+barSeparator+" ") + whole.ShortHelpView(after)
 		if lipgloss.Width(line) <= m.help.Width() {
 			return line
 		}
 	}
-	return m.theme.Help.Render("…") + last
+	if esc >= 0 {
+		return ellipsis(whole.ShortHelpView(keys[esc:esc+1])+cut, m.help.Width())
+	}
+	return line
 }
 
 // fill pads a rendered row to the width of the list, so the highlight on a

@@ -20,6 +20,8 @@ import (
 // rather than one screen of them: ninety projects is a hundred and eighty
 // lines, which is a rounding error next to the survey that produced them.
 func (m *Model) syncBody() {
+	resizing := m.resizing
+	m.resizing = false
 	// The list's width changes with the screen in view, not only with the
 	// terminal: a screen with no pane is wider than the list it stands over,
 	// and a dialog opened from the pane of a narrow terminal takes the place
@@ -82,6 +84,12 @@ func (m *Model) syncBody() {
 		m.agents.back = nil
 		m.body.SetYOffset(back.offset)
 	}
+	if resizing {
+		m.body.SetYOffset(m.resized.offsetAt(m.body.Height()))
+		defer func() {
+			m.resized.left, m.resized.agents, m.resized.cursor = m.body.YOffset(), m.agents.shown, l.Index()
+		}()
+	}
 	// Each list places itself around a row it chose. A dialog's rows
 	// standing over a list are neither placed nor allowed to spend its
 	// placement.
@@ -106,6 +114,36 @@ func (m *Model) syncBody() {
 		}
 	}
 	m.follow(top, itemHeight)
+}
+
+// resizedView is the list's view as a run of resizes began. Every size of the run
+// is drawn from it, and not from the size before: a terminal back at its first
+// size shows the first rows again, whichever sizes were between.
+type resizedView struct {
+	offset, height int
+	// The offset, the list and its cursor as the last resize left them: another
+	// one is a move of the user's since, which ends the run.
+	left   int
+	agents bool
+	cursor int
+}
+
+// beginResize notes the view a resize starts from. A screen over the lists has
+// a scroll of its own.
+func (m *Model) beginResize() {
+	switch {
+	case m.screen != nil:
+	case m.resized.agents != m.agents.shown || m.resized.left != m.body.YOffset() || m.resized.cursor != m.bodyList().Index():
+		m.resized = resizedView{offset: m.body.YOffset(), height: m.body.Height()}
+	}
+	m.resizing = m.screen == nil
+}
+
+// offsetAt is the first line in view with a body of height lines: the lines a
+// terminal gains show above the rows it had, since following the cursor alone
+// lowers no scroll and leaves the rows a small terminal scrolled away hidden.
+func (v resizedView) offsetAt(height int) int {
+	return max(v.offset-max(height-v.height, 0), 0)
 }
 
 // underMost is the lines the text under a screen's rows has, where the body is

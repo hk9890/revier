@@ -923,8 +923,8 @@ func (c *Core) reread(ctx context.Context, a Agent) (revier.AgentState, error) {
 }
 
 // listed is the runtime's instances, without what the person has seen, to look
-// for agents in: a panel it lacks is closed. hc lists nothing and does not fail
-// while no core runs, as when an update restarts it, so a listing that lacks a
+// for agents in: a panel it lacks is closed. A runtime
+// with no core running can list nothing and not fail, so a listing that lacks a
 // panel is taken again once the runtime answered for that panel.
 func (c *Core) listed(ctx context.Context, agents ...Agent) ([]revier.Instance, error) {
 	instances, err := c.Runtime.Instances(ctx)

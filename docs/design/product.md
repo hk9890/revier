@@ -115,9 +115,9 @@ The popup is the surface in a window revier places and run-or-raises,
 sized by the window host's rules before it is drawn.
 Leaving it hides it, and the next press raises the same process again. A cold start
 on every press — a terminal, the TUI, and a first survey —
-is too slow for the one keystroke the product promises. A full shutdown is the
-exception: it quits the popup, because nothing is left to raise it over, and
-the next press is a cold start that offers the restore.
+is too slow for the one keystroke the product promises. A full shutdown that is
+remembered is the exception: it quits the popup, because nothing is left to
+raise it over, and the next press is a cold start that offers the restore.
 
 Another machine takes the surface's place, whole: its own surface, in the same
 window, until the person leaves it (decisions/0231). The person always knows
@@ -150,17 +150,18 @@ the shutdown's confirm: when its plan would close a working agent, it says so
 and offers the pause of the same scope first, so the guard has nothing to
 refuse.
 
-A full shutdown is remembered until the person opens anything again. The surface
-quits after it, and its next start opens on the restore of what it closed, or
-on a fresh start. Any open of the person's ends the memory, so a desktop key
-pressed in the meantime is never answered later by a dialog about a desktop that
-is gone. A workspace that an agent started ends nothing, because the person did
-not choose it over the restore (decisions/0234). It ends the memory when the
-person first reaches it, also through a restore. Until then a second full
-shutdown keeps the memory of the first when that has a session, and after an end
-with no shutdown the workspace counts as lost. The restore leaves such a
-workspace as it is, and names the conversations it did not resume there, or says
-that it cannot tell.
+A full shutdown that left nothing open is remembered until the person opens
+anything again; after one that left something, a restore would be offered over
+what still runs. The surface quits after a remembered one, and its next start
+opens on the restore of what it closed, or on a fresh start. Any open of the
+person's ends the memory, so a desktop key pressed in the meantime is never
+answered later by a dialog about a desktop that is gone. A workspace that an
+agent started ends nothing, because the person did not choose it over the
+restore (decisions/0234). It ends the memory when the person first reaches it,
+also through a restore. Until then a second full shutdown keeps the memory of
+the first when that has a session, and after an end with no shutdown the
+workspace counts as lost. The restore leaves such a workspace as it is, and
+names the conversations it did not resume there, or says that it cannot tell.
 
 A surface without the focus refreshes slowly, since nobody reads it.
 

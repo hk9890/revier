@@ -31,7 +31,9 @@ the `revier list` table and exits.
 - **The footer** shows the keys for where the cursor is. Beside the pane, it
   leaves out the target keys: the pane shows each target's key. An error replaces
   them until the next key press; the [logs screen](#screens) has the full
-  error.
+  error. While hc or the window host does not answer, the footer of the project
+  list and of the agent list says so in the same way. A footer too narrow for all
+  keys ends in `…` and the key that quits; on a screen it keeps Esc too.
 
 A [status](extending/status.md#places) can show on the rule under the top
 line, and in the pane.
@@ -86,7 +88,9 @@ for the pane, the project's second line says that the file does not load; press
 Enter on it, then alt+l, to read the reason on the logs screen.
 
 When the project directory is missing and the project has a `git_url`, Enter
-clones it. To cancel the clone, press del on the project's row. git cannot ask
+clones it, and the footer says `clone and open`. While the clone runs, the
+project's status is `cloning`, and the footer names the clone in front of the
+keys, where it has room. To cancel the clone, press del on the project's row. git cannot ask
 for a password or a host key in the TUI: for a repository that needs one, use
 a credential helper or an ssh agent, or run `revier open <project>` in a
 terminal.
@@ -110,8 +114,10 @@ under the pointer has a weaker band; in a terminal of 16 colours, or with
 `NO_COLOR`, its text is underlined instead.
 
 Type to filter the project list or the Agents, where the cursor is. The
-Targets have no filter. The match is fuzzy. The TUI has no single-letter
-keys, so every letter goes to the query. The query matches names, not
+Targets have no filter. The match is fuzzy. In the project list, the
+cursor goes to the project with exactly that name, else to the first row that
+holds the query in one piece. The TUI has no single-letter keys, so every letter
+goes to the query. The query matches names, not
 tags: to select by tags, use the filter.
 
 | Key | Does |
@@ -132,7 +138,9 @@ runs and what came of it. No key other
 than ctrl+c and no click does anything until it ends, except under
 [the popup's curtain](#the-popup). After ctrl+c the TUI stays open, to show
 what was done and what was not reached; see
-[Shut everything down](projects.md#shut-everything-down).
+[Shut everything down](projects.md#shut-everything-down). On a terminal too
+narrow for the pane, the result names each project that has something left; when
+it is longer than the screen, the page keys scroll it.
 
 While a shutdown or a close runs, wait until it ends;
 [After a full shutdown](#after-a-full-shutdown) says what follows. A ctrl+c
@@ -321,8 +329,10 @@ kitty, and GNOME with the Window Control extension. See
 - `revier setup install` keeps the popup on top and hides it when another
   window takes the focus; see
   [The popup's window](integrations/gnome.md#the-popups-window). That hide
-  acts as Esc. An error the popup showed stays, and a screen or a question,
-  such as the help or a delete, still waits for you.
+  acts as Esc. An error the popup showed stays, except that of a restore when the
+  dialog [after a full shutdown](#after-a-full-shutdown) or
+  [after an end without one](#after-an-end-without-a-shutdown) opens. A screen
+  or a question, such as the help or a delete, still waits for you.
 - A full shutdown or a restore that you start in the popup runs under a
   curtain on every monitor, so the windows that open and close stay out of
   sight. The curtain on the main monitor lists each step; Tab shows it on one
@@ -368,7 +378,9 @@ project says that the project is shut down instead, because other projects
 can still be open.
 
 A remembered full shutdown shows what it closed for about 1.5 seconds, then
-the TUI, or the popup, quits. Press any key to quit at once. A project
+the TUI, or the popup, quits. Press any key to quit at once. When it left a
+workspace open that an agent started, the TUI waits for that key, and the popup
+until you closed its summary. A project
 shutdown, a close with del, and a full shutdown that is not remembered keep
 the TUI open, and the next start does not show the dialog. Which full
 shutdowns are remembered is in

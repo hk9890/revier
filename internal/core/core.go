@@ -27,7 +27,7 @@ var (
 	// It is a normal outcome, not a failure: a window-only target on a machine
 	// with no WindowController reports this rather than erroring at the
 	// keystroke.
-	ErrNoHost = errors.New("no host can realize this target")
+	ErrNoHost = errors.New("no host can open this target")
 
 	// ErrNoTarget is returned for a name the project does not declare.
 	ErrNoTarget = errors.New("no such target")
@@ -36,6 +36,27 @@ var (
 	// Such a match would select the first instance the host happens to list.
 	ErrUnboundedMatch = errors.New("realization match constrains nothing")
 )
+
+// OpenError is a host that failed to open a target, or a target's tab. It names
+// the host and the target, for a line that names neither: the log's and the
+// command line's. Err alone is the host's reason, for a row that names the
+// target itself.
+type OpenError struct {
+	Host   string
+	Target revier.TargetName
+	Tab    bool
+	Err    error
+}
+
+func (e *OpenError) Error() string {
+	what := "open"
+	if e.Tab {
+		what = "open tab"
+	}
+	return fmt.Sprintf("%s: %s %s: %v", e.Host, what, e.Target, e.Err)
+}
+
+func (e *OpenError) Unwrap() error { return e.Err }
 
 // Core orchestrates hosts and probes. Window may be nil on a machine with no
 // window control, and a Runtime that cannot answer fails the targets it serves
@@ -170,9 +191,9 @@ func (c *Core) hosts() []revier.Host {
 }
 
 // noHost is ErrNoHost for one target: which target, of which project, and the
-// kind of host it lacks. The message is built when it is read: a survey
-// resolves every target on every refresh, and drops this error for each one
-// no host here can realize.
+// kind of host it lacks, in few words, since the surface's footer shows it. The
+// message is built when it is read: a survey resolves every target on every
+// refresh, and drops this error for each one no host here can realize.
 type noHost struct {
 	target  revier.TargetName
 	project revier.ProjectName
@@ -180,7 +201,7 @@ type noHost struct {
 }
 
 func (e noHost) Error() string {
-	return fmt.Sprintf("%v: target %q of project %q %s", ErrNoHost, e.target, e.project, e.reason)
+	return fmt.Sprintf("%s of %s: %s", e.target, e.project, e.reason)
 }
 
 func (e noHost) Unwrap() error { return ErrNoHost }
@@ -189,11 +210,11 @@ func (e noHost) Unwrap() error { return ErrNoHost }
 func noHostReason(t revier.Target) string {
 	switch {
 	case t.Window != nil && t.Runtime != nil:
-		return "has a window and a runtime realization, and neither a window host nor a runtime is configured or available"
+		return "no window host and no runtime can open it"
 	case t.Window != nil:
-		return "has only a window realization, and no window host is configured or available"
+		return "no window host can open it"
 	case t.Runtime != nil:
-		return "has only a runtime realization, and no runtime is configured or available"
+		return "no runtime can open it"
 	}
 	return "declares no realization"
 }
@@ -602,7 +623,7 @@ func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName
 		}
 		ref, err := host.Open(ctx, launch)
 		if err != nil {
-			return Result{}, fmt.Errorf("%s: open %s: %w", host.Name(), name, err)
+			return Result{}, &OpenError{Host: host.Name(), Target: name, Err: err}
 		}
 		if listsTabs {
 			res.Tabs = []revier.TargetName{tabs.tabs[0].Name}
@@ -631,7 +652,7 @@ func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName
 					res.Agents = notAdded(append(agents, make([]AgentOutcome, len(extra))...), tabs.laid[len(res.Tabs)-1])
 					// The view has drawn no window yet.
 					noWindow = true
-					return fmt.Errorf("%s: %w", host.Name(), err)
+					return &OpenError{Host: host.Name(), Target: name, Err: err}
 				}
 			}
 			added, as, err := c.addAgents(ctx, host, p, p.layout(real), ref, extra)

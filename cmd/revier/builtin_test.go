@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/hk9890/revier/internal/adapter/claude"
 	"github.com/hk9890/revier/internal/config"
@@ -76,15 +78,74 @@ func TestAListOfTheAssistantAloneSaysWhereToAddOne(t *testing.T) {
 	}
 }
 
-// The panel closes when --exec ends: with no terminal to wait on, a failure
-// is returned at once, and with its own exit status.
+// A failure of --exec is returned at once on a terminal too, with its own exit
+// status.
 func TestAssistExecWithNoAgentFailsAtOnce(t *testing.T) {
 	configRoot(t, "", nil)
 	t.Setenv("REVIER_STATE_HOME", t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	t.Setenv("HC_TERMINAL_ID", "")
 	testenv.NoTools(t)
-
-	if err := run(&strings.Builder{}, []string{"assist", "--exec"}); !errors.Is(err, errNoAssistant) {
+	master, tty, err := openTerminal()
+	if err != nil {
+		t.Skip(err)
+	}
+	was := os.Stdin
+	os.Stdin = tty
+	failed := make(chan error, 1)
+	go func() { failed <- run(&strings.Builder{}, []string{"assist", "--exec"}) }()
+	select {
+	case err = <-failed:
+	case <-time.After(10 * time.Second):
+		t.Error("assist --exec waits for a key")
+		_, _ = master.WriteString("\n")
+		err = <-failed
+	}
+	os.Stdin = was
+	_ = tty.Close()
+	_ = master.Close()
+	if !errors.Is(err, errNoAssistant) {
 		t.Errorf("err = %v, want %v", err, errNoAssistant)
+	}
+}
+
+// In hc's terminal, a failure of --exec is said once and the program goes on for
+// a while: an open refuses a panel whose program has ended, and shows no window.
+// It takes no key, as the window holds a panel whose program ended.
+func TestAssistExecInAPanelSaysOnceWhyItFailed(t *testing.T) {
+	configRoot(t, "", nil)
+	t.Setenv("REVIER_STATE_HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	t.Setenv("HC_TERMINAL_ID", "t1")
+	testenv.NoTools(t)
+	stays, attach := panelStays, panelAttach
+	t.Cleanup(func() { panelStays, panelAttach = stays, attach })
+	panelStays, panelAttach = 100*time.Millisecond, 100*time.Millisecond
+
+	for _, exec := range []string{"--exec", "-exec", "--exec=true"} {
+		start := time.Now()
+		printed, err := stderrOf(t, func() error { return run(&strings.Builder{}, []string{"assist", exec}) })
+		if took := time.Since(start); took < panelAttach+panelStays {
+			t.Errorf("%s: the program ended after %v, want it to stay %v", exec, took, panelAttach+panelStays)
+		}
+		if status, say := outcome(err); status != exitNoAssistant || say || strings.Count(printed, errNoAssistant.Error()) != 1 {
+			t.Errorf("%s: outcome = %d, %v, printed %q; want %d and the reason once", exec, status, say, printed, exitNoAssistant)
+		}
+	}
+}
+
+// The wait for the window ends once one resized the terminal, as an attach does.
+func TestAFailedPanelEndsSoonAfterItsWindowCame(t *testing.T) {
+	stays, attach := panelStays, panelAttach
+	t.Cleanup(func() { panelStays, panelAttach = stays, attach })
+	panelStays, panelAttach = 0, time.Minute
+	attached := make(chan os.Signal, 1)
+	time.AfterFunc(200*time.Millisecond, func() { attached <- syscall.SIGWINCH })
+	start := time.Now()
+	if _, err := stderrOf(t, func() error { return saidInPanel(errNoAssistant, attached) }); !errors.Is(err, errNoAssistant) {
+		t.Errorf("err = %v, want %v", err, errNoAssistant)
+	}
+	if took := time.Since(start); took < 100*time.Millisecond || took > 30*time.Second {
+		t.Errorf("the panel ended after %v, want it just after the resize", took)
 	}
 }

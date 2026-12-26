@@ -282,3 +282,13 @@ func TestALongSubtitleEndsInAMark(t *testing.T) {
 		t.Errorf("cut = %q, want the blanks dropped unmarked", got)
 	}
 }
+
+// A sentence in the list's place leaves the column before the pane's divider
+// blank, as the rule over it does, also where a line fills its width.
+func TestASentenceStopsShortOfTheDivider(t *testing.T) {
+	for _, line := range strings.Split(sayIn(lipgloss.NewStyle(), "twelve cells and more words after", 14), "\n") {
+		if got := ansi.Strip(line); lipgloss.Width(got) != 14 || !strings.HasPrefix(got, " ") || !strings.HasSuffix(got, " ") {
+			t.Errorf("line = %q, want 14 cells with the first and the last blank", got)
+		}
+	}
+}

@@ -29,6 +29,18 @@ import (
 // lift.
 const curtainLift = 1500 * time.Millisecond
 
+// curtainDrawWait bounds how much longer the curtains wait for the survey that
+// shows what a restore opened: a survey can hang. A test sets it.
+var curtainDrawWait = 2 * time.Second
+
+// curtainDraw is how long the terminal has to take what the surface drew, before
+// the raise and again before the lift.
+const curtainDraw = 100 * time.Millisecond
+
+// curtainRaiseWait bounds the wait for that raise: a curtain of a walk that went
+// well takes no key, so a window host that hangs must not hold it up.
+const curtainRaiseWait = time.Second
+
 // curtainOpenWait bounds the opening of the curtains: the walk waits for them,
 // and never longer than this. A test shortens it.
 var curtainOpenWait = 3 * time.Second
@@ -53,12 +65,17 @@ type curtainRun struct {
 	commands <-chan curtain.Command // the curtains' presses, set before opened closes; nil with no curtain
 	shade    sync.Mutex             // held over a hide or a show, so that the two never interleave
 
-	mu    sync.Mutex
-	srv   *curtain.Server // nil before the open, after one that failed, and once closed
-	state curtain.State
-	steps []stepKey // the step of each row, in the order of state.Rows
-	shown walk      // the walk's reports, for the line the curtain says
-	after tea.Cmd   // what runs once the curtains of a walk that ended are gone
+	mu      sync.Mutex
+	srv     *curtain.Server // nil before the open, after one that failed, and once closed
+	state   curtain.State
+	steps   []stepKey // the step of each row, in the order of state.Rows
+	shown   walk      // the walk's reports, for the line the curtain says
+	after   tea.Cmd   // what runs at the curtains' end (finish)
+	hidden  bool      // the user put the curtains away while the walk runs, until the popup's key brings them back
+	hiding  bool      // that hide still runs, and can give the main curtain the focus on its way
+	insight bool      // the surface got the focus back while the curtains are up, so it is in sight
+	drawnAt time.Time
+	drawn   chan struct{} // closed once a survey that started at drawnAt or later is on the surface; nil for no wait
 }
 
 // newCurtain is the curtain run of a walk of that mode over those steps, or
@@ -224,11 +241,47 @@ func (r *curtainRun) up() bool {
 	return r.srv != nil
 }
 
-// finish sends the walk's end, and then is after, which runs once the
-// curtains are gone. A walk that went well lifts them a moment later; any
-// other brings a hidden curtain back for its summary, and the curtains stay
-// until the user closes them, every curtain has gone, or the surface quits.
-// With no curtain up, after runs at once.
+// coming reports curtains that cover the screen or are still opening, on a
+// surface that launches them.
+func (r *curtainRun) coming() bool {
+	if r == nil {
+		return false
+	}
+	select {
+	case <-r.opened:
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return r.srv != nil && !r.hidden && !r.insight
+	default:
+		return true
+	}
+}
+
+// away is the user's Esc: the curtains go off the screen, and the surface can be
+// in sight.
+func (r *curtainRun) away() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.hidden, r.hiding = true, true
+}
+
+// backUp is the main curtain with the focus. While a hide runs, that is on its
+// way off the screen: the desktop gives it the focus as another curtain goes.
+func (r *curtainRun) backUp() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.hiding {
+		r.hidden = false
+	}
+}
+
+// finish sends the walk's end. A walk that went well lifts the curtains a moment
+// later; any other brings a hidden curtain back for its summary, and the
+// curtains stay until the user closes them, every curtain has gone, or the
+// surface quits. after runs once they are gone. After a walk that went well it
+// is the raise of the surface, or nil, and comes before the lift, once the surface
+// drew what a restore opened (awaitSurvey): the window of a popup shows what it
+// drew last until it draws again. With no curtain up, after runs at once.
 func (r *curtainRun) finish(c *core.Core, end curtain.End, lift time.Duration, after tea.Cmd) tea.Cmd {
 	if !r.up() {
 		return after
@@ -242,18 +295,40 @@ func (r *curtainRun) finish(c *core.Core, end curtain.End, lift time.Duration, a
 		}
 	}
 	r.state.End, r.state.Line, r.after = &end, "", after
+	drawn := r.drawn
 	r.send()
 	r.mu.Unlock()
 	if end.OK {
 		return tea.Tick(lift, func(time.Time) tea.Msg {
-			if after := r.lift(); after != nil {
-				return after()
+			if drawn != nil {
+				select {
+				case <-drawn:
+				case <-time.After(curtainDrawWait):
+				}
+				time.Sleep(curtainDraw)
 			}
-			return nil
+			r.mu.Lock()
+			raise := r.takeAfter()
+			r.mu.Unlock()
+			if raise != nil {
+				raised := make(chan struct{})
+				go func() { raise(); close(raised) }()
+				select {
+				case <-raised:
+					time.Sleep(curtainDraw)
+				case <-time.After(curtainRaiseWait):
+				}
+			}
+			r.lift()
+			return liftedMsg{}
 		})
 	}
 	return r.show(c)
 }
+
+// liftedMsg follows curtains that lifted by themselves: the surface draws again,
+// also where no survey came in time.
+type liftedMsg struct{}
 
 // lift ends the curtains, each exits once its socket ends, and hands back
 // what runs once they are gone. The lift of a walk that went well, the
@@ -266,18 +341,65 @@ func (r *curtainRun) lift() tea.Cmd {
 		r.srv.Close()
 		r.srv = nil
 	}
+	return r.takeAfter()
+}
+
+// takeAfter is what runs after the curtains, taken so that no lift hands it back
+// again. No survey is waited for from then on. The caller holds mu.
+func (r *curtainRun) takeAfter() tea.Cmd {
 	after := r.after
-	r.after = nil
+	r.after, r.drawn = nil, nil
 	return after
+}
+
+// awaitSurvey has the end of a walk that went well wait for a survey that starts
+// from now on.
+func (r *curtainRun) awaitSurvey() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.drawnAt, r.drawn = time.Now(), make(chan struct{})
+}
+
+// awaits reports curtains that wait for a survey.
+func (r *curtainRun) awaits() bool {
+	if r == nil {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.drawn != nil
+}
+
+// surveyed says that a survey which started at asked is on the surface.
+func (r *curtainRun) surveyed(asked time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.drawn != nil && !asked.Before(r.drawnAt) {
+		close(r.drawn)
+		r.drawn = nil
+	}
+}
+
+// curtains are the curtains of the last shutdown and of the last restore.
+func (m Model) curtains() []*curtainRun {
+	return slices.DeleteFunc([]*curtainRun{m.shut.walk.curtain, m.sessions.walk.curtain}, func(r *curtainRun) bool { return r == nil })
+}
+
+// inSight tells the curtains whether the surface has the focus: with it, the
+// surface is over them.
+func (m Model) inSight(focused bool) {
+	for _, r := range m.curtains() {
+		r.mu.Lock()
+		r.insight = focused
+		r.mu.Unlock()
+	}
 }
 
 // quit ends the curtains of both walks, so that no socket file outlives the
 // surface, and quits.
 func (m Model) quit() tea.Cmd {
-	for _, r := range []*curtainRun{m.shut.walk.curtain, m.sessions.walk.curtain} {
-		if r != nil {
-			r.lift()
-		}
+	for _, r := range m.curtains() {
+		r.lift()
 	}
 	return tea.Quit
 }
@@ -304,6 +426,9 @@ func (r *curtainRun) hide(c *core.Core) tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), hostWait)
 		defer cancel()
 		_ = c.HideCurtains(ctx)
+		r.mu.Lock()
+		r.hiding = false
+		r.mu.Unlock()
 		return nil
 	}
 }
@@ -381,7 +506,10 @@ func (m Model) curtained(msg curtainMsg) (tea.Model, tea.Cmd) {
 			return m.quitWalk()
 		}
 	case curtain.Hide:
+		msg.from.away()
 		return m, tea.Batch(next, msg.from.hide(m.core))
+	case curtain.Shown:
+		msg.from.backUp()
 	case curtain.Close, curtain.Gone:
 		return m, msg.from.lift()
 	}
@@ -418,32 +546,48 @@ func restoreKey(s core.RestoreStep) stepKey {
 func closeRow(r core.CloseResult) curtain.Row {
 	switch {
 	case r.Err != nil:
-		return curtain.Row{State: curtain.RowFailed, Note: r.Err.Error()}
+		return curtain.Row{State: curtain.RowFailed, Note: r.Note()}
 	case r.Open || r.Action.Leaves():
 		return curtain.Row{State: curtain.RowSkipped, Note: r.Note()}
 	}
 	return curtain.Row{State: curtain.RowDone}
 }
 
-// restoreRow is what a restore step came to: a target that runs is done, and
-// one that is not up is skipped, with why.
+// restoreRow is what a restore step came to: a target that runs is done, with a
+// note on each agent the restore did not start in it, and one that is not up is
+// skipped, with why.
 func restoreRow(r core.RestoreResult) curtain.Row {
 	switch {
 	case r.Err != nil:
-		return curtain.Row{State: curtain.RowFailed, Note: r.Err.Error()}
-	case r.Action == core.RestoreRunning:
-		return curtain.Row{State: curtain.RowDone}
-	case r.Action != core.RestoreLaunch || r.Ref.IsZero():
+		return curtain.Row{State: curtain.RowFailed, Note: openReason(r)}
+	case r.Action != core.RestoreRunning && (r.Action != core.RestoreLaunch || r.Ref.IsZero()):
 		return curtain.Row{State: curtain.RowSkipped, Note: r.Note()}
 	}
-	return curtain.Row{State: curtain.RowDone}
+	var skipped []string
+	for i, o := range r.Agents {
+		if o.Skips() {
+			agent := strings.TrimSpace(recordedHarness(r.Resumes[i].Harness) + " " + string(r.Resumes[i].Session))
+			skipped = append(skipped, fmt.Sprintf("%s skipped (%s)", agent, agentSkip(r, i)))
+		}
+	}
+	return curtain.Row{State: curtain.RowDone, Note: strings.Join(skipped, "; ")}
+}
+
+// openReason is why a restore step failed, on a row that names its target: the
+// host's own reason where the error is the open of that target.
+func openReason(r core.RestoreResult) string {
+	var open *core.OpenError
+	if errors.As(r.Err, &open) && open.Target == r.Target {
+		return open.Err.Error()
+	}
+	return r.Err.Error()
 }
 
 // shutdownEnd is the curtain's end of a full shutdown: closed is what it
 // closed, unreached what a cancel left.
 func shutdownEnd(closed core.Closed, unreached int, cancelled bool) curtain.End {
-	n, open, failed := closed.Counts()
-	summary := summarize(fmt.Sprintf("%d closed", n), tally{open, "still open"}, tally{failed, "failed"}, tally{unreached, "not reached"})
+	_, open, failed := closed.Counts()
+	summary := closed.Summary(unreached)
 	switch {
 	case cancelled:
 		return curtain.End{Title: "Shutdown cancelled", Summary: summary}
@@ -454,7 +598,9 @@ func shutdownEnd(closed core.Closed, unreached int, cancelled bool) curtain.End 
 }
 
 // restoreEnd is the curtain's end of a restore. back is the return home's
-// failure; one the cancel stopped is the cancel's.
+// failure; one the cancel stopped is the cancel's. An agent left out of a
+// workspace that ran already is no problem: the restore leaves such a workspace
+// as it is (decisions/0234). The summary stays up all the same, to be read.
 func restoreEnd(msg restoredMsg, cancelled bool) curtain.End {
 	opened, pending, failed := msg.restored.Counts()
 	skipped, agents := msg.restored.Skipped()
@@ -473,10 +619,26 @@ func restoreEnd(msg restoredMsg, cancelled bool) curtain.End {
 		return curtain.End{Title: "Restore finished with problems", Summary: summary}
 	case msg.back != nil:
 		return curtain.End{Title: "Restore finished with problems", Summary: summary + " · " + msg.back.Error()}
-	case pending > 0 || skipped > 0 || agents > 0:
+	case pending > 0 || skipped > 0 || agents > notResumed(msg.restored):
 		return curtain.End{Title: "Restore finished with problems", Summary: summary}
+	case agents > 0:
+		return curtain.End{Title: "Restore done", Summary: summary}
 	}
 	return curtain.End{OK: true, Title: "Restore done", Summary: summary}
+}
+
+// notResumed counts the agents a restore left out because their workspace ran
+// already.
+func notResumed(restored core.Restored) int {
+	n := 0
+	for _, r := range restored {
+		for _, o := range r.Agents {
+			if o == core.AgentNotResumed {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 // failedEnd is the end of a shutdown that stopped on an error before its steps.
@@ -487,7 +649,7 @@ func failedEnd(cancelled bool, err error) curtain.End {
 	return curtain.End{Title: "Shutdown failed", Summary: err.Error()}
 }
 
-// tally is a count of steps and what came of them.
+// tally is a count of a restore's steps or agents and what came of them.
 type tally struct {
 	n    int
 	word string

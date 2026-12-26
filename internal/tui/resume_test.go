@@ -220,6 +220,119 @@ func TestARestoreWithTargetsThatFailEndsOnTheListAndSaysSo(t *testing.T) {
 	}
 }
 
+// The start dialog opens with its keys in the footer, and not with what an
+// earlier restore came to, which reads as an error of the dialog: on the raise,
+// on a refresh, and after an end with no shutdown.
+func TestTheStartDialogOpensWithNoMessageOfAnEarlierRestore(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		again func(root, session string)
+		opens func(tui.Model) tui.Model
+	}{
+		{"raise", func(root, session string) { shutDownAt(t, root, time.Now(), session) }, tui.Model.Raised},
+		{"refresh", func(root, session string) { shutDownAt(t, root, time.Now(), session) }, survey},
+		{"raise after an unclean end", func(root, session string) { setAside(t, root, session) }, tui.Model.Raised},
+		{"refresh after an unclean end", func(root, session string) { setAside(t, root, session) }, survey},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, rt, root, s := shutDownWorld(t)
+			rt.OpenErr = errors.New("kitty refused")
+			m, cmd := restoreConfirmed(t, m)
+			m = run(m, cmd)
+			if foot := footer(m); !strings.Contains(foot, "did not open") {
+				t.Fatalf("footer = %q, want the restore's failure", foot)
+			}
+
+			tc.again(root, s.ID)
+			m = tc.opens(m)
+			if foot := footer(m); strings.Contains(foot, "did not open") || !strings.Contains(foot, "enter confirm") {
+				t.Errorf("footer = %q, want the dialog's keys", foot)
+			}
+		})
+	}
+}
+
+// A restore that started nothing keeps the dialog of an unclean end, which the
+// next refresh puts up. Its reason stays under that dialog, else nobody could
+// read it.
+func TestADialogHeldBackKeepsWhyTheRestoreDidNotStart(t *testing.T) {
+	root := t.TempDir()
+	uncleanEnd(t, root)
+	m, rt := seenWorld(t, root)
+	saved(t, root, "", 10, homeOf("project-00"))
+	m, _ = press(m, "alt+s")
+	m = seenSurvey(seenSurvey(m))
+	rt.ProbeErr = errors.New("hc is not installed")
+	m, cmd := press(m, "enter")
+	if strings.Contains(barLine(m), "Restore") {
+		m, cmd = press(m, "enter")
+	}
+	m = seenSurvey(run(m, cmd))
+	if sub, foot := lines(m)[2], footer(m); !strings.Contains(sub, "revier ended without a shutdown") || !strings.Contains(foot, "hc is not installed") {
+		t.Fatalf("subtitle %q, footer %q; want the dialog and why the restore did not start", sub, foot)
+	}
+}
+
+// So does the dialog of a shutdown that another process recorded while the
+// sessions screen was up. A shutdown recorded after the restore opens its dialog
+// without it, and so does a raise.
+func TestADialogOfAShutdownKeepsWhyTheRestoreBeforeItDidNotStart(t *testing.T) {
+	const why = "hc is not installed"
+	_, _, c, projects := world(t, 2)
+	rt := c.Runtime.(*hosttest.FakeRuntime)
+	for _, tc := range []struct {
+		name  string
+		held  bool
+		opens func(tui.Model) tui.Model
+		keeps bool
+	}{
+		{"held back", true, survey, true},
+		{"held back, at a raise", true, tui.Model.Raised, false},
+		{"recorded after", false, survey, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := emptyState(t)
+			rt.ProbeErr = nil
+			c.Ledger = nil
+			s := saved(t, root, "", 10, homeOf("project-00"))
+			m := resize(refreshed(t, c, projects, root), 150, 30)
+			m, _ = press(m, "alt+s")
+			if tc.held {
+				shutDownAt(t, root, time.Now().Add(-time.Minute), s.ID)
+			}
+			rt.ProbeErr = errors.New(why)
+			m, cmd := restoreConfirmed(t, m)
+			m = run(m, cmd)
+			if !tc.held {
+				shutDownAt(t, root, time.Now().Add(time.Minute), s.ID)
+			}
+			m = tc.opens(m)
+			if sub := lines(m)[2]; !strings.Contains(sub, "revier was shut down") {
+				t.Fatalf("subtitle = %q, want the dialog", sub)
+			}
+			if foot := footer(m); strings.Contains(foot, why) != tc.keeps {
+				t.Errorf("footer = %q, want the reason kept: %v", foot, tc.keeps)
+			}
+		})
+	}
+}
+
+// The start dialog keeps an error that is not an earlier restore's: a press can
+// fail just before a refresh finds the shutdown, and nothing else says so.
+func TestTheStartDialogKeepsTheErrorOfAPress(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	root := emptyState(t)
+	m := resize(refreshed(t, c, projects, root), 150, 30).WithErr(errors.New("go failed: project-00"))
+	shutDownAt(t, root, time.Now(), "")
+	m = survey(m)
+	if sub := lines(m)[2]; !strings.Contains(sub, "revier was shut down") {
+		t.Fatalf("subtitle = %q, want the dialog", sub)
+	}
+	if foot := footer(m); !strings.Contains(foot, "go failed: project-00") {
+		t.Errorf("footer = %q, want the failed press", foot)
+	}
+}
+
 // Where the runtime cannot be used, a restore opens nothing and says why once,
 // and the shutdown stays on record: the next start offers it again.
 func TestARestoreWithNoUsableRuntimeSaysWhyAndKeepsTheOffer(t *testing.T) {

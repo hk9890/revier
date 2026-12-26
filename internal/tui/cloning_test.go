@@ -157,3 +157,45 @@ func TestACloneCancelledAfterGitWasDoneOpensNothing(t *testing.T) {
 		t.Errorf("footer = %q, want the clone said done", foot)
 	}
 }
+
+// While a clone runs the pane's status says so, before and after a survey finds
+// the folder git made: "stopped" says that Enter opens the project, and Enter is
+// refused. Once the cancelled clone took its folder away, the directory is
+// missing again.
+func TestThePaneSaysThatAProjectIsCloning(t *testing.T) {
+	status := func(m tui.Model) string {
+		for _, line := range strings.Split(pane(m), "\n") {
+			if rest, ok := strings.CutPrefix(line, "Status"); ok {
+				return strings.TrimSpace(rest)
+			}
+		}
+		return ""
+	}
+	testenv.NoTools(t)
+	rt := hosttest.NewRuntime("rt")
+	path := filepath.Join(t.TempDir(), "cloneable")
+	projects, _ := onDisk(t, []string{"cloneable"}, map[string]string{"cloneable": path}, map[string]string{"cloneable": "/srv/git/a.git"})
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 150, 30)
+	m, clone := press(m, "enter")
+	if got := status(m); got != "cloning" {
+		t.Errorf("status = %q as the clone starts, want cloning", got)
+	}
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m = survey(m)
+	if got := status(m); got != "cloning" {
+		t.Errorf("status = %q once a survey found the folder, want cloning", got)
+	}
+	if got := status(silence(m, rt)); got != "cloning" {
+		t.Errorf("status = %q while the runtime does not answer, want cloning", got)
+	}
+	m, _ = press(m, "delete")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = deliver(m, clone)
+	if got := status(survey(m)); got != "not available" {
+		t.Errorf("status = %q after the clone is cancelled, want not available", got)
+	}
+}

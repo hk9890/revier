@@ -28,6 +28,7 @@ func agentWorld(t *testing.T) (*hosttest.FakeRuntime, tui.Model) {
 		}})
 	}
 	projects := hosttest.Prepare(raw)
+	inFiles(projects)
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "claude"}}}
 	return rt, resize(refreshed(t, c, projects, emptyState(t)), 140, 30).Said()
 }
@@ -368,10 +369,13 @@ func TestEachSectionsFooterFitsAPopup(t *testing.T) {
 		if strings.Contains(s.footer, "…") {
 			t.Errorf("%s footer = %q, cut", s.name, s.footer)
 		}
-		for _, want := range []string{s.enter, "esc", "del close", "alt+q", "alt+e edit", "alt+del delete", "alt+f filter", "ctrl+c quit"} {
+		for _, want := range []string{s.enter, "esc", "del close", "alt+q", "alt+e edit", "alt+f filter", "ctrl+c quit"} {
 			if !strings.Contains(s.footer, want) {
 				t.Errorf("%s footer = %q, want %q", s.name, s.footer, want)
 			}
+		}
+		if offers := strings.Contains(s.footer, "alt+del delete"); offers == (s.name == "agents") {
+			t.Errorf("%s footer = %q, want alt+del everywhere but on an agent, which is in no file", s.name, s.footer)
 		}
 	}
 	if f := footer(targets); strings.Contains(f, "alt+t") {
