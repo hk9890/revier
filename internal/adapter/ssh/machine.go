@@ -84,9 +84,6 @@ func Ended(err error) (code int, ended bool) {
 func (r *Remote) Reason(stderr string, err error) (why error, refused bool) {
 	low := strings.ToLower(stderr)
 	refused = status(err) == sshStatus && (strings.Contains(low, "host key verification failed") || strings.Contains(low, "permission denied"))
-	if strings.Contains(low, "identification has changed") {
-		return reason(r.host, "its host key is not the one this machine knows - run `ssh HOST` and read what it says"), true
-	}
 	if strings.TrimSpace(stderr) == "" && status(err) == sshStatus {
 		return reason(r.host, "the connection ended"), false
 	}
