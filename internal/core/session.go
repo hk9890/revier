@@ -58,6 +58,17 @@ var restoreNames = map[RestoreAction]string{
 
 func (a RestoreAction) String() string { return restoreNames[a] }
 
+// Skips reports a target the session holds that a restore leaves out because
+// it cannot open it here. A command and a window are left out on purpose, in
+// every restore (decisions/0214), so they are none.
+func (a RestoreAction) Skips() bool {
+	switch a {
+	case RestoreNoProject, RestoreNoTarget, RestoreNoHost, RestoreRefused:
+		return true
+	}
+	return false
+}
+
 // Resume is one recorded agent of a target: the harness its probe named, the
 // probe's own word for its conversation, and the directory it worked in.
 // Either of the last two may be empty. Agent is the named agent it runs, and
@@ -125,6 +136,11 @@ var agentNames = map[AgentOutcome]string{
 }
 
 func (o AgentOutcome) String() string { return agentNames[o] }
+
+// Skips reports a recorded agent that a restore does not start.
+func (o AgentOutcome) Skips() bool {
+	return o == AgentDropped || o == AgentNotAdded || o == AgentUnknown
+}
 
 // MarshalText names the outcome in the log, where a slice of them would
 // otherwise be the base64 of their bytes.

@@ -120,6 +120,65 @@ func TestALongSessionNameTakesTheRoomItsRowHas(t *testing.T) {
 	}
 }
 
+// One long name leaves the other rows their columns: an unnamed session keeps
+// its reason whole at every width, and where the list has room each row keeps
+// what it holds.
+func TestALongSessionNameLeavesTheOtherRowsTheirColumns(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	root := emptyState(t)
+	long := "before the reboot with a fairly long name so that it is cut " + strings.Repeat("x", 6)
+	for minute, s := range []session.Session{
+		{Reason: session.ReasonProjectClosed}, {Reason: session.ReasonShutdown}, {Reason: session.ReasonSaved, Name: long},
+	} {
+		s.At, s.Projects = time.Date(2026, 9, 15, 18, minute, 0, 0, time.Local), []session.Project{homeOf("project-00")}
+		if _, _, err := session.Save(root, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, width := range []int{60, 80, 120, 200} {
+		m := resize(refreshed(t, c, projects, root), width, 30)
+		m, _ = press(m, "alt+s")
+		body := rows(m)
+		if !strings.Contains(body[0], "saved by hand") || strings.Contains(body[2], "project closed│") {
+			t.Errorf("at %d, rows = %q, want the named session's reason too, and air before the border", width, body[:3])
+		}
+		if !strings.Contains(body[0], "before") || !strings.Contains(body[0], "…") {
+			t.Errorf("at %d, row = %q, want the long name cut with a mark", width, body[0])
+		}
+		for i, reason := range map[int]string{1: "shutdown", 2: "project closed"} {
+			if !strings.Contains(body[i], reason) {
+				t.Errorf("at %d, row = %q, want %q whole", width, body[i], reason)
+			}
+		}
+		for _, row := range body[:3] {
+			if width >= 200 && !strings.Contains(row, "1 project · 0 agents") {
+				t.Errorf("at %d, row = %q, want what it holds", width, row)
+			}
+		}
+	}
+}
+
+// A long name leaves the reason of a named session too, also where no session is
+// without a name.
+func TestALongSessionNameLeavesANamedRowItsReason(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	root := emptyState(t)
+	for minute, name := range []string{strings.Repeat("long name ", 7), "work"} {
+		s := session.Session{Name: name, Reason: session.ReasonSaved, At: time.Date(2026, 9, 15, 18, minute, 0, 0, time.Local), Projects: []session.Project{homeOf("project-00")}}
+		if _, _, err := session.Save(root, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, width := range []int{60, 80, 120, 200} {
+		m, _ := press(resize(refreshed(t, c, projects, root), width, 30), "alt+s")
+		for _, row := range rows(m)[:2] {
+			if !strings.Contains(row, "saved by hand") {
+				t.Errorf("at %d, row = %q, want why it was saved", width, row)
+			}
+		}
+	}
+}
+
 // With nothing saved the screen says how to save.
 func TestTheSessionsScreenWithNoneSaysHowToSave(t *testing.T) {
 	_, _, c, projects := world(t, 2)
@@ -164,7 +223,7 @@ func TestTheSessionPaneShowsTheRestorePlan(t *testing.T) {
 	down0 := at(0, "project-00")
 	home0 := at(down0, g.Start+" open", "home", g.Stopped+" stopped")
 	// The world's home declares no agent panel, so the agent cannot start in it.
-	agent0 := at(home0, g.Skip+" skip", "claude", "stopped", "no agent panel to start it in")
+	agent0 := at(home0, g.Skip+" skip", "claude", "stopped", "no agent panel to start in")
 	up1 := at(agent0, "project-01")
 	home1 := at(up1, g.Keep+" keep", "home", g.Running+" running")
 	// The agent kept is the one running, and says what it is doing.
@@ -478,6 +537,29 @@ func TestEnterAsksBeforeARestoreWhileTheRuntimeIsSilent(t *testing.T) {
 	}
 	if sub := lines(m)[2]; !strings.Contains(sub, "Restore work? What is open now is unknown.") {
 		t.Errorf("subtitle = %q, want that what is open is unknown", sub)
+	}
+}
+
+// A window host that does not answer leaves nothing open to doubt on the
+// sessions screen: a save and a restore act on the runtime alone, which says that
+// nothing runs. So the name step says so, and Enter restores at once.
+func TestASilentWindowHostLeavesTheSessionsScreenSure(t *testing.T) {
+	rt, wm, c, projects := world(t, 2)
+	closeAll(t, rt)
+	wm.InstancesErr = errors.New("no answer")
+	root := emptyState(t)
+	s := saved(t, root, "work", 10, homeOf("project-00"))
+	m := resize(refreshed(t, c, projects, root), 150, 30)
+	m, _ = press(m, "alt+s")
+
+	name, _ := press(m, "alt+s")
+	if view := screen(name); strings.Contains(view, "unknown") || !strings.Contains(view, "0 projects open") || !strings.Contains(pane(name), "nothing is open") {
+		t.Errorf("name step = %q, want nothing open said for sure", view)
+	}
+	m, _ = press(name, "esc")
+	m, _ = press(m, "enter")
+	if foot := footer(m); !strings.Contains(foot, "restoring "+s.ID) {
+		t.Errorf("footer = %q, want the restore running with no confirm", foot)
 	}
 }
 

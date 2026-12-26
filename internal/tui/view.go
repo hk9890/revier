@@ -511,14 +511,26 @@ func (m Model) onlyAssistant() bool {
 	return len(m.projects) == 1 && m.isAssistant(m.projects[0].Name)
 }
 
-// footerPrompt is the footer's line while a walk runs or a question waits
-// for its answer: the walk's says how to stop it, so no error hides it.
+// quitLine is the footer while a quit waits for a save or a pause to end.
+func (m Model) quitLine() string {
+	what := m.spun().Glyphs.Working + " saving"
+	if m.pause.asking {
+		what = "asking the agents to stop"
+	}
+	return m.theme.Meta.Render(" " + ellipsis(what+", then quitting; ctrl+c quits now", m.help.Width()-1))
+}
+
+// footerPrompt is the footer's line while a walk runs, a quit waits, or a
+// question waits for its answer: the first two say how to stop, so no error
+// hides them.
 func (m Model) footerPrompt() (string, bool) {
 	switch {
 	case m.sessions.restoring != "":
 		return m.sessions.progressLine(*m.theme, m.help.Width()), true
 	case m.shut.running:
 		return m.theme.Meta.Render(" " + m.shut.walk.line("", m.help.Width()-1)), true
+	case m.quits:
+		return m.quitLine(), true
 	case m.confirm != "":
 		return m.deletePrompt(), true
 	}

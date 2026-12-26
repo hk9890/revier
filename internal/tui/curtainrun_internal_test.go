@@ -69,6 +69,10 @@ func TestARestoresEndSaysWhatItCameTo(t *testing.T) {
 	}{
 		{"all up", core.Restored{up}, nil, curtain.End{OK: true, Title: "Restore done", Summary: "1 opened"}},
 		{"one not up", core.Restored{up, {}}, nil, curtain.End{Title: "Restore finished with problems", Summary: "1 opened · 1 not up yet"}},
+		{"skips", core.Restored{
+			{RestoreStep: core.RestoreStep{Action: core.RestoreNoProject}},
+			{Ref: up.Ref, Agents: []core.AgentOutcome{core.AgentResumed, core.AgentUnknown}},
+		}, nil, curtain.End{Title: "Restore finished with problems", Summary: "1 opened · 1 skipped · 1 agent skipped"}},
 		{"no usable runtime", nil, errors.New("hc is not installed"), curtain.End{Title: "Restore failed", Summary: "hc is not installed"}},
 	} {
 		if got := restoreEnd(restoredMsg{restored: tc.restored, err: tc.err}, false); got != tc.want {

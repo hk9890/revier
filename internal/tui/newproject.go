@@ -723,30 +723,43 @@ func newTargets(sf surface, name revier.ProjectName) string {
 // list's does, and its text stops a cell short of it, so a cut row does not
 // run into the border.
 func choiceRows(th theme.Theme, rows []string, chosen, w int) string {
-	return offChoiceRows(th, rows, chosen, -1, w)
+	return litChoiceRows(th, rows, chosen, -1, -1, w)
 }
 
-// offChoiceRows is choiceRows with the row off drawn dim, as a choice that
-// does nothing; -1 dims none.
-func offChoiceRows(th theme.Theme, rows []string, chosen, off, w int) string {
+// litChoiceRows is choiceRows with the row off drawn dim, as a choice that
+// does nothing, and the row over lit, as the one under the pointer; -1 is
+// none.
+func litChoiceRows(th theme.Theme, rows []string, chosen, off, over, w int) string {
 	var b strings.Builder
 	for i, r := range rows {
-		sel := i == chosen
-		style := th.ProjectName
+		style := rowStyle(th, i == chosen, i == over)
+		text := th.ProjectName
 		if i == off {
-			style = th.NameDim
+			text = th.NameDim
 		}
-		if sel {
-			style = th.OnSelection(style)
-		}
-		b.WriteString(fill(cursor(th, sel)+style.Render(ellipsis(r, w-choiceChrome)), w, func(st lipgloss.Style) lipgloss.Style {
-			if sel {
-				return th.OnSelection(st)
-			}
-			return st
-		}) + "\n")
+		b.WriteString(fill(cursor(th, i == chosen)+style(text).Render(ellipsis(r, w-choiceChrome)), w, style) + "\n")
 	}
 	return strings.TrimSuffix(b.String(), "\n")
+}
+
+// choiceList is where a screen drew its choices last, for the pointer: the
+// line of the body the first one is on, how many there are, the columns they
+// take, and the one that takes no click, -1 for none.
+type choiceList struct{ first, count, width, off int }
+
+// draw draws the choices under head, the lines of the body over them.
+func (c *choiceList) draw(sf surface, head string, rows []string, chosen, off int) string {
+	*c = choiceList{first: lineCount(head), count: len(rows), width: sf.list, off: off}
+	return head + litChoiceRows(sf.theme, rows, chosen, off, sf.over.at(hoverChoice), sf.list)
+}
+
+// at is the choice under the pointer.
+func (c choiceList) at(x, line int) hovered {
+	i := line - c.first
+	if x < 0 || x >= c.width || i < 0 || i >= c.count || i == c.off {
+		return hovered{}
+	}
+	return hovered{kind: hoverChoice, index: i}
 }
 
 // choiceChrome is what a row of choiceRows takes besides its text: the

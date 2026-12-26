@@ -66,6 +66,9 @@ func (m Model) WithErr(err error) Model {
 	return m
 }
 
+// SaveFailed is the answer of a save that failed.
+func SaveFailed(err error) tea.Msg { return savedMsg{err: err} }
+
 // ShutQuit is the end of the wait after a full shutdown, as it arrives: a
 // test delivers it without waiting it out.
 func ShutQuit() tea.Msg { return shutQuitMsg{} }

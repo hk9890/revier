@@ -311,17 +311,6 @@ func TestEscHidesThePopupAndTheRaiseOffersTheDialogAgain(t *testing.T) {
 	}
 }
 
-// quits reports a quit among what cmd answers.
-func quits(cmd tea.Cmd) bool {
-	quit := false
-	each(cmd, func(msg tea.Msg) {
-		if _, ok := msg.(tea.QuitMsg); ok {
-			quit = true
-		}
-	})
-	return quit
-}
-
 // Pick another session is the sessions screen; the shutdown stays on record
 // until something opens.
 func TestPickAnotherSessionOpensTheSessionsScreen(t *testing.T) {

@@ -25,6 +25,7 @@ const (
 	hoverTagKey                 // an entry of the filter screen's key column; index is the entry
 	hoverFilterButton           // the edit or the clear button of the filter screen; index is the button
 	hoverSetting                // a row of the config or the project screen; index is the row
+	hoverChoice                 // a choice of a confirm or of the start dialog; index is the row
 	hoverAction                 // a button of the agent list's pane; index is the button
 	hoverCopy                   // a copy button of the agent list's pane; index is the button
 )
@@ -62,7 +63,9 @@ func (m Model) hoverAt(x, y int) hovered {
 		return hovered{kind: hoverFilter}
 	}
 	if at := m.shape().at; at != nil {
-		if line, ok := m.bodyLine(y); ok {
+		// The line that says more is below stands over a line of the text,
+		// which nobody sees.
+		if line, ok := m.bodyLine(y); ok && (!m.bodyMore || line < m.body.Height()) {
 			_, mc := m.margins()
 			return at(x-mc, line+m.body.YOffset())
 		}

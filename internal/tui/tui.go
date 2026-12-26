@@ -89,6 +89,7 @@ type Model struct {
 	now        func() time.Time     // the clock the double-click window and a launch's claim are measured on; a test sets it
 	closeWait  time.Duration        // how long a shutdown waits for what it closed to go; a test shortens it
 	mirrorGap  time.Duration        // how often the mirror reads the panel with the focus; a test shortens it
+	quits      bool                 // the user quit while a pause or a save runs: the surface goes once it has ended (quitOnceDone)
 	theme      *theme.Theme         // the palette and glyphs, held by pointer as the large screens are
 	profile    colorprofile.Profile // the colours the terminal shows, which the theme is drawn in
 	frame      int                  // the spinner frame a working agent shows
@@ -661,9 +662,36 @@ func (m Model) focused(pressed bool) (tea.Model, tea.Cmd) {
 
 // leave is Esc on the list with no query: the popup hides, any other
 // surface quits.
-func (m Model) leave() tea.Cmd {
+func (m *Model) leave() tea.Cmd {
 	if m.popup {
 		return m.hide(false)
+	}
+	return m.quitOnceDone()
+}
+
+// ending reports a pause or a save that runs, which the surface's end would cut
+// off: a message typed and unsent in an agent that has not shown it yet, or a
+// session never written.
+func (m Model) ending() bool { return m.pause.asking || m.sessions.saving }
+
+// quitOnceDone is a quit that waits for a pause or a save that runs. The
+// footer says so in place of a question that stood there, and until the end
+// the surface takes nothing but a second ctrl+c, which does not wait (keyIn).
+func (m *Model) quitOnceDone() tea.Cmd {
+	if !m.ending() {
+		return m.quit()
+	}
+	m.quits, m.err = true, nil
+	m.confirm, m.ctarget = "", ""
+	m.sel, m.press = selection{}, nil
+	return nil
+}
+
+// ended is the end of a pause or a save: the quit that waited for it, once
+// neither runs.
+func (m Model) ended() tea.Cmd {
+	if !m.quits || m.ending() {
+		return nil
 	}
 	return m.quit()
 }
@@ -976,8 +1004,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.closeNote.text != "" && !msg.asked.Before(m.closeNote.since) {
 			m.said, m.closeNote = m.closeNote.text, heldNote{}
 		}
-		if m.under() == m.pause {
+		switch m.under() {
+		case m.pause:
 			m.pause.plan(m.surface())
+		case m.shut:
+			m.shut.refresh(m.core, msg.report, msg.asked, m.projects)
 		}
 		seen := m.observe()
 		// The desktop hid the popup while it had no focus: it stops
@@ -1056,15 +1087,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if msg.err != nil {
-			// The popup cannot leave the screen, so it quits, after a pause
-			// that runs, as a quit by its key does (quitPause). Logs
+			// The popup cannot leave the screen, so it quits, after a pause or
+			// a save that runs, as a quit by its key does. Logs
 			// "popup hide, quitting instead" at Warn with err.
 			slog.Warn("popup hide, quitting instead", "err", msg.err)
-			if m.pause.asking {
-				m.pause.quits = true
-				return m, nil
-			}
-			return m, m.quit()
+			cmd := m.quitOnceDone()
+			return m, cmd
 		}
 		// The user raised the popup before its hide answered: it is on the
 		// screen again.
@@ -1208,7 +1236,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case tea.MouseClickMsg, tea.MouseWheelMsg:
 			m.errands++
 		}
-		if m.walking() {
+		if m.walking() || m.quits {
 			m.press, m.sel = nil, selection{}
 			return m, nil
 		}
@@ -1229,7 +1257,16 @@ func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
 	if m.walking() {
 		return m.lockedKey(msg)
 	}
-	if m.sel.active {
+	switch {
+	case m.ending() && key.Matches(msg, m.keys.Quit):
+		if m.quits {
+			return m, m.quit()
+		}
+		cmd := m.quitOnceDone()
+		return m, cmd
+	case m.quits:
+		return m, nil
+	case m.sel.active:
 		return m.selectingKey(msg)
 	}
 	return m.key(msg)
@@ -1402,10 +1439,6 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 	if m.confirm != "" {
 		return m.confirmDelete(msg)
 	}
-	// The logs open over a pause that runs, and a quit waits for it there too.
-	if m.pause.asking && key.Matches(msg, m.keys.Quit) {
-		return m.quitPause()
-	}
 	// After a full shutdown any key quits at once; a screen opened then
 	// would close with the surface a moment later.
 	if key.Matches(msg, m.keys.Logs) && m.screen != m.logs && !m.shut.quitting {
@@ -1444,7 +1477,8 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 		case m.focus != focusList:
 			m.toList()
 		default:
-			return m, m.leave()
+			cmd := m.leave()
+			return m, cmd
 		}
 		return m, nil
 	case key.Matches(msg, m.keys.Enter):

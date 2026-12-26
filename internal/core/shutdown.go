@@ -422,6 +422,16 @@ func (c *Core) runsOnRuntime(host string) bool {
 	return c.Runtime != nil && host == c.Runtime.Name()
 }
 
+// RuntimeUnknown reports a project nothing is seen to hold, with a target of
+// the runtime, which did not answer: a save could record it and a restore could
+// find it open. A window host that did not answer leaves neither in doubt
+// (decisions/0214).
+func (c *Core) RuntimeUnknown(v revier.ProjectView) bool {
+	return !v.Held() && slices.ContainsFunc(v.Targets, func(t revier.TargetView) bool {
+		return t.Unknown != "" && c.runsOnRuntime(t.Host)
+	})
+}
+
 // CloseLast moves the steps that would end the calling process to the end of
 // the plan, so a shutdown run from a terminal of a workspace closes everything
 // else before its own terminal. Inside a step that closes a tab, the panel the
@@ -524,6 +534,18 @@ func (cs Closed) Counts() (closed, open, failed int) {
 	return closed, open, failed
 }
 
+// Pending is how many steps were asked to close and were still listed at the
+// last listing: after a cancel, each may yet close.
+func (cs Closed) Pending() int {
+	n := 0
+	for _, r := range cs {
+		if r.Open {
+			n++
+		}
+	}
+	return n
+}
+
 // Walked is how many steps of the plan the shutdown reached. The results after
 // them are the instances no step named.
 func (cs Closed) Walked() int {
@@ -557,7 +579,10 @@ const CloseBudget = 40 * time.Second
 
 // CloseListBudget is how long a listing the wait started before its end may
 // still take. A listing it cuts short changes nothing: each step keeps what
-// the listing before said of it. A variable so a test can cut one short.
+// the listing before said of it. It also bounds the one listing after a cancel
+// between two steps, which has none before it: cut short, that one leaves every
+// step asked to close open in the result. A variable so a test can cut one
+// short.
 var CloseListBudget = 5 * time.Second
 
 // SaveBudget is how long the save before the closes may take. It counts from
@@ -648,10 +673,12 @@ func (r *BusyRefusal) Unwrap() error { return ErrAgentBusy }
 //
 // A caller that cancels stops the walk between two steps: the step that runs
 // does not see the cancel and finishes, and the steps not yet reached are left
-// out of the result. A cancel also ends the wait at once, a listing that runs
-// included, so a step that closed is still open in the result when no
-// listing showed it gone. A budget that runs out is no such decision, and
-// every step is still asked.
+// out of the result. What the walk closed until then is listed once, on
+// CloseListBudget and out of the cancel's reach, and not waited for: a step
+// that listing still holds is open in the result, and may yet close. A cancel
+// during the wait ends it at once, a listing that runs included, so a step
+// that closed is still open in the result when no listing showed it gone. A
+// budget that runs out is no such decision, and every step is still asked.
 func (c *Core) Shutdown(ctx context.Context, plan []CloseStep, wait time.Duration, opts ShutdownOpts) (Closed, error) {
 	start := time.Now()
 	opts.report(Progress{Phase: PhaseRecheck, Of: len(plan)})
@@ -724,7 +751,13 @@ func (c *Core) Shutdown(ctx context.Context, plan []CloseStep, wait time.Duratio
 		opts.report(Progress{Phase: PhaseClose, N: i + 1, Of: len(plan), Label: s.Name(), Done: true, Closed: res})
 	}
 	opts.report(Progress{Phase: PhaseWait, Of: len(plan)})
-	waiting, stopWaiting := phaseContext(ctx, wait+CloseListBudget)
+	awaited := ctx
+	if cancelled() {
+		// The cancel has ended ctx already, so a listing on it would find
+		// nothing gone. One listing out of its reach says what closed.
+		awaited, wait = context.WithoutCancel(ctx), 0
+	}
+	waiting, stopWaiting := phaseContext(awaited, wait+CloseListBudget)
 	defer stopWaiting()
 	c.awaitClosed(waiting, out, wait)
 	_, waited, _ := out.Counts()
@@ -734,8 +767,7 @@ func (c *Core) Shutdown(ctx context.Context, plan []CloseStep, wait time.Duratio
 	// full shutdown's record then, as this check did not run. A step the
 	// recheck could not read is not listed as open, so it does not skip the
 	// check.
-	stillListed := slices.ContainsFunc(out, func(r CloseResult) bool { return r.Open })
-	if closes && walked == len(plan) && (!cancelled() || !stillListed) {
+	if closes && walked == len(plan) && (!cancelled() || out.Pending() == 0) {
 		out = append(out, c.leftOpen(ctx, r, out, opts.Projects)...)
 	}
 	closed, open, failed := out.Counts()
@@ -861,8 +893,9 @@ func (c *Core) panelsOf(instances []revier.Instance, s CloseStep) []revier.Panel
 // (revier.Host.Close).
 //
 // ctx ends the wait at once, a listing that runs included: it is done when
-// the caller cancels or the wait's budget is spent. A wait with no step asked
-// to close lists nothing.
+// the caller cancels during the wait or the wait's budget is spent. A wait of
+// zero lists once, as after a cancel between two steps. A wait with no step
+// asked to close lists nothing.
 func (c *Core) awaitClosed(ctx context.Context, out Closed, wait time.Duration) {
 	if !slices.ContainsFunc(out, func(r CloseResult) bool { return !r.Action.Leaves() }) {
 		return

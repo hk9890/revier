@@ -509,6 +509,79 @@ func TestConfirmClosesNothingWhenAnAgentTurnedBusy(t *testing.T) {
 	}
 }
 
+// The confirm says what the agents do now: each survey makes its plan again.
+// An agent that starts a turn meanwhile is counted, stands in the plan, and
+// takes the cursor to Cancel, so an Enter on its way ends no agent the plan did
+// not name. Agents that come to rest take the warning away.
+func TestAStandingConfirmFollowsTheSurveys(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		open func(tui.Model) tui.Model
+	}{
+		{"project", func(m tui.Model) tui.Model { return run(press(m, "alt+q")) }},
+		{"every project", func(m tui.Model) tui.Model { m, _ = press(m, "alt+s"); return run(press(m, "alt+q")) }},
+		{"del", func(m tui.Model) tui.Model { return run(press(m, "delete")) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, rt := pauseWorld(t, "agent idle")
+			m = toFirstChoice(tc.open(m))
+			first := selectedRow(t, m)
+			if m = survey(m); selectedRow(t, m) != first {
+				t.Errorf("row under the cursor = %q after a survey that changed nothing, want %q", selectedRow(t, m), first)
+			}
+
+			rt.Retitle("2", "agent busy")
+			m = survey(m)
+			if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "2 working") || strings.Count(pane(m), "working") != 2 {
+				t.Errorf("rows = %q, want both agents counted and in the plan", body)
+			}
+			if row := selectedRow(t, m); !strings.Contains(row, "Cancel") {
+				t.Errorf("row under the cursor = %q, want Cancel", row)
+			}
+
+			rt.SetInstancesErr(errors.New("no answer"))
+			if m = survey(m); !strings.Contains(strings.Join(rows(m), "\n"), "2 working") {
+				t.Errorf("rows = %q after a survey with no answer, want the plan kept", rows(m))
+			}
+			rt.SetInstancesErr(nil)
+
+			rt.Retitle("1", "agent idle")
+			rt.Retitle("2", "agent idle")
+			m = survey(m)
+			if body := strings.Join(rows(m), "\n"); strings.Contains(body, "working") || strings.Contains(body, "anyway") {
+				t.Errorf("rows = %q, want no busy agent left", body)
+			}
+		})
+	}
+}
+
+// A survey asked for before the confirm's plan was made is older than the plan,
+// and does not replace it.
+func TestAConfirmDropsASurveyOlderThanItsPlan(t *testing.T) {
+	m, rt := pauseWorld(t)
+	rt.Retitle("1", "agent idle")
+	older := m.Survey()()
+	rt.Retitle("1", "agent busy")
+	m = run(press(m, "alt+q"))
+	m, _ = update(m, older)
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 working") {
+		t.Errorf("rows = %q, want the plan's own count kept", body)
+	}
+}
+
+// A project that closes while its delete is asked about leaves the question
+// up: there is nothing left to close, and the delete still runs.
+func TestADeleteWhoseProjectClosedStillAsks(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	inFiles(projects)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m = run(press(m, "alt+delete"))
+	closeAll(t, rt)
+	if m = survey(m); !strings.Contains(strings.Join(rows(m), "\n"), "Close and delete") {
+		t.Errorf("rows = %q, want the delete still offered", rows(m))
+	}
+}
+
 // The session saved before the close is the recheck's survey, not the one
 // the plan was drawn from: a workspace the user closed by hand while the
 // confirm was on screen is gone, and a restore must not open it again.

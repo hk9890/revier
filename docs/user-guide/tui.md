@@ -121,7 +121,7 @@ tags: to select by tags, use the filter.
 | alt+del, alt+d | Delete the project file, or the target's entry in it. When nothing of it is open, it asks `y`; when something is open, it offers to close it and then delete. A project's windows, such as its editor, stay open: the delete closes what runs in the terminal, as del does. An agent is in no file. |
 | alt+space | Switch between the project list and the [agent list](#the-agent-list); in the popup, press the trigger key instead |
 | Esc | Turn the top line back to its first page. Then clear the query. Then, from the Targets or the Agents, go back to the project list. Then quit, or hide the popup. In the agent list, Esc with no query quits or hides at once. |
-| ctrl+c | Quit. While a shutdown, a close or a restore runs: cancel it; a second ctrl+c quits. |
+| ctrl+c | Quit. While a shutdown, a close or a restore runs: cancel it; a second ctrl+c quits. While a session is saved or a pause asks the agents: quit once that is done; a second ctrl+c quits at once. When the save fails, the TUI stays open and shows the error. Esc, where it quits, waits in the same way. |
 
 While a shutdown, a close or a restore runs, the TUI shows each step as it
 runs and what came of it. No key other
@@ -137,7 +137,8 @@ still open can still close.
 
 A restore ends on the project list, with the cursor on the project the
 session was left on. When the session does not hold that project, the cursor
-is on the first project the session holds. The footer names what did not open, or how many targets
+is on the first project the session holds. The footer names what did not open
+and what the restore skipped, with the reason, or how many targets
 a cancel did not reach. When the restore ends, failed or cancelled too, the
 popup comes back to the front once, and so does a TUI you started inside a
 workspace. A TUI in a terminal window of your own stays where it is.
@@ -146,7 +147,8 @@ Closing a whole project saves the session first. You cannot rename a project
 while something in it runs: close it first. When you found the project by a
 query that its new name does not match, the rename clears the query.
 
-**Mouse.** A click selects, a double click acts as Enter. One click runs a
+**Mouse.** A click selects, a double click acts as Enter, on a row of a list
+and on a choice of a question or of the start dialog. One click runs a
 button; a double click on it runs nothing on the screen it opened. A click on the
 error in the footer opens the logs screen, as alt+l does. The wheel
 scrolls the pane or an agent's terminal. A drag copies the text of a box to the
@@ -317,7 +319,7 @@ kitty, and GNOME with the Window Control extension. See
   line. To cancel, press ctrl+c or click Cancel: the step that runs finishes
   first, and a second ctrl+c quits. To see the desktop while the run goes on,
   press Esc; the popup's key brings the curtain back. The curtain lifts by
-  itself when the run went well. After a failure or a cancel it stays with a
+  itself when the run went well. After a failure, a cancel or a restore that skipped something it stays with a
   summary until you press Enter or Esc, or click Close. With the
   [top-bar button](integrations/gnome.md#the-top-bar-button) on, GNOME shows
   no "is ready" notice while the curtain is open and for 10 seconds after.
@@ -335,9 +337,9 @@ Each screen takes the place of the list. Esc goes back one step.
 | alt+n | new | Add a project. Type a path, a name, or a git URL to clone. |
 | alt+r | machines | This machine and the ones you added, each with its revier version, in the warning colour where it is not this machine's. Enter shows a machine in place of this one: see [Work on another machine](machines.md). On the screen, alt+n adds a machine from `~/.ssh/config`, and alt+d removes the machine. |
 | alt+e | project | Edit the project's name, path, git URL, targets and tags. Each change is written at once. The targets stand in the order of their files, so the row of a tab names the target it opens inside, as `agent in home`. The row of a target whose configuration is wrong says `invalid` and why. While you type a tag, it suggests the keys and values in use or described, with their descriptions. |
-| alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s (the screen says the save runs, and the footer names the new session), pause every agent with alt+p, or shut down every project with alt+q. While anything is open, or hc does not answer, Enter asks first, and says that nothing closes: the projects open now that the session does not hold stay open. The cursor starts on the session `revier session restore` opens. Each row gives the session's name and why it was saved, and how many projects and agents it holds. Its top line has the save, pause and shut down buttons. See [projects.md](projects.md#save-and-restore-sessions). |
+| alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s (the screen says the save runs, and the footer names the new session), pause every agent with alt+p, or shut down every project with alt+q. While anything is open, or hc does not answer, Enter asks first, and says that nothing closes: the projects open now that the session does not hold stay open. The cursor starts on the session `revier session restore` opens. Each row gives the session's name and why it was saved, and, where it has room, how many projects and agents it holds; the pane always says how many. A long name is cut for the other columns, and the pane has it whole. Its top line has the save, pause and shut down buttons. See [projects.md](projects.md#save-and-restore-sessions). |
 | alt+p | pause | Ask the working agents of what the cursor is on to finish their step and stop: the agent of an agent row, the project of a project row, every agent on the sessions screen. The footer names it. A confirm shows what the pause asks of each agent, and the message; nothing is typed before Enter. When it asks no agent, its pause is dim and the cursor stays on Cancel. See [projects.md](projects.md#pause-agents). |
-| alt+q | shutdown | Close what the cursor is on: the agent of an agent row, the project of a project row, every project on the sessions screen. The footer names it. For a project, choose all of it, only its agents, or only its targets with no agent. It shows the plan; a shutdown of a project or of every project saves the session first. When the plan ends an agent that works or waits for an answer, it says how many, the cursor starts on Cancel, and, when a pause can ask one of them, alt+p opens the pause of the same agents first. On a terminal too narrow for the pane, the plan stands under the choices; when it is longer than the screen, pgup, pgdown, home, end and the wheel scroll it. Esc goes back to where you opened it. |
+| alt+q | shutdown | Close what the cursor is on: the agent of an agent row, the project of a project row, every project on the sessions screen. The footer names it. For a project, choose all of it, only its agents, or only its targets with no agent. It shows the plan; a shutdown of a project or of every project saves the session first. When the plan ends an agent that works or waits for an answer, it says how many, the cursor starts on Cancel, and, when a pause can ask one of them, alt+p opens the pause of the same agents first. The plan follows the agents while the question stands; when one starts to work, the cursor goes to Cancel. A plan too long for the pane shows a project whose agents are idle, done or unknown on one line. Projects with no agent that works or waits for an answer are left out first; the last line counts what is left out, and the agents in it that work or wait. On a terminal too narrow for the pane, the plan stands under the choices; when it is longer than the screen, pgup, pgdown, home, end and the wheel scroll it. Esc goes back to where you opened it. |
 | alt+c | config | Change theme, glyphs, trigger key and shared targets. Each change is written to `config.toml` at once. The row of a shared tab names the target it opens inside, and the row of a shared target that is wrong for your projects says `invalid` and why, as on the project screen. Its Tags section sets the default filter, says as you type where it does not parse, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. On a short terminal, the problems of `config.toml` stand over the rows: press ↑ on the first row, or turn the wheel, to read them. |
 | alt+f | filter | Change the [tag filter](#filter-by-tags), or save it as the default. |
 | alt+a | assist | Raise `revier-config-assistant`: Claude Code beside the TUI, briefed to fix your configuration. See [agents.md](agents.md#let-an-agent-configure-revier). |
