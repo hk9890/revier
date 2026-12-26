@@ -75,6 +75,9 @@ now. While hc restarts, your open projects no longer show as closed.
   end.
 - The footer of a question names what Enter does on the row, such as `enter back`
   on Cancel. On a short terminal, Enter runs no choice that you cannot see.
+- **After a restore, the cursor is on a project of that session, and no query is
+  on.** A query you typed before, a tag filter or the agent list could leave the
+  cursor on another project, and Enter opened that one.
 - After a restore, the popup no longer shows for a moment that the projects are
   stopped. The curtain names the project and the conversation of each agent that
   the restore skipped, and keeps a margin to the edges of the screen.
