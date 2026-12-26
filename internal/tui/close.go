@@ -227,7 +227,7 @@ func silentOver(c *core.Core, r core.Report, project revier.ProjectName) string 
 }
 
 // saysNotClosed says in the footer that a close was dropped, unless a later press
-// has the footer, or the close that runs does the same (closing).
+// has the footer, or the shutdown screen answers for it (closing).
 func (m *Model) saysNotClosed(msg closePlannedMsg) {
 	since, waits := m.closeSince()
 	if m.said != "" || waits && since == 0 || m.closing(msg) {
@@ -253,11 +253,15 @@ func (msg closePlannedMsg) silence() string {
 	return ": " + msg.silent + "; nothing was " + msg.kept()
 }
 
-// closing reports that the close which runs does what msg asked: it holds the row
-// of msg, and deletes it where msg does.
+// closing reports that the shutdown screen answers for msg: it asks the same, or its
+// close runs or is done on the screen, holds the row of msg, and deletes it where
+// msg does.
 func (m Model) closing(msg closePlannedMsg) bool {
-	s := m.shut
-	return s.running && (s.drop || !msg.drop) &&
+	s, up := m.shut, m.under() == m.shut
+	if up && s.one && s.project == msg.project && s.pick == msg.row && s.drop == msg.drop {
+		return true
+	}
+	return (s.running || up && s.step == shutDone) && (s.drop || !msg.drop) &&
 		(s.whole || s.project == msg.project && (s.pick == core.CloseRow{} || s.pick == msg.row))
 }
 

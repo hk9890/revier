@@ -1031,3 +1031,33 @@ func TestTheLogsKeyHidesAFailedSurveyThatANoteUncovered(t *testing.T) {
 		}
 	}
 }
+
+// A second answer for the row that a confirm asks about, and one for a row that the
+// close on the screen has closed, leave the footer to the screen.
+func TestADroppedDelLeavesTheScreenOfItsOwnRowAlone(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	projects[1] = withNotes(projects[1])
+	rt.Add("notes:project-01", "kitty")
+	start := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m, first := press(start, "delete")
+	m, second := press(m, "delete")
+	m = run(run(m, second), first)
+	if bar, f := barLine(m), footer(m); !strings.Contains(bar, "Close") || !strings.Contains(f, "esc back") {
+		t.Errorf("top line = %q, footer = %q, want the confirm and its keys", bar, f)
+	}
+	m, _ = press(m, "esc")
+
+	m = onNotes(m)
+	m, notes := press(m, "delete")
+	var listed []tea.Msg
+	each(notes, func(msg tea.Msg) { listed = append(listed, msg) })
+	m, _ = press(m, "esc")
+	m = toFirstChoice(run(press(m, "alt+q")))
+	m = run(press(m, "enter"))
+	for _, msg := range listed {
+		m, _ = update(m, msg)
+	}
+	if s, f := screen(m), footer(m); !strings.Contains(s, "Closed 2.") || !strings.Contains(f, "esc back") {
+		t.Errorf("screen:\n%s\nwant the result with its keys", s)
+	}
+}
