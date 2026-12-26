@@ -357,7 +357,7 @@ func TestAnotherVersionIsRefused(t *testing.T) {
 	if err := json.NewDecoder(conn).Decode(&w); err != nil || w["err"] == nil {
 		t.Errorf("the machine was told %v, %v; want why it is refused", w, err)
 	}
-	if err := <-served; err == nil || !strings.Contains(err.Error(), "do not match") {
+	if err := <-served; err == nil || !strings.Contains(err.Error(), "update revier on the desktop") {
 		t.Errorf("Serve = %v, want a mismatch", err)
 	}
 }

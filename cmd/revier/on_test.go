@@ -82,8 +82,11 @@ func TestTheVersionReasonNamesTheMachineToUpdate(t *testing.T) {
 		relay.Version - 1: "the revier there is newer than the desktop's; update revier on the desktop",
 		relay.Version + 1: "the revier there is older than the desktop's; update revier there",
 	} {
-		if err := cmdThere(io.Discard, []string{strconv.Itoa(desktop), checkSocket}); err == nil || err.Error() != want {
-			t.Errorf("a desktop of version %d: %v, want %q", desktop, err, want)
+		version := []string{strconv.Itoa(desktop)}
+		for what, err := range map[string]error{"the machine": cmdThere(io.Discard, version), "a window": cmdTerminal(version)} {
+			if err == nil || err.Error() != want {
+				t.Errorf("%s, asked by a desktop of version %d: %v, want %q", what, desktop, err, want)
+			}
 		}
 	}
 }

@@ -489,6 +489,16 @@ var relayed *relay.View
 // process is for, zero for none.
 var windowInFront revier.TargetRef
 
+// desktopMatches is why the desktop's version of the relay does not work with this
+// machine's (relay.Mismatch).
+func desktopMatches(version string) error {
+	desktop, err := strconv.Atoi(version)
+	if err != nil {
+		return fmt.Errorf("%q is no version of the relay", version)
+	}
+	return relay.Mismatch(relay.Version, desktop)
+}
+
 // cmdThere is `revier --on` on the machine whose programs run: it checks that
 // the machine can be worked on, connects to the desktop, and runs the command
 // as any revier here does, but for its view.
@@ -499,14 +509,8 @@ func cmdThere(out io.Writer, args []string) error {
 	// The login shell hands on a copy of the connection's output. An hc core
 	// that this command starts would keep it, and ssh waits for its end.
 	_ = unix.CloseRange(3, math.MaxInt32, unix.CLOSE_RANGE_CLOEXEC)
-	// The desktop shows the reason, so "there" is this machine.
-	switch desktop, err := strconv.Atoi(args[0]); {
-	case err != nil:
-		return errors.New(thereUsage)
-	case desktop < relay.Version:
-		return errors.New("the revier there is newer than the desktop's; update revier on the desktop")
-	case desktop > relay.Version:
-		return errors.New("the revier there is older than the desktop's; update revier there")
+	if err := desktopMatches(args[0]); err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), commandWait)
 	defer cancel()

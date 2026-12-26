@@ -58,8 +58,8 @@ func (d *Desktop) Serve(ctx context.Context, conn net.Conn, greeted func()) erro
 	if err := readLine(r, &h); err != nil {
 		return fmt.Errorf("%s: no greeting: %w", d.Machine, err)
 	}
-	if h.Version != Version {
-		err := fmt.Errorf("the reviers do not match: %s speaks version %d of the relay and this desktop %d; update the older one", d.Machine, h.Version, Version)
+	if err := Mismatch(h.Version, Version); err != nil {
+		err = fmt.Errorf("%s: %w", d.Machine, err)
 		_ = writeLine(conn, welcome{Version: Version, Err: err.Error()})
 		return err
 	}
