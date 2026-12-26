@@ -637,8 +637,7 @@ const RecheckBudget = 30 * time.Second
 // ShutdownOpts is what a close needs beyond its plan: whether a busy agent
 // is closed anyway, and the survey that reads the plan's agents again.
 type ShutdownOpts struct {
-	// Force closes a step whose agent works or waits for an answer. It is
-	// what `--force` sets, what a confirm means in a surface that named the
+	// Force closes a step that is Busy. It is what `--force` sets, what a confirm means in a surface that named the
 	// busy agents before it asked, and what the close of a tab by its key
 	// always sets (decisions/0229). It says not to refuse and nothing else: the recheck still runs, and what it reads is
 	// still what closes, is saved and is ordered.
@@ -674,8 +673,7 @@ func (o ShutdownOpts) report(p Progress) {
 	}
 }
 
-// ErrAgentBusy is a close refused because a step would end an agent that
-// works or waits for an answer. Nothing closed.
+// ErrAgentBusy is a close refused because a step is Busy. Nothing closed.
 var ErrAgentBusy = errors.New("an agent is busy")
 
 // BusyRefusal is ErrAgentBusy with the plan as the recheck read it, so a

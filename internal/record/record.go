@@ -142,8 +142,9 @@ const (
 	// was refused, or whose save failed, writes none.
 	KindShutdown = "shutdown"
 	// KindShutdownRefused is a close refused because an agent it would end
-	// works or waits for an answer, with counts: steps, those of the plan, and
-	// busy, those with such an agent. Nothing closed, and it carries no err.
+	// works or waits for an answer, or, in a close of one agent that a script
+	// asked for, has the status unknown, with counts: steps, those of the plan,
+	// and busy, those with such an agent. Nothing closed, and it carries no err.
 	KindShutdownRefused = "shutdown refused"
 	// KindRestoreStep is one launch of a restore, with project, target, host,
 	// ref and agents, what came of each agent the session recorded there

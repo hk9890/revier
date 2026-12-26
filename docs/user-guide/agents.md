@@ -206,10 +206,8 @@ revier agent close shop:home:7          # prints: closed the tab
 An agent in a tab the workspace declares, in its `tabs` or by a target with
 `inside`, closes as its panel alone, and the shell there stays. The command prints
 which of the two it did. It refuses while an agent in what it closes, any
-agent of that tab, is `working` or `blocked`, unless you give
-`--force`. It refuses an `unknown` agent too, because that one may be working:
-look at it with `revier agent read shop:home:7 --screen` first. It saves no
-session.
+agent of that tab, is `working`, `blocked` or `unknown`, unless you give
+`--force`. It saves no session.
 
 ## Resume an agent
 

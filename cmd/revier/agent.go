@@ -506,9 +506,9 @@ func cmdAgentFocus(out io.Writer, args []string) error {
 }
 
 // cmdAgentClose ends one agent by closing its panel, as del on its row in the
-// TUI does: through app.Close, without a session save, and
-// refused while the agent works, waits for an answer or is unknown, unless
-// forced.
+// TUI does: through app.Close, without a session save. Unless forced, it is
+// refused while the agent works, waits for an answer or is unknown; del takes
+// an unknown one.
 func cmdAgentClose(out io.Writer, args []string) error {
 	fs := flag.NewFlagSet("agent close", flag.ContinueOnError)
 	force := fs.Bool("force", false, "close the agent while it works, waits for an answer or is unknown")
