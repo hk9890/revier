@@ -4,6 +4,7 @@ package core_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -80,6 +81,32 @@ func TestReplayOfSurveysIsWhatEachSurveyFound(t *testing.T) {
 
 	wm.SetInstancesErr(nil)
 	step("wm back")
+}
+
+// What an agent said is not in the event file (decisions/0112), nor in the
+// state record.
+func TestAnAgentsMessageIsInNoRecord(t *testing.T) {
+	const said = "merge it?"
+	rt := hosttest.NewRuntime("rt")
+	probe := &hosttest.FakeProbe{Harness: "claude", Marker: "claude", State: revier.AgentState{Harness: "claude", Status: revier.StatusDone, Message: said}}
+	l := &hosttest.FakeLedger{}
+	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}, Ledger: l}
+	p := prepared(t, project())
+	if _, err := press(t.Context(), c, p, "home"); err != nil {
+		t.Fatal(err)
+	}
+	rt.AddPanel(landed(t, c, "home"), agent("2", "abc-123", ""))
+	r := c.Survey(t.Context(), []core.Project{p})
+	if agents := r.Views[0].Agents; len(agents) != 1 || agents[0].State.Message != said {
+		t.Fatalf("agents = %+v, want one with the message", agents)
+	}
+	if err := c.GoAgent(t.Context(), p.Name, r.Views[0].Agents[0]); err != nil {
+		t.Fatal(err)
+	}
+	kept, err := json.Marshal([]any{c.SeenHere(r), l.Noted(), l.Recorded()})
+	if err != nil || !strings.Contains(string(kept), `"claude"`) || strings.Contains(string(kept), said) {
+		t.Errorf("record and events = %s, %v; want the agent without what it said", kept, err)
+	}
 }
 
 // A press that fails is in the record with its error, and is no use of the

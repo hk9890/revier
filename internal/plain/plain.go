@@ -28,6 +28,10 @@ func Line(s string) string {
 	}, Text(s))
 }
 
+// OneLine is Text with each run of white space, a newline included, as one
+// space, and none at the ends. It is for a sentence that can come wrapped.
+func OneLine(s string) string { return strings.Join(strings.Fields(Text(s)), " ") }
+
 // Text is s with every escape sequence and every control character taken off
 // but the newline and the tab, and each "\r\n" a newline.
 func Text(s string) string {

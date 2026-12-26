@@ -115,7 +115,7 @@ func TestListOfKnownAndUnknownNamesListsTheKnown(t *testing.T) {
 func TestListAgentsIsOneRowPerAgentWithItsAddress(t *testing.T) {
 	views := []revier.ProjectView{
 		{Project: revier.Project{Name: "demo"}, Running: true, Agents: []revier.AgentView{
-			{Panel: "7", Target: "home", State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking, Activity: "tests", Name: "dynatui-94", Session: "abc-123"}},
+			{Panel: "7", Target: "home", State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking, Activity: "tests", Message: "Run make?", Name: "dynatui-94", Session: "abc-123"}},
 			{Panel: "8", Target: "home", State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Dir: "/x/demo/wt"}},
 		}},
 		{Project: revier.Project{Name: "far"}, Running: true, Agents: []revier.AgentView{
@@ -138,6 +138,9 @@ func TestListAgentsIsOneRowPerAgentWithItsAddress(t *testing.T) {
 	if rows[0].Session != "abc-123" || strings.Contains(string(encoded), `"session"`) {
 		t.Errorf("rows[0].Session = %q, the agent of no known conversation = %s; want abc-123, and no session", rows[0].Session, encoded)
 	}
+	if rows[0].Message != "Run make?" || !strings.Contains(string(encoded), `"message":""`) {
+		t.Errorf("rows[0].Message = %q, the agent with no message = %s; want the harness's line, and an empty message", rows[0].Message, encoded)
+	}
 	if rows[0].Name != "dynatui-94" {
 		t.Errorf("rows[0].Name = %q, want the harness's name beside the address", rows[0].Name)
 	}
@@ -148,7 +151,7 @@ func TestListAgentsIsOneRowPerAgentWithItsAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-	if len(lines) != 4 || !strings.HasPrefix(lines[1], "demo:home:7 ") || !strings.Contains(lines[1], "dynatui-94") || !strings.Contains(lines[2], "/x/demo/wt") {
+	if len(lines) != 4 || strings.Contains(out.String(), "Run make?") || !strings.HasPrefix(lines[1], "demo:home:7 ") || !strings.Contains(lines[1], "dynatui-94") || !strings.Contains(lines[2], "/x/demo/wt") {
 		t.Errorf("table =\n%s\nwant a header and one row per agent", out.String())
 	}
 }
