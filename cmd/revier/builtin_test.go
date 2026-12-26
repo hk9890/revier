@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hk9890/revier/internal/adapter/claude"
 	"github.com/hk9890/revier/internal/config"
@@ -76,15 +77,33 @@ func TestAListOfTheAssistantAloneSaysWhereToAddOne(t *testing.T) {
 	}
 }
 
-// The panel closes when --exec ends: with no terminal to wait on, a failure
-// is returned at once, and with its own exit status.
+// A failure of --exec is returned at once on a terminal too, with its own exit
+// status: hc's window holds a panel whose program ended, so a wait for Enter
+// here asked for it twice.
 func TestAssistExecWithNoAgentFailsAtOnce(t *testing.T) {
 	configRoot(t, "", nil)
 	t.Setenv("REVIER_STATE_HOME", t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	testenv.NoTools(t)
-
-	if err := run(&strings.Builder{}, []string{"assist", "--exec"}); !errors.Is(err, errNoAssistant) {
+	master, tty, err := openTerminal()
+	if err != nil {
+		t.Skip(err)
+	}
+	was := os.Stdin
+	os.Stdin = tty
+	failed := make(chan error, 1)
+	go func() { failed <- run(&strings.Builder{}, []string{"assist", "--exec"}) }()
+	select {
+	case err = <-failed:
+	case <-time.After(10 * time.Second):
+		t.Error("assist --exec waits for a key")
+		_, _ = master.WriteString("\n")
+		err = <-failed
+	}
+	os.Stdin = was
+	_ = tty.Close()
+	_ = master.Close()
+	if !errors.Is(err, errNoAssistant) {
 		t.Errorf("err = %v, want %v", err, errNoAssistant)
 	}
 }
