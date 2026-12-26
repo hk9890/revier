@@ -332,7 +332,7 @@ func TestAResizeUnderTheLogsIsTheResizeOfTheList(t *testing.T) {
 		at := resize(m, 140, height)
 		at, _ = press(at, "up")
 		for when, on := range map[string]tui.Model{"at rest": at, "after a shrink": resize(at, 140, 14)} {
-			for _, then := range []int{height, height + 1, height + 2, height + 3, height - 7} {
+			for _, then := range []int{height, height + 1, height + 2, height + 3, height - 1, height - 7, 12} {
 				want := listedOrderOf(resize(on, 140, then))
 				logs, _ := press(on, "alt+l")
 				logs, _ = press(resize(logs, 140, then), "esc")

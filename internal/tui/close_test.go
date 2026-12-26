@@ -718,17 +718,10 @@ func TestDelAfterASilentSurveySaysWhoIsSilent(t *testing.T) {
 			if f, want := strings.TrimSpace(footer(pressed(on, key))), label+": rt does not answer; nothing was "+done; f != want {
 				t.Errorf("%s on %s, silent since the survey: footer = %q, want %q", key, label, f, want)
 			}
-			refusals := []string{`"msg":"close: host did not answer"`}
-			// del on a project asks a survey of its own, whatever the last one said.
-			if key != "delete" || label != "alpha" {
-				refusals = append(refusals, `"msg":"tui"`)
-			}
-			for _, line := range refusals {
-				if !slices.ContainsFunc(strings.Split(logged.String(), "\n"), func(l string) bool {
-					return strings.Contains(l, line) && strings.Contains(l, "deadline exceeded")
-				}) {
-					t.Errorf("%s on %s: no line %s with the host's own error in\n%s", key, label, line, logged)
-				}
+			if !slices.ContainsFunc(strings.Split(logged.String(), "\n"), func(l string) bool {
+				return strings.Contains(l, `"msg":"close: host did not answer"`) && strings.Contains(l, "deadline exceeded")
+			}) {
+				t.Errorf("%s on %s: no line of the close with the host's own error in\n%s", key, label, logged)
 			}
 			rt.SetInstancesErr(nil)
 			if f := footer(pressed(survey(silent), key)); strings.Contains(f, "answer") {

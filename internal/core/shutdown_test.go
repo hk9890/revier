@@ -5,6 +5,7 @@ package core_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -1298,6 +1299,20 @@ func TestAProjectIsUnknownOnlyWhileTheRuntimeIsSilent(t *testing.T) {
 		}
 		if got := r.Views[0].Targets[1].Unknown != ""; got != (tc.window != nil) {
 			t.Errorf("%s: the editor is unknown = %v, want %v", name, got, tc.window != nil)
+		}
+	}
+}
+
+// A runtime whose core is away says so itself: that it does not answer would be said
+// of it twice.
+func TestRuntimeErrLeavesTheWordsToACoreThatIsAway(t *testing.T) {
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt")}
+	for err, want := range map[error]string{
+		fmt.Errorf("the core is gone: %w", revier.ErrRuntimeAway): "the core is gone: the runtime is away",
+		errors.New("timed out"):                                   "rt does not answer: timed out",
+	} {
+		if got := c.RuntimeErr(core.Report{Failed: map[string]error{"rt": err}}); got == nil || got.Error() != want {
+			t.Errorf("RuntimeErr = %v, want %q", got, want)
 		}
 	}
 }

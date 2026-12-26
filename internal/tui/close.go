@@ -288,6 +288,13 @@ func (m Model) waitShown() bool {
 // dropped", with project and target.
 func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 	m.closeAsks = slices.DeleteFunc(slices.Clone(m.closeAsks), func(a closeAsk) bool { return a.acts == msg.acts })
+	silent := len(msg.plan) == 0 && msg.silent != ""
+	if silent {
+		// Logs "close: host did not answer" at Warn, also for a plan dropped below,
+		// with project, target, empty for a project and for an agent, and err, the
+		// host's own error.
+		slog.Warn("close: host did not answer", "project", msg.project, "target", msg.row.Target, "err", msg.why)
+	}
 	if msg.raises != m.raises || m.screen != nil || m.shut.running || m.confirm != "" || m.quits {
 		slog.Info("close: plan dropped", "project", msg.project, "target", msg.row.Target)
 		if msg.raises == m.raises {
@@ -295,12 +302,9 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	if len(msg.plan) == 0 && msg.silent != "" {
+	if silent {
 		// Nothing is known to be open, and nothing is known to be closed
-		// (decisions/0206): nothing closes and nothing is deleted. Logs
-		// "close: host did not answer" at Warn with project, target, empty for
-		// a project and for an agent, and err.
-		slog.Warn("close: host did not answer", "project", msg.project, "target", msg.row.Target, "err", msg.why)
+		// (decisions/0206): nothing closes and nothing is deleted.
 		m.err = m.nothingDone(msg)
 		return m, nil
 	}
@@ -365,16 +369,16 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 
 // nothingDone refuses a close, or the delete after it, whose host did not answer.
 func (m Model) nothingDone(msg closePlannedMsg) error {
-	return &unheard{said: m.nameBeside(msg.label, msg.silence()) + msg.silence(), err: msg.why}
+	return errors.New(m.nameBeside(msg.label, msg.silence()) + msg.silence())
 }
 
 // unanswered is nothingDone where the host of one of the targets did not answer
 // the last survey, and nil where each did. drop is a delete of what label names.
+// The host's own error is in the log from that survey.
 func (m Model) unanswered(label string, drop bool, targets ...revier.TargetView) error {
 	for _, t := range targets {
 		if t.Unknown != "" {
-			why := m.report.Failed[t.Host]
-			return m.nothingDone(closePlannedMsg{label: label, drop: drop, silent: core.HostSilent(t.Host, why), why: why})
+			return m.nothingDone(closePlannedMsg{label: label, drop: drop, silent: core.HostSilent(t.Host, m.report.Failed[t.Host])})
 		}
 	}
 	return nil
