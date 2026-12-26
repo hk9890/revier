@@ -270,3 +270,83 @@ func TestTheNewScreenRefusesForTheURLOnlyWhatHasNone(t *testing.T) {
 		}
 	}
 }
+
+// The rows stand still under a double click also where a choice is refused in
+// more lines than a file is promised in, and the other way round.
+func TestARefusalOfManyLinesMovesNoFolder(t *testing.T) {
+	base := filepath.Join(t.TempDir(), "a-folder-to-make-the-path-long", "and-one-more-to-wrap-it", "checkouts")
+	for _, name := range []string{"foo-a", "foo-b", "foo-c"} {
+		if err := os.MkdirAll(filepath.Join(base, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, width := range []int{40, 56, 60, 64, 80, 120} {
+		for name, taken := range map[string]string{"the folder typed": base, "a folder listed": filepath.Join(base, "foo-b")} {
+			m := newScreenAt(t, base+"/", width, 40, taken)
+			// The last line that names it is its row: the text over the rows can
+			// name it too.
+			line := func() int {
+				at := -1
+				for i, line := range lines(m) {
+					if strings.Contains(line, "foo-c") {
+						at = i
+					}
+				}
+				return at
+			}
+			want := line()
+			for range 3 {
+				m, _ = press(m, "down")
+				if got := line(); got != want {
+					t.Errorf("at %d with %s taken, foo-c is on line %d, want %d:\n%s", width, name, got, want, screen(m))
+				}
+			}
+		}
+	}
+}
+
+// The wheel and ↑ go back over the first folder to the path typed, which Enter
+// then adds, and the wheel ends a refusal in the footer, as a key does.
+func TestTheChoiceGoesBackToThePathTyped(t *testing.T) {
+	base := t.TempDir()
+	for _, name := range []string{"one", "two"} {
+		if err := os.Mkdir(filepath.Join(base, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := newScreenAt(t, base+"/", 100, 30, filepath.Join(base, "one"))
+	m = wheel(m, 5, tea.MouseWheelDown)
+	m, _ = press(m, "enter")
+	if f := footer(m); !strings.Contains(f, "already project") {
+		t.Fatalf("footer = %q, want the refusal of a folder that is a project", f)
+	}
+	m = wheel(m, 5, tea.MouseWheelDown)
+	if f := footer(m); !strings.Contains(f, "enter add the project") {
+		t.Errorf("footer = %q after the wheel, want the keys of the folder now chosen", f)
+	}
+	for range 2 {
+		m = wheel(m, 5, tea.MouseWheelUp)
+	}
+	if s := screen(m); cursorOn(m) != "" || !strings.Contains(s, filepath.Base(base)+".toml") {
+		t.Errorf("the choice does not go back to the path typed:\n%s", s)
+	}
+}
+
+// Enter reads config.toml as it is now, so a file mended while the terminal said
+// nothing of the focus is taken at once.
+func TestEnterOnTheNewScreenReadsConfigTomlAgain(t *testing.T) {
+	testenv.NoTools(t)
+	broken, _, _ := strings.Cut(sharedTargets, "\n[[target]]\nname = \"editor\"")
+	m, file, _ := projectSurfaceOver(t, broken, demoProject, hosttest.NewRuntime("rt"))
+	dir := filepath.Join(t.TempDir(), "zz")
+	m = typeInto(step(resize(m, 100, 30), "alt+n"), dir)
+	if s := oneLine(m); !strings.Contains(s, "until config.toml changes") {
+		t.Fatalf("the screen does not refuse:\n%s", screen(m))
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(filepath.Dir(file)), "config.toml"), []byte(sharedTargets), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if m = step(m, "enter"); !strings.Contains(screen(m), "This folder is not there") {
+		t.Errorf("Enter does not take the path once config.toml is mended:\n%s", screen(m))
+	}
+}

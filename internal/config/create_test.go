@@ -269,6 +269,9 @@ name = "logs"
 		home:                `config.toml's target "home" lists the tab "agent", which config.toml does not declare; declare it there`,
 		home + agent + lost: `config.toml: target "logs"`,
 		lost:                `config.toml: target "logs"`,
+		home + "\n[[target]]\nname = \"agent\"\nkey = 5\n":                                   `config.toml's target "home" lists the tab "agent", which cannot be used: target "agent"`,
+		home + "\n[[target]]\nname = \"agent\"\n[target.remote.runtime]\nlaunch = [\"x\"]\n": `config.toml's target "home" lists the tab "agent", which has only a remote part there`,
+		"\n[[target]]\nname = \"home\"\nhome = true\n[target.command]\nrun = [\"x\"]\n":      `config.toml: target "home"`,
 	} {
 		root := projectsRoot(t, shared, nil)
 		if _, err := config.Create(root, "demo", "/tmp/demo", ""); err == nil || !strings.HasPrefix(err.Error(), want) {

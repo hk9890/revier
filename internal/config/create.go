@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -106,11 +107,12 @@ func Create(root string, name revier.ProjectName, dir, gitURL string) (core.Proj
 			return core.Project{}, fmt.Errorf("git_url: %w", err)
 		}
 	}
-	inh, err := inherited(root)
+	cfg, err := Read(root)
 	if err != nil {
 		return core.Project{}, err
 	}
-	if err := SharedFault(inh, gitURL); err != nil {
+	inh := cfg.Inherited()
+	if err := SharedFault(cfg.Targets, inh, gitURL); err != nil {
 		return core.Project{}, err
 	}
 	return write(root, name, projectTOML(name, dir, gitURL, inh.Targets), inh)
@@ -120,8 +122,8 @@ func Create(root string, name revier.ProjectName, dir, gitURL string) (core.Proj
 // config.toml gives each one, or nil: a shared target that is refused in a
 // project whose file declares nothing of its own beside what Create writes. The
 // projects that declare what the target misses load, so no other rule reports
-// it.
-func SharedFault(inh Inherited, gitURL string) error {
+// it. shared is every [[target]] of config.toml, the unusable ones too.
+func SharedFault(shared []map[string]any, inh Inherited, gitURL string) error {
 	if err := agentTabFree(inh.Targets); err != nil {
 		return err
 	}
@@ -133,14 +135,33 @@ func SharedFault(inh Inherited, gitURL string) error {
 		}
 		for _, tab := range t.Runtime.Tabs {
 			if findTarget(p.Targets, tab) < 0 {
-				return fmt.Errorf("config.toml's target %q lists the tab %q, which config.toml does not declare; declare it there", t.Name, tab)
+				return fmt.Errorf("config.toml's target %q lists the tab %q, %w", t.Name, tab, missingTab(shared, tab))
 			}
 		}
 	}
-	if probs := Problems(p); len(probs) > 0 {
-		return fmt.Errorf("config.toml: %w", probs[0])
+	probs := Problems(p)
+	if p.Invalid != nil && len(probs) > 1 {
+		// A target refused is why the whole project is, as a home that is none.
+		probs = probs[1:]
+	}
+	if len(probs) > 0 {
+		return fmt.Errorf("config.toml: %s", strings.TrimPrefix(probs[0].Error(), p.File+": "))
 	}
 	return nil
+}
+
+// missingTab is why a tab that a shared target lists is no target of a new
+// project: config.toml has none of that name, one it cannot use, or one with a
+// remote part alone.
+func missingTab(shared []map[string]any, tab revier.TargetName) error {
+	i := slices.IndexFunc(shared, func(t map[string]any) bool { return nameIn(t) == string(tab) })
+	if i < 0 {
+		return errors.New("which config.toml does not declare; declare it there")
+	}
+	if err := validateShared(shared)[i]; err != nil {
+		return fmt.Errorf("which cannot be used: %w", err)
+	}
+	return errors.New("which has only a remote part there; give it a [target.runtime]")
 }
 
 // agentTab is the name of the tab `revier new` writes.
