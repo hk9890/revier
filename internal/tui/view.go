@@ -540,7 +540,11 @@ func (m Model) quitLine() string {
 	if m.pause.asking {
 		what = "asking the agents to stop"
 	}
-	return m.theme.Meta.Render(" " + ellipsis(what+", then quitting; ctrl+c quits now", m.help.Width()-1))
+	then := "quitting"
+	if m.keys.returns != "" {
+		then = "back"
+	}
+	return m.theme.Meta.Render(" " + ellipsis(what+", then "+then+"; ctrl+c "+m.keys.quits()+" now", m.help.Width()-1))
 }
 
 // footerPrompt is the footer's line while a walk runs, a quit waits, or a
@@ -549,9 +553,9 @@ func (m Model) quitLine() string {
 func (m Model) footerPrompt() (string, bool) {
 	switch {
 	case m.sessions.restoring != "":
-		return m.sessions.progressLine(*m.theme, m.help.Width()), true
+		return m.sessions.progressLine(*m.theme, m.keys.quits(), m.help.Width()), true
 	case m.shut.running:
-		return m.theme.Meta.Render(" " + m.shut.walk.line("", m.help.Width()-1)), true
+		return m.theme.Meta.Render(" " + m.shut.walk.line("", m.keys.quits(), m.help.Width()-1)), true
 	case m.quits:
 		return m.quitLine(), true
 	case m.confirm != "":
@@ -631,7 +635,7 @@ func (m Model) footer() string {
 		return line + style.Render(" ")
 	}
 	if m.sessions.saving {
-		return m.sessions.progressLine(m.spun(), m.help.Width())
+		return m.sessions.progressLine(m.spun(), m.keys.quits(), m.help.Width())
 	}
 	if m.said != "" {
 		// A name at its floor can leave the sentence wider than the line:
@@ -763,6 +767,9 @@ func (m Model) listKeys(keys []key.Binding) string {
 	whole := m.help
 	whole.SetWidth(0)
 	sep := " " + barSeparator + " "
+	beside := m
+	beside.help.SetWidth(m.help.Width() - minCloneNote - lipgloss.Width(sep))
+	keys = beside.shortReturn(keys)
 	quit := whole.ShortHelpView(keys[len(keys)-1:])
 	// The name gives way to the keys that stay: quit, and on the clone's row
 	// the key that cancels it. Where that key does not fit beside the note, it
@@ -799,6 +806,7 @@ const minCloneNote = 10
 // is missing. Quit, the last, stays, and on a screen so does esc, the way out
 // of it. Where the two do not fit, esc stays alone.
 func (m Model) keyLine(keys []key.Binding) string {
+	keys = m.shortReturn(keys)
 	whole := m.help
 	whole.SetWidth(0)
 	last, cut := len(keys)-1, m.theme.Help.Render(" …")
@@ -832,6 +840,37 @@ func (m Model) keyLine(keys []key.Binding) string {
 	}
 	return line
 }
+
+// shortReturn cuts the machine's name in the last key of a visit (returning)
+// where the whole name would take esc off a narrow footer, and leaves the name
+// out where no part of it has room. On a screen, esc needs the room beside the
+// first key alone, and on a list beside every key before it.
+func (m Model) shortReturn(keys []key.Binding) []key.Binding {
+	last := len(keys) - 1
+	if m.keys.returns == "" || !strings.HasPrefix(keys[last].Help().Desc, "back to ") {
+		return keys
+	}
+	esc := slices.IndexFunc(keys, func(b key.Binding) bool { return b.Help().Key == m.keys.Back.Help().Key })
+	whole := m.help
+	whole.SetWidth(0)
+	beside := keys[:esc+1]
+	if m.screen != nil && esc > 0 {
+		beside = []key.Binding{keys[0], keys[esc]}
+	}
+	quit := keys[last].Help().Key
+	for n := minLeadName; n >= minReturnName; n-- {
+		short := append(slices.Clone(keys[:last]), helpKey(quit, "back to "+ellipsis(m.keys.returns, n)))
+		least := whole.ShortHelpView(append(slices.Clone(beside), short[last]))
+		if lipgloss.Width(least+" …") <= m.help.Width() || lipgloss.Width(whole.ShortHelpView(short)) <= m.help.Width() {
+			return short
+		}
+	}
+	return append(slices.Clone(keys[:last]), helpKey(quit, "back"))
+}
+
+// minReturnName is the least columns of a machine's name that still say which
+// one it is.
+const minReturnName = 4
 
 // fill pads a rendered row to the width of the list, so the highlight on a
 // selected or hovered row spans the row instead of ending at the last

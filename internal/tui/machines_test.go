@@ -105,7 +105,7 @@ func TestEachMachineShowsWhatItAnswered(t *testing.T) {
 	text := "[[machine]]\nhost = \"buildbox\"\n\n[[machine]]\nhost = \"farbox\"\n\n[[machine]]\nhost = \"deadbox\"\n"
 	m, _ := machinesWorld(t, text, "", map[string]versionAnswer{
 		"buildbox": {version: "0.21.0"},
-		"farbox":   {err: fmt.Errorf("farbox: no revier on the PATH ssh gives: %w", revier.ErrNoRevier)},
+		"farbox":   {err: fmt.Errorf("farbox: no revier on the PATH of the login shell there: %w", revier.ErrNoRevier)},
 		"deadbox":  {err: errors.New("deadbox: no answer on port 22")},
 	})
 
@@ -239,6 +239,51 @@ func TestAMachineOnAnotherVersionIsAWarning(t *testing.T) {
 	m = step(m, "down")
 	if p := drawn(m); !strings.Contains(p, th.Warning.Render("differs from this machine ("+build.Version+")")) {
 		t.Errorf("surface =\n%q\nwant the pane to name this machine's version as a warning", p)
+	}
+}
+
+// "remove" is on the top line only where it acts: this machine cannot be
+// removed, and it leaves the line with the cursor.
+func TestTheBarOffersRemoveOnAnotherMachineAlone(t *testing.T) {
+	m, _ := machinesWorld(t, twoMachines, "", nil)
+	m = step(m, "alt+r")
+	if h := barLine(m); !strings.Contains(h, "new alt+n") || !strings.Contains(h, "remove alt+d") {
+		t.Errorf("header = %q on another machine, want new and remove", h)
+	}
+	m = step(m, "up")
+	if h := barLine(m); !strings.Contains(h, "new alt+n") || strings.Contains(h, "remove") {
+		t.Errorf("header = %q on this machine, want new and no remove", h)
+	}
+	m = step(m, "down")
+	if h := barLine(m); !strings.Contains(h, "remove alt+d") {
+		t.Errorf("header = %q back on another machine, want remove again", h)
+	}
+}
+
+// The band of the selected row runs under the machine's icon too, on the
+// machines and on the ssh hosts, as the light under the pointer does. The icon of
+// another row has none.
+func TestTheSelectionRunsUnderTheMachinesIcon(t *testing.T) {
+	inColour(t)
+	th := theme.Default()
+	m, _ := machinesWorld(t, twoMachines, "Host router\nHost switch\n", nil)
+	m = step(resize(m, 120, 20), "alt+r")
+	icon := th.Glyphs.Remote + " "
+	for _, name := range []string{"machines", "ssh hosts"} {
+		if name == "ssh hosts" {
+			m = step(m, "alt+n")
+		}
+		list := listColumn(m)
+		if !strings.Contains(list, th.OnSelection(th.Remote).Render(icon)) {
+			t.Errorf("%s =\n%q\nwant the icon of the selected row on its band", name, list)
+		}
+		if !strings.Contains(list, th.Remote.Render(icon)) {
+			t.Errorf("%s =\n%q\nwant the icon of another row with no band", name, list)
+		}
+		x, y := cellOf(t, m, map[string]string{"machines": "farbox", "ssh hosts": "switch"}[name])
+		if lit := listColumn(motion(m, x, y)); !strings.Contains(lit, th.OnHover(th.Remote).Render(icon)) {
+			t.Errorf("%s =\n%q\nwant the icon of the row under the pointer lit with it", name, lit)
+		}
 	}
 }
 

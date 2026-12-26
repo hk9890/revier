@@ -281,7 +281,7 @@ func (r *resumeScreen) detail(sf surface) string {
 	}
 	say(th.Meta, "Pick another session lists every saved session.")
 	say(th.Meta, "Start fresh opens nothing and deletes no session.")
-	closes, again := "quits", "start"
+	closes, again := sf.keys.quits(), "start"
 	if sf.popup {
 		closes, again = "hides the popup", "raise"
 	}

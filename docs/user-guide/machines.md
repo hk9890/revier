@@ -49,7 +49,8 @@ To take a machine off the list, press **alt+d** (`remove`) on its row.
 **alt+r** lists your machines, and Enter shows one in place of this one. While
 revier connects, Esc goes back to the list. The TUI is then that machine's: its
 name is at the top left of every screen, and every key does what it does there.
-Press alt+r and Enter again to come back.
+To come back, press alt+r and Enter again, or ctrl+c. In a terminal, Esc with no
+query comes back too. The footer says `back`, and names your machine with ctrl+c.
 
 The popup stays on the machine you chose. Esc hides it, and the next press
 shows the same machine again. When the machine does not answer, the list says
@@ -79,6 +80,8 @@ revier --on workstation list          # the projects of workstation
 revier --on workstation open demo     # its windows open here
 revier --on workstation               # the TUI of workstation
 ```
+
+Started so, the TUI of workstation quits with Esc or ctrl+c, back to your shell.
 
 After `--on <machine>` comes any command, as you would type it there. The title
 of each window begins with the machine's name: `workstation: demo`.

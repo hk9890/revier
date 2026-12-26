@@ -241,6 +241,7 @@ type agentList struct {
 	keep   []listedKey     // the rows a pick of `revier popup` named, listed whatever the filter says until the list closes
 	place  bool            // the list chose the cursor's row; the next body sync places the list around it
 	held   *heldRow        // the cursor's row before the runtime stopped answering, until it answers
+	began  *heldRow        // the cursor's row as the query began, for the end of one that led to no agent
 	back   *heldRow        // that row once it answered; the next body sync scrolls the list to where it was
 }
 
@@ -575,8 +576,8 @@ func (al *agentList) reload(items []list.Item, silent bool, offset int) {
 		al.selectOpenRow()
 	case al.held == nil:
 		al.selectWorthALook()
-	case !al.selectKey(al.held.key):
-		al.list.Select(clampRow(al.held.at, len(al.list.VisibleItems())))
+	default:
+		al.selectHeld()
 	}
 	if !had {
 		al.back = al.held
@@ -633,6 +634,23 @@ func (al *agentList) selectWorthALook() {
 func (al *agentList) selected() (agentItem, bool) {
 	it, ok := al.list.SelectedItem().(agentItem)
 	return it, ok
+}
+
+// selectHeld puts the cursor on the held row's agent, or where that agent left on
+// the row that took its place.
+func (al *agentList) selectHeld() {
+	if !al.selectKey(al.held.key) {
+		al.list.Select(clampRow(al.held.at, len(al.list.VisibleItems())))
+	}
+}
+
+// onRow is the row the cursor is on, or was on before the runtime stopped
+// answering, and nil with neither.
+func (al *agentList) onRow() *heldRow {
+	if it, ok := al.selected(); ok {
+		return &heldRow{key: it.key(), at: al.list.Index()}
+	}
+	return al.held
 }
 
 // selectKey puts the cursor on a row, and reports whether the list holds it.
@@ -737,7 +755,7 @@ func (al *agentList) key(sf surface, msg keyPress) (agentsResult, tea.Cmd) {
 		return agentsResult{}, tea.Quit
 	case key.Matches(msg, sf.keys.Back):
 		if al.filter != "" {
-			al.endSearch()
+			al.setFilter("")
 			return agentsResult{}, nil
 		}
 		return agentsResult{leave: true}, nil
@@ -767,8 +785,15 @@ func (al *agentList) edit(msg keyPress) tea.Cmd {
 
 // setFilter is every change to the query, and selects the match most worth a
 // look: the matches keep the order's groups, so a working agent can stand
-// above the agent typed for.
+// above the agent typed for. A query that loses its last letters, one or all of
+// them, leaves the cursor on the agent it led to. The end of one that led to none
+// goes back to the agent it began on.
 func (al *agentList) setFilter(q string) {
+	on := al.onRow()
+	if al.filter == "" {
+		al.began = on
+	}
+	shorter := strings.HasPrefix(al.filter, q)
 	al.filter = q
 	if al.query.Value() != q {
 		al.query.SetValue(q)
@@ -776,19 +801,18 @@ func (al *agentList) setFilter(q string) {
 	if q != "" {
 		al.held = nil
 		al.list.SetFilterText(q)
+		if shorter && on != nil {
+			al.held = on
+			if al.selectKey(on.key) {
+				return
+			}
+		}
 		al.selectWorthALook()
 		return
 	}
 	al.list.ResetFilter()
-}
-
-// endSearch drops the query and leaves the cursor on the agent the search
-// led to.
-func (al *agentList) endSearch() {
-	was, had := al.selected()
-	al.setFilter("")
-	if had {
-		al.selectKey(was.key())
+	if al.held = cmp.Or(on, al.began); al.held != nil {
+		al.selectHeld()
 	}
 }
 
@@ -803,7 +827,7 @@ func (al *agentList) goSelected(sf surface) tea.Cmd {
 	if !ok {
 		return nil
 	}
-	al.endSearch()
+	al.setFilter("")
 	return goAgent(sf.core, p, it.agent, sf.errands)
 }
 

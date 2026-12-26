@@ -292,7 +292,7 @@ func (s *shutdown) offersPause(sf surface, plan []core.CloseStep) bool {
 // after a full shutdown the quit, which any key is.
 func (s *shutdown) help(sf surface) []key.Binding {
 	if s.quitting {
-		return []key.Binding{helpKey("any key", "quit")}
+		return []key.Binding{helpKey("any key", sf.keys.Quit.Help().Desc)}
 	}
 	var keys []key.Binding
 	if s.rows() > 0 {
@@ -885,9 +885,12 @@ func (s *shutdown) text(sf surface) (string, int) {
 			done += "\n" + say(th.Meta, core.Count(pending, "step")+" asked to close may still close")
 		}
 		if s.quitting {
-			quits := "revier quits"
+			quits := "revier " + sf.keys.quits()
 			if s.waitsKey {
 				quits = "press any key to quit"
+				if sf.keys.returns != "" {
+					quits = "press any key to go back"
+				}
 			}
 			done += "\n\n" + say(th.NameDim, quits+"; the next start offers the restore")
 		}

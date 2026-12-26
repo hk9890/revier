@@ -28,8 +28,8 @@ import (
 //
 // It is the terminal's own drawing, laid out for the agent's window, and that
 // window is wider than the pane: a line that does not fit continues on the
-// next at a word, under its own first word, and a rule is shortened to fit
-// instead. A cut line would lose the end of every sentence. The screen is
+// next at a word, under its own first word, and a rule and the empty end of a
+// row in a box are shortened to fit instead. A cut line would lose the end of every sentence. The screen is
 // shown whole, as text alone: what an agent's screen holds cannot repaint the
 // surface that shows it.
 
@@ -279,8 +279,8 @@ func (mi *mirror) view(th theme.Theme, key listedKey, w, rows int) string {
 
 // screenLines sets a panel's screen as lines no wider than w. A row too long
 // continues on the next line at a space, under the row's first word, and
-// mid-word only where a word is wider than the line; a rule is shortened to
-// fit instead. Every escape and control character is dropped, so a line is as
+// mid-word only where a word is wider than the line; a rule and the empty end of
+// a row in a box are shortened to fit instead. Every escape and control character is dropped, so a line is as
 // wide measured as it is drawn and can do nothing but be read. The blank lines a
 // screen ends in are dropped, so the mirror ends on the last thing the agent's
 // terminal shows.
@@ -335,7 +335,12 @@ func firstCell(s string) cell {
 
 // setRow sets one row of the screen as lines no wider than w.
 func setRow(cells []cell, w int) []string {
-	cells = fitRule(cells, w)
+	if overflow(cells, w) > 0 {
+		for len(cells) > 0 && cells[len(cells)-1].space() {
+			cells = cells[:len(cells)-1]
+		}
+	}
+	cells = fitBox(fitRule(cells, w), w)
 	// A line under the indent has room for a wide character, and for more
 	// than the indent.
 	indent := hangingIndent(cells)
@@ -463,10 +468,7 @@ const ruleRun = 3
 // line-drawing character - by what the row overflows, so the rule and any
 // label on it stay on one line. A row with no run that long is left to wrap.
 func fitRule(cells []cell, w int) []cell {
-	over := -w
-	for _, c := range cells {
-		over += c.width
-	}
+	over := overflow(cells, w)
 	if over <= 0 {
 		return cells
 	}
@@ -486,6 +488,41 @@ func fitRule(cells []cell, w int) []cell {
 	}
 	return append(slices.Clip(cells[:at+run-over]), cells[at+run:]...)
 }
+
+// fitBox shortens a row wider than w that ends in the right border of a box by
+// what the row overflows, out of the spaces in front of the border: they carry
+// no text, and the box stays one. Where these are too few, as in a box in a box,
+// the ones in front of the border before give way. A row with no space to spare
+// is left to wrap.
+func fitBox(cells []cell, w int) []cell {
+	over := overflow(cells, w)
+	if over <= 0 || !isBorder(cells[len(cells)-1].s) {
+		return cells
+	}
+	for border := len(cells) - 1; border > 0 && isBorder(cells[border].s); {
+		text := border
+		for text > 0 && cells[text-1].space() {
+			text--
+		}
+		if border-text > over {
+			return append(slices.Clip(cells[:border-over]), cells[border:]...)
+		}
+		border = text - 1
+	}
+	return cells
+}
+
+// overflow is the columns a row takes past w, zero or less for one that fits.
+func overflow(cells []cell, w int) int {
+	over := -w
+	for _, c := range cells {
+		over += c.width
+	}
+	return over
+}
+
+// isBorder reports a character a harness draws the side of a box with.
+func isBorder(s string) bool { return s == "│" || s == "┃" || s == "║" }
 
 // isRule reports a character a harness draws a horizontal rule with.
 func isRule(s string) bool {

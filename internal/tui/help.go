@@ -99,8 +99,8 @@ func helpSections(sf surface) []helpSection {
 			{key: "pgup / pgdown", desc: "a page up / down"},
 			{key: "enter", desc: "open the project"},
 			{key: "type", desc: "filter the projects"},
-			{key: "esc", desc: barBack + "clear the filter, or " + leaveWord(sf.popup)},
-			{key: k.Quit.Help().Key, desc: "quit"},
+			{key: "esc", desc: barBack + "clear the filter, or " + k.leaveWord(sf.popup)},
+			{key: k.Quit.Help().Key, desc: k.quitWord()},
 		}},
 		{title: "Sections", entries: []helpEntry{
 			{key: k.Next.Help().Key, desc: "next: projects, agents; from the targets, back to the projects"},
@@ -136,7 +136,7 @@ func helpSections(sf surface) []helpSection {
 			{key: k.Shutdown.Help().Key, desc: "close the agent, with its whole tab when \"revier agent new\" opened that tab, else its panel alone; always asks first; the close button in the pane does the same"},
 			{key: "type", desc: "filter the agents, by what each is on and by its project"},
 			{key: "wheel", desc: "over the agent's screen, scroll back through it"},
-			{key: "esc", desc: barBack + "clear the filter, or " + leaveWord(sf.popup)},
+			{key: "esc", desc: barBack + "clear the filter, or " + k.leaveWord(sf.popup)},
 		}},
 		{title: "Tag filter", entries: []helpEntry{
 			{key: k.Filter.Help().Key, desc: "narrow both lists by tags, such as type=work and not lang=go; a click on filter at the end of the query line does the same. A project with an agent that waits for you is listed anyway, its name in italics"},
@@ -177,7 +177,7 @@ func helpSections(sf surface) []helpSection {
 			{key: k.Delete.Help().Key + " / alt+d", desc: "delete the target from every project, after a question that y answers; in a form, delete the panel"},
 			{key: "tab / shift+tab", desc: "in a form, the next or the previous field"},
 			{key: "esc", desc: "leave the value or the form as it was, or back to the projects"},
-			{key: k.Quit.Help().Key, desc: "quit"},
+			{key: k.Quit.Help().Key, desc: k.quitWord()},
 		}},
 		{title: "Machines", entries: []helpEntry{
 			{key: "enter", desc: "show the machine in place of this one: its projects and agents, with their windows on this desktop. alt+r there comes back to the machines"},
@@ -204,7 +204,7 @@ func helpSections(sf surface) []helpSection {
 			{key: "enter", desc: "shut down, or back on Cancel"},
 			{key: k.Pause.Help().Key, desc: "where the plan ends a working or waiting agent, pause them first: the pause confirm of the same agent, project or every agent"},
 			{key: "esc", desc: "back, with nothing closed"},
-			{key: "any key", desc: "after a full shutdown, quit at once rather than after its result"},
+			{key: "any key", desc: "after a full shutdown, " + k.quitWord() + " at once rather than after its result"},
 		}},
 		{title: "Logs", entries: []helpEntry{
 			{key: k.Logs.Help().Key, desc: "the warnings and errors of the log, from any screen, on the newest line this TUI wrote by the time of the footer's error; on the screen, close it"},

@@ -1,6 +1,14 @@
 package ssh_test
 
-import "fmt"
+import (
+	"fmt"
+	"os"
+	"testing"
+
+	"github.com/hk9890/revier/internal/testenv"
+)
+
+func TestMain(m *testing.M) { os.Exit(testenv.Run(m)) }
 
 // awkward are names a user may give a project or an agent that each shell
 // on the way reads in its own way: a backtick, a backslash, a trailing

@@ -428,10 +428,75 @@ func TestAMachineWithNoRevierStaysOneAfterEnter(t *testing.T) {
 	v := newVisitor(t)
 	v.press(keyAltR)
 	v.press(keyEnter)
-	v.send(backMsg{host: "buildbox", err: exitStatus(NoRevierThere), said: "revier: buildbox: no revier on the PATH ssh gives\n"})
+	v.send(backMsg{host: "buildbox", err: exitStatus(NoRevierThere), said: "revier: buildbox: no revier on the PATH of the login shell there\n"})
 	it, _ := v.m.machines.other()
-	if state, _ := it.check.state(theme.Default()); state != "no revier" || it.check.err.Error() != "buildbox: no revier on the PATH ssh gives" {
+	if state, _ := it.check.state(theme.Default()); state != "no revier" || it.check.err.Error() != "buildbox: no revier on the PATH of the login shell there" {
 		t.Errorf("row says %q, %v; want no revier, with the reason", state, it.check.err)
+	}
+}
+
+// A visit that this desktop could not begin says nothing of the machine: its row
+// keeps what the machine answered, no machine is asked again, and the footer says
+// what is wrong here. The next raise tries the machine again.
+func TestAFailureOfThisDesktopLeavesTheMachinesRow(t *testing.T) {
+	for _, w := range []int{60, 80, 140} {
+		v := newVisitor(t)
+		v.send(tea.WindowSizeMsg{Width: w, Height: 24})
+		v.press(keyAltR)
+		v.send(checkedMsg{host: "buildbox", ask: 1, version: "0.21.0"})
+		asked := v.m.machines.asks
+		v.press(keyEnter)
+		v.send(backMsg{host: "buildbox", err: exitStatus(FailedHere), said: "revier: this desktop cannot show the windows of buildbox: no kitty\n"})
+		it, _ := v.m.machines.other()
+		if state, _ := it.check.state(theme.Default()); it.host != "buildbox" || state != "revier 0.21.0" || v.m.machines.asks != asked {
+			t.Errorf("row of %s says %q after %d asks, want what it answered before and %d", it.host, state, v.m.machines.asks, asked)
+		}
+		text := ansi.Strip(v.m.View().Content)
+		if !strings.Contains(text, "this desktop cannot show") || strings.Contains(text, "does not answer") {
+			t.Errorf("at %d columns the screen =\n%s\nwant the desktop's failure in the footer", w, text)
+		}
+		v.raise(t)
+		if got := strings.Join(v.reached, " "); got != "buildbox buildbox" {
+			t.Errorf("reached %q, want buildbox tried again at the raise", got)
+		}
+		if v.send(backMsg{host: "buildbox"}); v.m.err != nil {
+			t.Errorf("err = %v after a visit that went well, want none", v.m.err)
+		}
+	}
+}
+
+// A failure of this desktop that does not name the machine says which visit it
+// ended, and in the log too.
+func TestAFailureOfThisDesktopNamesTheVisit(t *testing.T) {
+	v := newVisitor(t)
+	v.press(keyAltR)
+	v.press(keyEnter)
+	v.send(backMsg{host: "buildbox", err: exitStatus(FailedHere), said: "revier: no runtime directory\n"})
+	if v.m.err == nil || v.m.err.Error() != "cannot show buildbox: no runtime directory" {
+		t.Errorf("err = %v, want the visit named", v.m.err)
+	}
+}
+
+// The footer that says how to stop a run, or what waits for a save, says that the
+// surface of a visit goes back too.
+func TestAFooterThatWaitsSaysWhereAVisitEnds(t *testing.T) {
+	for visit, want := range map[bool][2]string{
+		true:  {"then back; ctrl+c goes back now", "ctrl+c again goes back"},
+		false: {"then quitting; ctrl+c quits now", "ctrl+c again quits"},
+	} {
+		v := newVisitor(t)
+		if visit {
+			v.m = v.m.WithReturn("laptop")
+		}
+		v.send(tea.WindowSizeMsg{Width: 120, Height: 24})
+		v.m.quits, v.m.sessions.saving = true, true
+		if f := ansi.Strip(v.m.footer()); !strings.Contains(f, want[0]) {
+			t.Errorf("visit %v: footer over a save = %q, want %q", visit, f, want[0])
+		}
+		v.m.shut.running, v.m.shut.walk.cancelled = true, true
+		if f := ansi.Strip(v.m.footer()); !strings.Contains(f, want[1]) {
+			t.Errorf("visit %v: footer over a shutdown = %q, want %q", visit, f, want[1])
+		}
 	}
 }
 

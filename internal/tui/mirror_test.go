@@ -217,6 +217,88 @@ func TestScreenLinesDropAnIndentWiderThanTheLine(t *testing.T) {
 	}
 }
 
+// A box wider than the line stays a box: the spaces in front of its right border
+// give way as its rules do, so the border keeps the column of the corners.
+func TestScreenLinesShortenABox(t *testing.T) {
+	box := func(w int, text ...string) string {
+		out := "┌" + strings.Repeat("─", w-2) + "┐\n"
+		for _, l := range text {
+			out += "│ " + l + strings.Repeat(" ", w-3-len(l)) + "│\n"
+		}
+		return out + "└" + strings.Repeat("─", w-2) + "┘"
+	}
+	text := []string{"box row one", "", "run a command?"}
+	if got := tui.ScreenLines(box(40, text...), 20); !slices.Equal(got, strings.Split(box(20, text...), "\n")) {
+		t.Errorf("lines =\n%s\nwant\n%s", strings.Join(got, "\n"), box(20, text...))
+	}
+	if got := tui.ScreenLines(box(20, text...), 20); !slices.Equal(got, strings.Split(box(20, text...), "\n")) {
+		t.Errorf("a box that fits =\n%s\nwant it as it is", strings.Join(got, "\n"))
+	}
+}
+
+// A box keeps its form behind an indent, with blank columns after it, and with
+// another box in it.
+func TestScreenLinesShortenABoxInItsPlace(t *testing.T) {
+	got := tui.ScreenLines("  ┌────────────────────────┐    \n"+
+		"  │ hello                  │    \n"+
+		"  └────────────────────────┘    \n"+
+		"┌────────────────────────────┐\n"+
+		"│ ┌────────────────────────┐ │\n"+
+		"│ │ hello                  │ │\n"+
+		"│ └────────────────────────┘ │\n"+
+		"└────────────────────────────┘", 20)
+	want := []string{
+		"  ┌────────────────┐",
+		"  │ hello          │",
+		"  └────────────────┘",
+		"┌──────────────────┐",
+		"│ ┌──────────────┐ │",
+		"│ │ hello        │ │",
+		"│ └──────────────┘ │",
+		"└──────────────────┘",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("lines =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// The columns of a box stand: each row gives way in the last one, whose rule and
+// whose blank rows have the room.
+func TestScreenLinesKeepTheColumnsOfABox(t *testing.T) {
+	got := tui.ScreenLines("│ left            │ right        │\n"+
+		"│                 │              │\n"+
+		"│ ~/dev           │              │", 28)
+	want := []string{
+		"│ left            │ right  │",
+		"│                 │        │",
+		"│ ~/dev           │        │",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("lines =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// The text of a box is never cut: a row whose text leaves no space in front of
+// the border continues on the next line, as any row does.
+func TestScreenLinesKeepTheTextOfABox(t *testing.T) {
+	got := tui.ScreenLines("│ a text as wide as the box is │\n"+
+		"│ fourteen cells  │\n"+
+		"┃ seventeen cells   ┃\n"+
+		"║ seventeen cells  ║", 18)
+	want := []string{
+		"│ a text as wide",
+		"  as the box is │",
+		"│ fourteen cells │",
+		"┃ seventeen cells",
+		"  ┃",
+		"║ seventeen cells",
+		"  ║",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("lines = %q\nwant    %q", got, want)
+	}
+}
+
 // A rule wider than the line is shortened to fit, with the label it carries,
 // and is never continued on a second line.
 func TestScreenLinesShortenARule(t *testing.T) {
