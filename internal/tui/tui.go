@@ -136,6 +136,7 @@ type Model struct {
 	help         help.Model
 	detail       viewport.Model
 	detailMore   bool                              // the project pane holds more below than it shows, and its last line says so
+	bodyUnder    string                            // the text under the rows (shape.under), with the blank line over it; "" for none
 	bodyMore     bool                              // the text the reader scrolls in the rows' place holds more below than the body shows, and its last line says so
 	shown        revier.ProjectName                // the project the pane holds, so a new one starts at its top
 	tkeys        map[core.Chord]revier.TargetName  // press to target name, over every project
@@ -1214,6 +1215,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.planned(msg)
 	case shutdownMsg:
 		return m.shutDown(msg)
+	case asksMsg:
+		return m, nil
 	case shutQuitMsg:
 		return m.shutQuit()
 	case closePlannedMsg:

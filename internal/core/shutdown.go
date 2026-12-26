@@ -410,6 +410,12 @@ func (c *Core) closeInstance(ctx context.Context, ref revier.TargetRef) error {
 	return h.Close(ctx, ref)
 }
 
+// ClosesWindow reports a plan that closes the window of one application, which
+// can ask about unsaved text and stay.
+func (c *Core) ClosesWindow(plan []CloseStep) bool {
+	return len(plan) == 1 && !c.onRuntime(plan[0].Ref)
+}
+
 // onRuntime reports whether ref is an instance of this machine's runtime, the
 // one host that closes a panel, and the one host whose instances a shutdown,
 // a project close, a save and a restore act on (decisions/0214).

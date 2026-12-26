@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -23,7 +24,6 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
-	"golang.org/x/term"
 
 	"github.com/hk9890/revier/internal/adapter/kitty"
 	"github.com/hk9890/revier/internal/adapter/relay"
@@ -92,8 +92,9 @@ func cmdOn(out io.Writer, args []string) error {
 	return err
 }
 
-// cmdVisit is visitCmd.
-func cmdVisit(out io.Writer, args []string) error {
+// cmdVisit is visitCmd. Each line of presses is a desktop key pressed over the
+// popup.
+func cmdVisit(out io.Writer, args []string, presses io.Reader) error {
 	if len(args) != 2 {
 		return fmt.Errorf("usage: revier %s <machine> popup|terminal", visitCmd)
 	}
@@ -101,26 +102,36 @@ func cmdVisit(out io.Writer, args []string) error {
 	// back whole.
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	defer stop()
-	_, _ = fmt.Fprintf(out, "\x1b[2J\x1b[H\r\n  Connecting to %s ...", args[0])
-	presses := make(chan string, 8)
+	ctx, leave := context.WithCancel(ctx)
+	defer leave()
+	page, err := showConnecting(os.Stdin, out, args[0], leave)
+	if err != nil {
+		return err
+	}
+	defer page.end()
+	pressed := make(chan string, 8)
 	greeted := make(chan struct{})
 	go func() {
-		lines := bufio.NewScanner(os.NewFile(3, "presses"))
+		lines := bufio.NewScanner(presses)
 		for lines.Scan() {
 			// A key pressed before the machine's surface is there was pressed
 			// over nothing: it would act on a row the person never saw.
 			select {
 			case <-greeted:
-				presses <- lines.Text()
+				pressed <- lines.Text()
 			default:
 			}
 		}
 	}()
-	return awayRun{host: args[0], out: out, visit: true, desktop: func(d *relay.Desktop) {
+	err = awayRun{host: args[0], page: page, out: out, visit: true, desktop: func(d *relay.Desktop) {
 		if args[1] == visitPopup {
-			d.Popup, d.Presses = &core.Core{Window: d.Window}, presses
+			d.Popup, d.Presses = &core.Core{Window: d.Window}, pressed
 		}
-	}, greeted: func() { close(greeted) }}.on(ctx)
+	}, greeted: func() { page.greeted.Store(true); close(greeted) }}.on(ctx)
+	if page.left.Load() {
+		return farEnd(tui.LeftConnecting)
+	}
+	return endOfVisit(err)
 }
 
 // visitPopup is visitCmd's word for a surface that is the popup.
@@ -168,6 +179,7 @@ type awayRun struct {
 	front   string
 	host    string
 	command []string
+	page    *connecting // the terminal ssh gets in place of this one's; nil for none
 	out     io.Writer
 	errOut  io.Writer // what the command writes to stderr; nil is this one's own
 	visit   bool
@@ -182,7 +194,7 @@ func (r awayRun) on(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	desktop, err := desktopFor(host)
+	desktop, err := desktopFor(ctx, host)
 	if err != nil {
 		return err
 	}
@@ -212,29 +224,31 @@ func (r awayRun) on(ctx context.Context) error {
 			return
 		}
 		greeting <- desktop.Serve(ctx, conn, func() {
-			markAnswered(host)
-			close(greeted)
 			if r.greeted != nil {
 				r.greeted()
 			}
+			close(greeted)
+			markAnswered(host)
 		})
 	}()
 
-	shown, ok := r.out.(*os.File)
-	tty := ok && term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(shown.Fd()))
+	tty := terminal(os.Stdin, r.out)
 	c := remote.Relay(ctx, there, here, tty, append([]string{"revier", thereCmd, strconv.Itoa(relay.Version), there, cmp.Or(r.front, noFront)}, r.command...)...)
 	said := &heldBack{greeted: greeted, out: os.Stderr}
 	if r.errOut != nil {
 		said.out = r.errOut
 	}
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, r.out, said
+	if tty && r.page != nil {
+		c.Stdin, c.Stdout = r.page.keys, r.page
+	}
 	err = procgroup.Spec{Place: procgroup.RevierGroup, End: syscall.SIGTERM}.Run(c)
 	select {
 	case <-greeted:
 		if code, ended := ssh.Ended(err); ended {
 			// What the machine wrote to the terminal went with its surface.
 			if why := failed.Load(); r.visit && why != nil {
-				return fmt.Errorf("%w: %s: %s", errFailedThere, host, *why)
+				return failedThere{fmt.Errorf("%s: %s", host, *why)}
 			}
 			return farStatus(code)
 		}
@@ -245,21 +259,21 @@ func (r awayRun) on(ctx context.Context) error {
 		return why
 	default:
 	}
-	select {
-	case refused := <-greeting:
-		if refused != nil {
-			return refused
-		}
-	default:
-	}
-	if err == nil {
-		return fmt.Errorf("%s: its revier ended before it greeted this desktop", host)
-	}
 	if _, ended := ssh.Ended(err); !ended {
 		why, _ := remote.Reason(said.String(), err)
 		return why
 	}
-	return whyNot(remote, host, said.String(), err)
+	select {
+	case refused := <-greeting:
+		if refused != nil {
+			return failedThere{refused}
+		}
+	default:
+	}
+	if err == nil {
+		return failedThere{fmt.Errorf("%s: its revier ended before it greeted this desktop", host)}
+	}
+	return whyNot(ctx, remote, host, said.String(), err)
 }
 
 // heldBack keeps what the other machine writes to stderr until it has greeted
@@ -293,21 +307,45 @@ func (h *heldBack) String() string { return h.kept.String() }
 // whyNot is why the machine's revier ended without a greeting: what it said,
 // else, since a terminal mixes its words with what it drew, what it says when
 // it is asked alone.
-func whyNot(remote *ssh.Remote, host, said string, err error) error {
+func whyNot(ctx context.Context, remote *ssh.Remote, host, said string, err error) error {
 	if why := remote.Refusal(said, err); why != nil {
-		return why
+		return failedThere{why}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), commandWait)
+	ctx, cancel := context.WithTimeout(ctx, commandWait)
 	defer cancel()
 	if why := remote.Check(ctx, "revier", thereCmd, strconv.Itoa(relay.Version), checkSocket, noFront); why != nil {
+		if ssh.RefusedThere(why) {
+			return failedThere{why}
+		}
 		return why
 	}
-	return fmt.Errorf("%s: its revier ended before it greeted this desktop: %w", host, err)
+	return failedThere{fmt.Errorf("%s: its revier ended before it greeted this desktop: %w", host, err)}
 }
 
-// errFailedThere is a surface on the other machine that came up and failed. Its
-// status tells the surface that waits here so.
-var errFailedThere = errors.New("its revier failed")
+// failedThere is why the revier of a machine that ssh reached could not be
+// shown: it refused, it is missing, or its surface came up and failed.
+type failedThere struct{ error }
+
+func (f failedThere) Unwrap() error { return f.error }
+
+// visitEnd is the end of a visit with a status of its own, which tells the
+// surface that waits here what became of it.
+type visitEnd struct {
+	error
+	status int
+}
+
+// endOfVisit is err with the status that tells a machine that answers from one
+// that ssh does not reach.
+func endOfVisit(err error) error {
+	switch {
+	case errors.Is(err, revier.ErrNoRevier):
+		return visitEnd{err, tui.NoRevierThere}
+	case errors.As(err, new(failedThere)):
+		return visitEnd{err, tui.FailedThere}
+	}
+	return err
+}
 
 // farEnd is the status the command on the other machine ended with, once it
 // has said why itself.
@@ -333,10 +371,40 @@ func relaySockets() (here, there string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	b := make([]byte, 16)
+	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	name := hex.EncodeToString(b)
-	return filepath.Join(dir, "on-"+name[:8]), "/tmp/revier-" + name + ".sock", nil
+	return filepath.Join(dir, "on-"+name[:8]), farSocket(farSockets, name), nil
+}
+
+// farSockets is the directory of the sockets on the other machine. A variable,
+// so a test has one of its own.
+var farSockets = "/tmp"
+
+func farSocket(dir, name string) string { return filepath.Join(dir, "revier-"+name+".sock") }
+
+// relayName is the name of a socket relaySockets made, here or in an older
+// revier, and of no other socket of revier's.
+var relayName = regexp.MustCompile(`^revier-[0-9a-f]{16,32}\.sock$`)
+
+// leftSocketAge is far longer than a machine takes from the connection to its
+// revier.
+const leftSocketAge = 10 * time.Minute
+
+// removeLeftSockets removes the user's sockets in dir that no revier here
+// connected to: sshd leaves the one of a connection that ended first, as when
+// the person left while a machine was connected to. One another connection made
+// a moment ago stays.
+func removeLeftSockets(dir string) {
+	left, _ := filepath.Glob(farSocket(dir, "*"))
+	for _, path := range left {
+		if !relayName.MatchString(filepath.Base(path)) {
+			continue
+		}
+		if info, err := os.Lstat(path); err == nil && info.Mode().Type() == os.ModeSocket && time.Since(info.ModTime()) > leftSocketAge {
+			_ = os.Remove(path)
+		}
+	}
 }
 
 func relayDir() (string, error) {
@@ -354,12 +422,12 @@ var desktopFor = kittyDesktop
 
 // kittyDesktop is the kitty that draws the windows, and the window host that
 // raises them.
-func kittyDesktop(host string) (*relay.Desktop, error) {
+func kittyDesktop(ctx context.Context, host string) (*relay.Desktop, error) {
 	self, err := os.Executable()
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), commandWait)
+	ctx, cancel := context.WithTimeout(ctx, commandWait)
 	defer cancel()
 	view := &kitty.View{Runtime: farTerminals{host: host, self: self}}
 	if err := view.Probe(ctx); err != nil {
@@ -424,6 +492,9 @@ func cmdThere(out io.Writer, args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), commandWait)
 	defer cancel()
+	if len(args) > 1 && args[1] != checkSocket {
+		removeLeftSockets(filepath.Dir(args[1]))
+	}
 	if err := workable(ctx); err != nil {
 		return err
 	}

@@ -18,6 +18,7 @@ func TestClassifyNamesTheCauseAndTheRemedy(t *testing.T) {
 		err                error
 	}{
 		{"host key", "Host key verification failed.", "run `ssh router` once", status255},
+		{"changed host key", "@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed.", "not the one this machine knows", status255},
 		{"auth", "user@desk: Permission denied (publickey,password).", "key auth", status255},
 		{"dns", "ssh: Could not resolve hostname nope: Name or service not known", "does not resolve", status255},
 		{"timeout", "ssh: connect to host x port 22: Connection timed out", "no answer on port 22", status255},

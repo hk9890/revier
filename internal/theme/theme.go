@@ -116,8 +116,9 @@ type Glyphs struct {
 	// row, and gives the name the room; the pane says it.
 	Folder   string
 	NoFolder string
-	// Remote stands in front of a machine on the machines screen, and on the bar. A set that
-	// draws the folder draws this too.
+	// Remote stands in front of a machine on the machines screen, on the top line
+	// of every screen of another machine, and on the page that connects to one. A
+	// set that draws the folder draws this too.
 	Remote string
 	// Builtin takes the folder column for the project revier builds in and
 	// no file declares. A set that draws the folder draws this too.

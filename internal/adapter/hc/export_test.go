@@ -43,13 +43,23 @@ func (h *Host) CorePID(ctx context.Context) (int, error) {
 	return s.pid, nil
 }
 
-// Hold is hold of the terminal as the core answers it now.
+// Hold is hold of the terminal as the core answers it now, whose output the
+// window does not have.
 func (h *Host) Hold(ctx context.Context, panel revier.PanelID, in *os.File, out io.Writer) error {
 	t, err := h.ask(ctx, panel)
 	if err != nil {
 		return err
 	}
-	return h.hold(ctx, t, panel, in, out)
+	return h.hold(ctx, t, panel, false, in, out)
+}
+
+// HoldShown is Hold in a window that has the output.
+func (h *Host) HoldShown(ctx context.Context, panel revier.PanelID, in *os.File, out io.Writer) error {
+	t, err := h.ask(ctx, panel)
+	if err != nil {
+		return err
+	}
+	return h.hold(ctx, t, panel, true, in, out)
 }
 
 // UntilAnswered is untilAnswered, and reports the terminal's state.

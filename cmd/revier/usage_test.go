@@ -336,6 +336,7 @@ func TestACommandBetweenMachinesThatEndedAsMeantIsNoFailureInTheLog(t *testing.T
 		{terminalCmd, terminalEnded, "INFO"},
 		{thereCmd, tui.LeftForMachines, "INFO"},
 		{visitCmd, tui.LeftForMachines, "INFO"},
+		{visitCmd, tui.LeftConnecting, "INFO"},
 		{visitCmd, 1, "ERROR"},
 		{onFlag, terminalEnded, "ERROR"},
 	} {

@@ -124,11 +124,13 @@ func listenForSwitch() net.Listener {
 // that is not empty turns colour off, as no-color.org says; bold and reverse
 // video stay.
 func colourOf(getenv func(string) string) []tea.ProgramOption {
-	if getenv("NO_COLOR") == "" {
+	if !noColour(getenv) {
 		return nil
 	}
 	return []tea.ProgramOption{tea.WithColorProfile(colorprofile.Ascii)}
 }
+
+func noColour(getenv func(string) string) bool { return getenv("NO_COLOR") != "" }
 
 // signalEnd is the surface ended by a signal: its terminal closed, or
 // something stopped the process. It is a normal outcome, with the status a
