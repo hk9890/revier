@@ -111,12 +111,13 @@ func (c *Core) notWhole(p Project) error {
 
 // UnfinishedClone refuses what a clone that did not finish left at p's path. It
 // is nil where the repository there has an index, which git writes last in a
-// clone: the files are all there, from git or by hand.
+// clone. One without an index can still be whole, or the user's own, so the
+// error names git reset too: it writes an index and changes no file.
 func UnfinishedClone(p revier.Project) error {
 	if _, err := os.Stat(filepath.Join(p.Path, ".git", "index")); err == nil {
 		return nil
 	}
-	return fmt.Errorf("project %q: the last clone into %s did not finish: look at what is there, and remove it to clone again", p.Name, p.Path)
+	return fmt.Errorf("project %q: the last clone into %s did not finish: look at what is there, then remove it to clone again, or run git reset in it to keep it", p.Name, p.Path)
 }
 
 // missingCheckout refuses a project whose directory is not here, or not whole:

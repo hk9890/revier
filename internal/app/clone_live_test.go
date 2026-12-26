@@ -91,8 +91,14 @@ func TestACloneRefusesWhatAnUnfinishedOneLeft(t *testing.T) {
 	if _, err := app.Clone(t.Context(), l, p, io.Discard); err == nil {
 		t.Fatal("a failed clone reported no error")
 	}
+	trusted := filepath.Join(t.TempDir(), "trusted")
+	t.Setenv("TRUSTED", trusted)
+	testenv.Tool(t, "mise", "touch \"$TRUSTED\"")
 	if cloned, err := app.Clone(t.Context(), l, p, io.Discard); cloned || err != nil {
 		t.Errorf("Clone over a complete checkout = %v, %v; want it used", cloned, err)
+	}
+	if _, err := os.Stat(trusted); err != nil {
+		t.Error("the checkout of the clone that failed is used without mise's trust")
 	}
 	if err := os.RemoveAll(p.Path); err != nil {
 		t.Fatal(err)

@@ -30,14 +30,14 @@ Start an agent and give it a task
                                            the lines below
   revier agent wait <agent> --until stopped --timeout 60 --json
   revier agent prompt <agent> -- '<one line>'
-Prompt it once wait exits 0. Where session is empty, the agent is not matched
-yet: run the wait once more. This works for each project of the list and takes
-no focus. One that is not open starts with no window, and with the agent of its
-layout beside yours; the user's next press shows it. A missing checkout with a
-git_url is cloned first, which can take minutes: run that call in the
-background. git asks nothing there: where the clone fails, give the user the
-error and revier open <name>. Where a clone did not finish, the user looks at
-what it left and removes it first. Remove nothing yourself.
+Prompt it once wait exits 0. Where session is empty, run the wait once more,
+then go on. This works for each project of the list and takes no focus. One that
+is not open starts with no window, and with the agent of its layout beside
+yours; the user's next press shows it. A missing checkout with a git_url is
+cloned first, which can take minutes: run that call in the background. git asks
+nothing there: where the clone fails, give the user the error and
+revier open <name>. Where a clone did not finish, the user looks at what it left
+and removes it first. Remove nothing yourself.
 The agent knows nothing of your conversation. Say in the line what to do and
 what to leave alone, that an agent of the user leads this work, that it starts
 no agents of its own, and that it ends its turn with the result, or with its
