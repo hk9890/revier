@@ -553,9 +553,8 @@ func (c *Core) Wait(ctx context.Context, a Agent, until []revier.Status) (revier
 //
 // A runtime that does not answer ends no agent. The wait goes on to its
 // deadline, or for AwayWait where it has none, and is ErrNoAnswer when it ends
-// so, also when the deadline cuts a listing and the last answer is SilentAfter
-// old. A runtime that cannot be used at all (revier.ErrNoRuntime) ends it at
-// once.
+// so, also when the deadline cuts a listing asked SilentAfter before. A
+// runtime that cannot be used at all (revier.ErrNoRuntime) ends it at once.
 func (c *Core) WaitAny(ctx context.Context, agents []Agent, until []revier.Status) (int, error) {
 	if i := slices.IndexFunc(agents, func(a Agent) bool { return a.Gone || slices.Contains(until, a.State.Status) }); i >= 0 {
 		return i, nil
@@ -580,11 +579,12 @@ func (c *Core) WaitAny(ctx context.Context, agents []Agent, until []revier.Statu
 			left = max(AwayWait-time.Since(answered), c.pollEvery())
 		}
 		listing, stop := context.WithTimeout(ctx, left)
+		asked := time.Now()
 		instances, err := c.listed(listing, agents...)
 		stop()
 		if ctx.Err() != nil {
 			// With instances, the runtime answered and the view did not.
-			if away == nil && instances == nil && time.Since(answered) >= SilentAfter {
+			if away == nil && instances == nil && time.Since(asked) >= SilentAfter {
 				away = err
 			}
 			return -1, cut()

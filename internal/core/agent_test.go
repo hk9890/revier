@@ -368,7 +368,9 @@ func TestAWaitOnARuntimeThatHangsEnds(t *testing.T) {
 		if _, err := c.Agents(ctx, addressed(t, "home:1")); errors.Is(err, core.ErrNoAnswer) || !errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("Agents cut early = %v, want the timeout alone", err)
 		}
-		ctx, cancel = context.WithTimeout(t.Context(), core.SilentAfter/2)
+		// The time between two listings is no silence.
+		c.Poll = core.SilentAfter
+		ctx, cancel = context.WithTimeout(t.Context(), core.SilentAfter+core.SilentAfter/2)
 		defer cancel()
 		if _, err := c.WaitAny(ctx, agents, []revier.Status{revier.StatusIdle}); errors.Is(err, core.ErrNoAnswer) || !errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("WaitAny cut early = %v, want the timeout alone", err)

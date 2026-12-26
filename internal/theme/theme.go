@@ -287,10 +287,11 @@ func Lookup(name, glyphs string) (Theme, error) {
 // step is two above it: one step up, a dim name and the path under it were
 // too close to read as two greys. Frappe's first step is one further up, in true
 // colour alone: in 256 and in 16 colours it falls on a teal, the hue of an agent
-// at rest. Its dim step stays, as one further up a stopped project's name was too
-// close to an open one's. A light flavour's greys are paler than its text, so its
-// ladder starts two steps further up, and its accents are taken towards its
-// text: a pale green on a pale ground does not read.
+// at rest. Its dim step stays, one step above the path: a stopped project's name
+// must differ from an open one's more than from the path under it. A light
+// flavour's greys are paler than its text, so its ladder starts two steps
+// further up, and its accents are taken towards its text: a pale green on a pale
+// ground does not read.
 //
 // A terminal of 16 or 256 colours can show two of these as one. An accent
 // that falls on a grey is taken less far towards the text, and keeps the

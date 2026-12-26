@@ -628,14 +628,14 @@ func wedgedCore(t *testing.T) {
 func TestAgentWaitTimesOutOnAHostThatNeverAnswers(t *testing.T) {
 	wedgedCore(t)
 	start := time.Now()
-	err := run(io.Discard, []string{"agent", "wait", "demo", "--until", "idle", "--timeout", "2.5"})
+	err := run(io.Discard, []string{"agent", "wait", "demo", "--until", "idle", "--timeout", "4"})
 	if !errors.Is(err, errWaitTimeout) {
 		t.Fatalf("err = %v, want the timeout, which exits %d", err, exitTimeout)
 	}
 	if !strings.Contains(err.Error(), "hc does not answer") {
 		t.Errorf("err = %v, want that hc does not answer", err)
 	}
-	if time.Since(start) > 5*time.Second {
+	if time.Since(start) > 10*time.Second {
 		t.Error("the wait outlived its timeout")
 	}
 }
