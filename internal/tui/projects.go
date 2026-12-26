@@ -533,7 +533,7 @@ func (m *Model) reload() {
 		}
 		recalled := m.recall(v)
 		items = append(items, projectItem{
-			view: v, unsurveyed: !m.surveyed, open: recalled.Held(), unknown: m.unknown(v) || !covers(m.report, v.Project.Name),
+			view: v, unsurveyed: !m.surveyed, open: recalled.Held(), unknown: m.unknown(v) || !m.looked(v.Project.Name),
 			builtin: builtin && v.Project.Name == m.assistant.Name, outside: outside,
 		})
 		groups = append(groups, need(recalled))

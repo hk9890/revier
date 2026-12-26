@@ -523,13 +523,13 @@ func TestANewProjectIsSurveyingUntilASurveyHoldsIt(t *testing.T) {
 			t.Errorf("%s: pane =\n%s\nwant its status and its targets surveying", when, p)
 		}
 		asked, _ := press(m, "alt+delete")
-		if f := footer(asked); !strings.Contains(f, "no survey has answered yet") {
+		if f := footer(asked); !strings.Contains(f, "no survey has looked for widget yet") {
 			t.Errorf("%s: footer = %q after alt+del, want it refused", when, f)
 		}
 		renamed, _ := press(m, "alt+e")
 		renamed, _ = press(renamed, "enter")
 		renamed, _ = press(typeInto(clearField(renamed), "gadget"), "enter")
-		if f := footer(renamed); !strings.Contains(f, "no survey has answered yet") {
+		if f := footer(renamed); !strings.Contains(f, "no survey has looked for widget yet") {
 			t.Errorf("%s: footer = %q after a rename, want it refused", when, f)
 		}
 	}
@@ -553,6 +553,29 @@ func TestARenamedProjectIsNotSurveyedAgain(t *testing.T) {
 	m, _ = press(m, "alt+e")
 	m, _ = press(m, "enter")
 	m, _ = press(typeInto(clearField(m), "gadget"), "enter")
+	m, _ = press(m, "esc")
+	if p := pane(m); !strings.Contains(p, "gadget") || strings.Contains(p, "surveying") {
+		t.Errorf("pane =\n%s\nwant gadget as the last survey saw it", p)
+	}
+}
+
+// A survey or a read of the files that began before a rename answers with the old
+// name. The new one stays, on its screen too, as the survey before saw it.
+func TestARenameStandsOverAnswersFromBeforeIt(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	m, _ = press(m, "enter")
+	m = typeInto(clearField(m), "gadget")
+	stale := m.Survey()
+	m, _ = update(m, tea.BlurMsg{})
+	m, read := update(m, tea.FocusMsg{})
+	m, _ = press(m, "enter")
+	m = run(m, stale)
+	m, again := deliver(m, read)
+	if s := screen(m); !strings.Contains(s, "Project gadget") || !strings.Contains(s, "gadget.toml") || strings.Contains(s, "is gone") {
+		t.Errorf("screen =\n%s\nwant gadget still on its screen", s)
+	}
+	m = run(m, again)
 	m, _ = press(m, "esc")
 	if p := pane(m); !strings.Contains(p, "gadget") || strings.Contains(p, "surveying") {
 		t.Errorf("pane =\n%s\nwant gadget as the last survey saw it", p)

@@ -331,8 +331,10 @@ func (ps *projectScreen) suggest(sf surface) {
 			}
 		}
 	}
-	ps.edit.ShowSuggestions = len(words) > 0
+	// The input keeps the words it matched before while it shows none.
+	ps.edit.ShowSuggestions = true
 	ps.edit.SetSuggestions(words)
+	ps.edit.ShowSuggestions = len(words) > 0
 }
 
 // suggestion is the line under a tag typed: the tag tab takes, what it
@@ -457,7 +459,7 @@ func (ps *projectScreen) rename(sf surface, to revier.ProjectName) outcome {
 			v = sv
 		}
 	}
-	written, err := app.RenameProject(sf.core, sf.configRoot, sf.stateRoot, v, settledFor(sf.report, from, sf.settled), to, sf.usable)
+	written, err := app.RenameProject(sf.core, sf.configRoot, sf.stateRoot, v, settledFor(sf.settled, sf.unseen, from), to, sf.usable)
 	if err != nil {
 		return outcome{err: notWritten(err, p.File, config.ProjectFile(sf.configRoot, to))}
 	}

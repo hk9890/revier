@@ -232,7 +232,7 @@ func TestADeleteBeforeTheFirstSurveyIsRefused(t *testing.T) {
 		t.Fatalf("cursor on %q, want project-03, the open one", row)
 	}
 	m, _ = press(m, "alt+d")
-	if f := footer(m); strings.Contains(f, "delete project-03?") || !strings.Contains(f, "no survey has answered") {
+	if f := footer(m); strings.Contains(f, "delete project-03?") || !strings.Contains(f, "no survey has looked for project-03") {
 		t.Errorf("footer = %q, want the delete refused until a survey has answered", f)
 	}
 }

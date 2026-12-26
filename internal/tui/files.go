@@ -65,7 +65,15 @@ func (m *Model) replaceProject(name revier.ProjectName, p core.Project) {
 	if m.assistant.Name != "" {
 		projects = config.WithBuiltin(projects, m.assistant)
 	}
-	m.projects, m.views, m.report.Views = projects, rewritten(views, name, p), rewritten(m.report.Views, name, p)
+	m.projects, m.views = projects, rewritten(views, name, p)
+	if name != p.Name {
+		// The project is as seen as it was; what had the new name is gone.
+		m.unseen = slices.DeleteFunc(slices.Clone(m.unseen), func(q revier.ProjectName) bool { return q == p.Name })
+		if i := slices.Index(m.unseen, name); i >= 0 {
+			m.unseen[i] = p.Name
+		}
+	}
+	m.writes++
 	m.setKeys()
 	m.keepListed(p.Name)
 	m.reloadViews()
@@ -147,7 +155,7 @@ func (m Model) askDelete() (tea.Model, tea.Cmd) {
 	}
 	// Before a survey looked for the project, its view is the file's alone, and
 	// says nothing about what is open.
-	if covers(m.report, v.Project.Name) && m.openHere(v) {
+	if m.looked(v.Project.Name) && m.openHere(v) {
 		// A close cannot reach what of the project runs unknown, so a delete
 		// that closes first is refused for it too.
 		if err := core.RefuseUnsettled(v, m.settled(), "deleting"); err != nil {
@@ -164,10 +172,17 @@ func (m Model) askDelete() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// covers reports a project that the survey r looked for. One written or found in
-// the files since then can run, and nothing says so yet.
-func covers(r core.Report, name revier.ProjectName) bool {
-	return slices.ContainsFunc(r.Views, func(v revier.ProjectView) bool { return v.Project.Name == name })
+// looked reports a project that a survey looked for. One written or found in the
+// files since then can run, and nothing says so yet.
+func (m Model) looked(name revier.ProjectName) bool {
+	return settledFor(m.settled(), m.unseen, name).Surveyed
+}
+
+// settledFor is s for a change to the project called name: not surveyed while it
+// is unseen (Model.unseen).
+func settledFor(s core.Settled, unseen []revier.ProjectName, name revier.ProjectName) core.Settled {
+	s.Surveyed = s.Surveyed && !slices.Contains(unseen, name)
+	return s
 }
 
 // inNoFile refuses an edit or a delete of a project that no file declares.
@@ -231,8 +246,8 @@ func (m Model) askDropTarget(v revier.ProjectView) (tea.Model, tea.Cmd) {
 // appear.
 func (m Model) targetOpen(project revier.ProjectName, tv revier.TargetView) (bool, error) {
 	switch {
-	case !covers(m.report, project):
-		return false, fmt.Errorf("no survey has answered yet; wait for it before deleting %s", tv.Name)
+	case !m.looked(project):
+		return false, fmt.Errorf("no survey has looked for %s yet; wait for it before deleting %s", project, tv.Name)
 	case tv.Unknown != "":
 		return false, fmt.Errorf("%s: %s; wait for the host before deleting it", tv.Name, tv.Unknown)
 	case m.pending.Pending(m.now()) && m.pending.Project == project && m.pending.Target == tv.Name:
@@ -292,6 +307,7 @@ func (m *Model) removeProject(name revier.ProjectName) error {
 	m.said = said + elide(config.ContractHome(p.File), m.help.Width()-1-lipgloss.Width(said))
 	// A file of the built-in's name gives its place back.
 	m.projects = without(m.projects, name)
+	m.writes++
 	if m.assistant.Name != "" {
 		m.projects = config.WithBuiltin(m.projects, m.assistant)
 	}
@@ -325,19 +341,12 @@ func (m Model) refuseDelete(v revier.ProjectView) error {
 	if err := stillCloning(m.cloning, v.Project.Name); err != nil {
 		return err
 	}
-	return m.core.RefuseDelete(v, settledFor(m.report, v.Project.Name, m.settled()))
+	return m.core.RefuseDelete(v, settledFor(m.settled(), m.unseen, v.Project.Name))
 }
 
 // settled is what the surface knows of what runs here beside its views.
 func (m Model) settled() core.Settled {
 	return core.Settled{Surveyed: m.surveyed, Bound: m.bound, Launch: m.pending, Late: m.late}
-}
-
-// settledFor is s for a change to the project called name: not surveyed while the
-// survey r did not look for it.
-func settledFor(r core.Report, name revier.ProjectName, s core.Settled) core.Settled {
-	s.Surveyed = covers(r, name)
-	return s
 }
 
 // refuseStartedTarget refuses deleting the entry of a target that runs, or

@@ -187,7 +187,7 @@ func TestTheHomeDirectoryIsRefused(t *testing.T) {
 	m = typeInto(m, "~/")
 	m, _ = press(m, "enter")
 
-	if s := screen(m); !strings.Contains(s, "the home directory cannot be a project; give a folder in it") || strings.Contains(s, "run this") {
+	if s := screen(m); !strings.Contains(s, "the home directory cannot be a project; make a folder in it the project") || strings.Contains(s, "run this") {
 		t.Errorf("screen = %q, want the home directory refused, in words that fit a field", s)
 	}
 	if entries, err := os.ReadDir(filepath.Join(root, "projects")); err == nil && len(entries) > 0 {

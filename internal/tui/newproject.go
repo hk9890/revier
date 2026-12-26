@@ -92,7 +92,7 @@ func (m Model) openCreate() (tea.Model, tea.Cmd) {
 
 // addProject puts a project just written in as the selected row, at once and not a
 // refresh later, as its file alone gives it: no survey has looked for what of it
-// runs (covers). The screen that wrote it closes. A file of the built-in's name takes its place. It goes
+// runs (Model.looked). The screen that wrote it closes. A file of the built-in's name takes its place. It goes
 // where the next start puts it: among the files by file name, before the
 // built-in, and its row among the rows that need the user as much.
 func (m *Model) addProject(p core.Project) {
@@ -104,6 +104,8 @@ func (m *Model) addProject(p core.Project) {
 		at = len(rest)
 	}
 	m.projects = slices.Insert(rest, at, p)
+	m.unseen = append(slices.Clone(m.unseen), p.Name)
+	m.writes++
 	m.setKeys()
 	m.report.Views = withoutView(m.report.Views, p.Name)
 	views := append(withoutView(m.views, p.Name), m.core.Unsurveyed([]core.Project{p})...)

@@ -99,6 +99,8 @@ type Model struct {
 
 	views    []revier.ProjectView                 // the ones that wait for the user first, then config order
 	surveyed bool                                 // whether a survey has answered: the counts are real
+	unseen   []revier.ProjectName                 // the projects that came since a survey answered, until one holds them
+	writes   int                                  // the writes of the surface to the files it reads: a read of them that began before the last one is out of date
 	bound    map[revier.ProjectName]core.Bindings // where targets last landed, from state
 	pending  *state.Launch                        // the launch still coming up, from state
 	late     []state.Launch                       // the late launches still awaiting a window, from state
@@ -397,13 +399,22 @@ type reloadedMsg struct {
 	tagErr   error // tags.md's, which costs the doc alone
 	err      error
 	assisted bool // read after the assistant, whose user is back to read the result
+	writes   int  // Model.writes as the read began
 }
 
 // reloadFiles reads the configuration again. A popup that hides must read it
 // on the raise, or a project added from a terminal is missing until it quits.
 func (m Model) reloadFiles() tea.Cmd {
-	root := m.configRoot
-	return func() tea.Msg { return readFiles(root) }
+	return m.readFiles(false)
+}
+
+func (m Model) readFiles(assisted bool) tea.Cmd {
+	root, writes := m.configRoot, m.writes
+	return func() tea.Msg {
+		msg := readFiles(root)
+		msg.assisted, msg.writes = assisted, writes
+		return msg
+	}
 }
 
 // readFiles is one read of config.toml and every project file under root.
@@ -457,6 +468,10 @@ func (m *Model) reloadViews() {
 		if !have[p.Name] {
 			added = append(added, p)
 		}
+	}
+	m.unseen = slices.Clone(m.unseen)
+	for _, p := range added {
+		m.unseen = append(m.unseen, p.Name)
 	}
 	m.views = m.sorted(append(m.known(m.views), m.core.Unsurveyed(added)...))
 	m.reload()
@@ -1125,6 +1140,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// written by another process.
 		m.keep(m.core.Settle(msg.report, m.projects, m.now()))
 		m.report, m.surveyed = msg.report, true
+		m.unseen = slices.DeleteFunc(slices.Clone(m.unseen), func(name revier.ProjectName) bool {
+			return slices.ContainsFunc(msg.report.Views, func(v revier.ProjectView) bool { return v.Project.Name == name })
+		})
 		if !m.pick.IsZero() && !msg.asked.Before(m.pick.at) {
 			m.pick.surveyed = true
 		}
@@ -1249,6 +1267,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.inSight(true)
 		return m.focused(m.popup && m.core.TakePopupHidden())
 	case reloadedMsg:
+		// The surface wrote since the read began, and the read can lack that: a
+		// project just added or renamed would leave the list.
+		if msg.writes != m.writes {
+			return m, m.readFiles(msg.assisted)
+		}
 		// The statuses run on whatever was read last: a failed read keeps
 		// the old ones running, as it keeps the old list.
 		statuses := m.status.config
@@ -1735,7 +1758,7 @@ type targetRow struct {
 	target     revier.TargetView
 	kind       targetKind
 	last       bool
-	unsurveyed bool // no survey has looked for its project (covers)
+	unsurveyed bool // no survey has looked for its project (Model.looked)
 }
 
 // allRows is a move past either end of any section, which the cursor stops
@@ -1839,7 +1862,7 @@ func (m Model) targetRows() []targetRow {
 	p, _ := m.project(v.Project.Name)
 	rows := treeRows(v.Targets, p.Targets)
 	for i := range rows {
-		rows[i].unsurveyed = !covers(m.report, v.Project.Name)
+		rows[i].unsurveyed = !m.looked(v.Project.Name)
 	}
 	return rows
 }

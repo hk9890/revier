@@ -224,6 +224,7 @@ type surface struct {
 	views      []revier.ProjectView // the last survey's
 	report     core.Report          // the last survey
 	settled    core.Settled         // whether a survey has answered, and what runs here beside the views
+	unseen     []revier.ProjectName // Model.unseen
 	projects   []core.Project
 	shared     []map[string]any                 // every [[target]] of config.toml, as the config screen edits them
 	tkeys      map[core.Chord]revier.TargetName // press to target name, over every project
@@ -261,7 +262,7 @@ func (m Model) surface() surface {
 	_, room := m.inner()
 	return surface{
 		theme: *m.theme, here: m.here(), spun: m.spun(), keys: m.keys, core: m.core, stateRoot: m.stateRoot, configRoot: m.configRoot,
-		views: m.views, report: m.report, settled: m.settled(), projects: m.projects, targets: m.targets, usable: m.usable, named: m.named, newFaults: m.newFaults,
+		views: m.views, report: m.report, settled: m.settled(), unseen: m.unseen, projects: m.projects, targets: m.targets, usable: m.usable, named: m.named, newFaults: m.newFaults,
 		shared: m.shared, tkeys: m.tkeys, err: m.err, errands: m.errands, moves: m.moves,
 		list: m.listWidth(), pane: m.paneCols() - paneChrome, rows: m.detail.Height(), page: m.listPage(),
 		curtain: m.curtain, tagDoc: m.tagDoc, tagDocErr: m.tagDocErr, cloning: m.cloning,

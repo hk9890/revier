@@ -34,7 +34,7 @@ func TestCanCreateRefusesOnlyWhatAProjectHolds(t *testing.T) {
 	if err != nil {
 		t.Skip("no home directory")
 	}
-	if err := config.CanCreate(nil, "home", filepath.Clean(home)); err == nil || !strings.Contains(err.Error(), "the home directory cannot be a project; give a folder in it") {
+	if err := config.CanCreate(nil, "home", filepath.Clean(home)); err == nil || !strings.Contains(err.Error(), "the home directory cannot be a project; make a folder in it the project") {
 		t.Errorf("the home directory: err = %v, want it refused, and what to give", err)
 	}
 }

@@ -709,10 +709,10 @@ func (m Model) footer() string {
 	// only say so: they are offered where they act, on the project and on its
 	// targets, and alt+del, which acts there, stays. The project screen opens
 	// no file that does not parse, a project in no file has none to edit
-	// or delete, and an agent is in no file. Before a survey looked for the project, what is open is not known. The
+	// or delete, and an agent is in no file. Before the first survey what is open is not known. The
 	// top bar has no pause or shutdown button, so the footer shows their keys
 	// before the file keys, which a narrow footer cuts first.
-	if row && !m.onClone() && (m.focus == focusAgents || !covers(m.report, v.Project.Name) || m.openHere(v)) {
+	if row && !m.onClone() && (m.focus == focusAgents || !m.surveyed || m.openHere(v)) {
 		keys = append(keys, m.keys.Close)
 		keys = append(keys, m.pauseShutdownHelp(row)...)
 	}

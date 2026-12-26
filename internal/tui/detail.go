@@ -300,7 +300,7 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	// says nothing about what runs: the pane says so, as the row does by carrying
 	// no mark.
 	status, style := th.Glyphs.Stopped+" stopped", th.NameDim
-	if !covers(m.report, v.Project.Name) {
+	if !m.looked(v.Project.Name) {
 		status, style = "surveying", th.NameDim
 	}
 	switch {

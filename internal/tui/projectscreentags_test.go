@@ -168,3 +168,21 @@ func TestARefusedTagKeyNamesNoCommand(t *testing.T) {
 		t.Errorf("footer = %q, want what a key can have and no command", f)
 	}
 }
+
+// A field offers nothing of the tag typed before it: tab takes no word of the
+// tag, which can be shorter than what is typed.
+func TestAFieldOffersNoWordOfTheTagTypedBefore(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject+"\n[tags]\nrepo = \"demo\"\n", hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	m, _ = press(downs(m, 50), "up")
+	m, _ = press(m, "enter")
+	m, _ = press(m, "esc")
+	for !strings.Contains(cursorOn(m), "Name") {
+		m, _ = press(m, "up")
+	}
+	m, _ = press(m, "enter")
+	m, _ = press(typeInto(m, "-old"), "tab")
+	if row := cursorOn(m); !strings.Contains(row, "demo-old  the file's name") {
+		t.Errorf("row = %q, want the name as typed", row)
+	}
+}

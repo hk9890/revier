@@ -79,8 +79,8 @@ func notWritten(err error, files ...string) error { return &unwritten{err: err, 
 
 // refused reports an error that is a refusal and not a failure: a target with
 // no host here or no such target, a project with no home, a tab no runtime
-// opens, an agent that is gone, a checkout that is missing or that another
-// revier still clones, and a target its file refused. Its own text
+// opens, an agent that is gone, a checkout that a clone has to fill
+// first, and a target its file refused. Its own text
 // says why, so the footer keeps it, as far as it fits. A project its file
 // refused is not one: that text starts with the file's whole path, so the
 // footer names the press that failed and the pane says why.

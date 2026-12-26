@@ -74,7 +74,7 @@ func ProjectFile(root string, name revier.ProjectName) string {
 // reporting no project.
 func CanCreate(projects []core.Project, name revier.ProjectName, dir string) error {
 	if home, err := os.UserHomeDir(); err == nil && filepath.Clean(home) == dir {
-		return errors.New("the home directory cannot be a project; give a folder in it")
+		return errors.New("the home directory cannot be a project; make a folder in it the project")
 	}
 	for _, p := range projects {
 		if filepath.Clean(p.Path) == dir {
