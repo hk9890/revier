@@ -61,12 +61,6 @@ var keyAlias = map[string]string{
 	"printscreen": "print", // bubbletea's name
 	"return":      "enter", "escape": "esc",
 	"page_up": "pgup", "pageup": "pgup", "page_down": "pgdown", "pagedown": "pgdown",
-	// kitty's names, which a terminal key can use.
-	"print_screen": "print",
-	"media_play":   "xf86audioplay", "media_pause": "xf86audiopause", "media_stop": "xf86audiostop",
-	"media_track_next": "xf86audionext", "media_track_previous": "xf86audioprev",
-	"media_rewind": "xf86audiorewind", "media_fast_forward": "xf86audioforward", "media_record": "xf86audiorecord",
-	"lower_volume": "xf86audiolowervolume", "raise_volume": "xf86audioraisevolume", "mute_volume": "xf86audiomute",
 }
 
 // punctKeysym names the punctuation keys. A key is a character in a project
@@ -102,7 +96,16 @@ var fnKey = regexp.MustCompile(`^f([1-9]|1[0-9]|2[0-4])$`)
 // It is deliberately strict about modifiers: an unknown one is an error naming
 // it, because silently dropping a modifier would make two different chords
 // compare equal and report a key as held when it is not.
-func ParseChord(s string) (Chord, error) {
+func ParseChord(s string) (Chord, error) { return parseChord(s, named) }
+
+// keyShape is the shape of a key's name, on the desktop and in a terminal.
+var keyShape = regexp.MustCompile(`^[a-z0-9_]+$`)
+
+// ParseTermChord is ParseChord for a key of a terminal, which has key names of
+// its own: a name is taken by its shape, and the terminal judges it.
+func ParseTermChord(s string) (Chord, error) { return parseChord(s, keyShape.MatchString) }
+
+func parseChord(s string, known func(key string) bool) (Chord, error) {
 	raw := strings.TrimSpace(s)
 	if raw == "" {
 		return "", errors.New("empty key")
@@ -153,7 +156,7 @@ func ParseChord(s string) (Chord, error) {
 		seen[canon] = true
 	}
 
-	canon, err := canonicalKey(key)
+	canon, err := canonicalKey(key, known)
 	if err != nil {
 		return "", fmt.Errorf("key %q: %w", s, err)
 	}
@@ -216,10 +219,10 @@ func numbered(k string) bool {
 // lowercased it.
 func named(k string) bool { return gnomeKey[k] != "" || keysyms()[k] || numbered(k) }
 
-// canonicalKey is the one spelling of a key. A key GNOME has no name for is
-// refused here, so a project file that asks for one fails at load rather than
+// canonicalKey is the one spelling of a key. A key that is not known is refused
+// here, so a project file that asks for one fails at load rather than
 // installing an accelerator the desktop ignores.
-func canonicalKey(key string) (string, error) {
+func canonicalKey(key string, known func(key string) bool) (string, error) {
 	if name, ok := punctKeysym[key]; ok {
 		if key == "+" || key == "-" {
 			return name, nil
@@ -233,14 +236,14 @@ func canonicalKey(key string) (string, error) {
 	if c, ok := keyAlias[k]; ok {
 		return c, nil
 	}
-	if named(k) {
+	if known(k) {
 		return k, nil
 	}
 	// GNOME reads a media key without its XF86 too, and with a line after it.
-	if media := "xf86" + strings.TrimPrefix(k, "xf86_"); named(media) {
+	if media := "xf86" + strings.TrimPrefix(k, "xf86_"); known(media) {
 		return media, nil
 	}
-	return "", fmt.Errorf("%q is no GNOME key name", key)
+	return "", fmt.Errorf("%q is no key name", key)
 }
 
 // splitAngle reads the <Modifier> prefixes off a GNOME accelerator.

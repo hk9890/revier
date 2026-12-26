@@ -542,14 +542,10 @@ var kittyKey = map[string]string{
 	",": "comma", ".": "period", "/": "slash", `\`: "backslash", ";": "semicolon",
 	":": "colon", "'": "apostrophe", "`": "grave", "~": "tilde", "=": "equal",
 	"_": "underscore", "|": "bar", "*": "star", "[": "left_bracket", "]": "right_bracket",
-	"print": "print_screen", "xf86audioplay": "media_play", "xf86audiopause": "media_pause", "xf86audiostop": "media_stop",
-	"xf86audionext": "media_track_next", "xf86audioprev": "media_track_previous",
-	"xf86audiorewind": "media_rewind", "xf86audioforward": "media_fast_forward", "xf86audiorecord": "media_record",
-	"xf86audiolowervolume": "lower_volume", "xf86audioraisevolume": "raise_volume", "xf86audiomute": "mute_volume",
 }
 
-// kittyKeyAlias is every kitty name of a canonical key that the core's chord
-// parser does not read, in the spelling it reads. kitty's own aliases go here too.
+// kittyKeyAlias is every kitty key name the core's chord parser does not
+// read, in the spelling it reads. kitty's own aliases go here too.
 var kittyKeyAlias = map[string]string{
 	"pgdn": "page_down", "arrowup": "up", "arrowdown": "down", "arrowleft": "left",
 	"arrowright": "right", "del": "delete", "left_bracket": "[", "right_bracket": "]",

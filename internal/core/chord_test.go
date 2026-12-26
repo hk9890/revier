@@ -48,8 +48,6 @@ func TestParseChordAcceptsEverySpelling(t *testing.T) {
 		{"xf86audioplay", "xf86audioplay"},
 		{"<Super>AudioPlay", "super+xf86audioplay"},
 		{"XF86_AudioPlay", "xf86audioplay"},
-		{"media_play", "xf86audioplay"},
-		{"ctrl+print_screen", "ctrl+print"},
 		{"alt-pgdown", "alt+pgdown"},
 		{"alt-adiaeresis", "alt+adiaeresis"},
 		{"alt-u20ac", "alt+u20ac"},
@@ -97,8 +95,26 @@ func TestUnknownModifierNamesItself(t *testing.T) {
 // A misspelled key is named too: nothing else says why the key does nothing.
 func TestAMisspelledKeyNamesItself(t *testing.T) {
 	_, err := core.ParseChord("alt-spcae")
-	if err == nil || !strings.Contains(err.Error(), `"spcae" is no GNOME key name`) {
+	if err == nil || !strings.Contains(err.Error(), `"spcae" is no key name`) {
 		t.Errorf("error = %v, want it to name the word that is no key", err)
+	}
+}
+
+// A terminal has key names of its own, such as kitty's, which revier does not
+// know: a terminal key is taken by the shape of its name.
+func TestATerminalKeyIsNotHeldToTheDesktopsNames(t *testing.T) {
+	for in, want := range map[string]core.Chord{
+		"ctrl-shift-print_screen": "ctrl+shift+print_screen", "media_play": "media_play",
+		"0x1008ff81": "0x1008ff81", "<Alt>Page_Down": "alt+pgdown", "ctrl+,": "ctrl+,",
+	} {
+		if got, err := core.ParseTermChord(in); err != nil || got != want {
+			t.Errorf("ParseTermChord(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"", "alt-ä", "hyperish+d"} {
+		if got, err := core.ParseTermChord(in); err == nil {
+			t.Errorf("ParseTermChord(%q) = %q, want an error", in, got)
+		}
 	}
 }
 

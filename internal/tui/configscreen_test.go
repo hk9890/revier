@@ -403,7 +403,7 @@ func TestAMisspelledKeyIsRefusedAndNotWritten(t *testing.T) {
 		m, _ = press(m, tc.screen)
 		m, _ = press(configOn(t, m, tc.row), "enter")
 		m, _ = press(typeInto(clearField(downs(m, tc.down)), tc.typed), "enter")
-		if f := footer(m); !strings.Contains(f, fmt.Sprintf("%q is no GNOME key name", tc.word)) {
+		if f := footer(m); !strings.Contains(f, fmt.Sprintf("%q is no key name", tc.word)) {
 			t.Errorf("footer = %q after %s on the row %s, want %q refused", f, tc.typed, tc.row, tc.word)
 		}
 		root := filepath.Dir(filepath.Dir(file))
@@ -721,9 +721,10 @@ func TestTheCursorStaysOnATagDescribedInAMendedFile(t *testing.T) {
 	}
 }
 
-// The popup's switch button names the key the desktop holds: a trigger key
-// changed in the file is not installed yet, and only the config screen shows it.
-func TestATriggerKeyChangedInTheFileIsNamedOnTheConfigScreenAlone(t *testing.T) {
+// The popup's switch button names the trigger key that config.toml holds after a
+// raise: revier setup install puts that one on the desktop, and the popup runs
+// on for days.
+func TestThePopupNamesTheTriggerKeyOfTheFile(t *testing.T) {
 	const text = "[ui]\ntrigger_key = \"super+%s\"\n"
 	root := configRoot(t, fmt.Sprintf(text, "space"))
 	_, _, c, projects := world(t, 1)
@@ -734,18 +735,7 @@ func TestATriggerKeyChangedInTheFileIsNamedOnTheConfigScreenAlone(t *testing.T) 
 	m, _ := clocked(tui.NewWithoutWaits(c, projects, emptyState(t), root, cfg, time.Second, theme.Default(), "").WithPopup().StaticCursors())
 	m = resize(survey(m), 140, 20)
 	m = rewritten(t, m, root, fmt.Sprintf(text, "j"))
-	if bar := barLine(m); !strings.Contains(bar, "agents super+space") {
-		t.Errorf("bar = %q, want the key it started with", bar)
-	}
-	m, _ = press(m, "alt+c")
-	m = configOn(t, m, "Trigger key")
-	if row := selectedRow(t, m); !strings.Contains(row, "super+j") {
-		t.Errorf("row = %q, want the key of the file", row)
-	}
-	m, _ = press(m, "enter")
-	m, _ = press(typeInto(clearField(m), "super+k"), "enter")
-	m, _ = press(m, "esc")
-	if bar := barLine(m); !strings.Contains(bar, "agents super+k") {
-		t.Errorf("bar = %q, want the key chosen on the screen", bar)
+	if bar := barLine(m); !strings.Contains(bar, "agents super+j") {
+		t.Errorf("bar = %q, want the key of the file", bar)
 	}
 }

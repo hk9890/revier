@@ -39,8 +39,9 @@ Which file can hold which table:
   screen (alt+e), the config screen (alt+c) and the machine list (alt+r) also
   write these files. They keep your comments.
 - Every TUI reads the files again when it gets the focus; the popup, when
-  you raise it. After you change `[ui]` or `[hosts]` by hand, restart
-  the TUI: until then, only the config screen shows the new `[ui]` values.
+  you raise it. After you change `theme`, `glyphs` or `[hosts]` by hand,
+  restart the TUI. After you change `trigger_key`, run
+  `revier setup install`.
 
 ## Project file
 
@@ -458,7 +459,9 @@ outside   = "tab"
 | `close_key` | `ctrl+shift+q` | Closes the tab and ends every program in it, the agents too, as `revier tab close` does. It asks nothing about them, whatever kitty's `confirm_os_window_close` says. It holds only in a kitty window that shows an hc terminal: in every other window, kitty's own key stays. |
 | `outside` | `tab` | What a key does in a window of no workspace: `tab` opens a plain tab beside it, `none` does nothing, `agent` runs the agent the key opens. |
 
-- Write a key in the [key](#keys) form. An empty string turns that key off.
+- Write a key in the [key](#keys) form, or with kitty's own name for it, such
+  as `print_screen`. revier does not check these names. An empty string turns
+  that key off.
 - A named agent's key is its `key` in `[[agent]]`.
 - `outside` does not apply to `close_key`. When the window is in no
   workspace, or revier fails, kitty closes the tab as its own key does, and

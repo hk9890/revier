@@ -616,7 +616,7 @@ key = "ctrl-shift-nope"
 	if err := doctor(t, &out); err != (problemsFound{count: 1}) {
 		t.Fatalf("err = %v, want the silent non-zero end for 1 file", err)
 	}
-	for _, want := range []string{"web.toml", `target "diff" key "ctrl-shift-nope": "nope" is no GNOME key name`, "fix: correct the key, such as `ctrl-shift-o`"} {
+	for _, want := range []string{"web.toml", `target "diff" key "ctrl-shift-nope": "nope" is no key name`, "fix: correct the key, such as `ctrl-shift-o`"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("report should contain %q:\n%s", want, out.String())
 		}
