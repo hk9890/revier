@@ -720,17 +720,19 @@ func keyCell(key string, column int) string { return pad(ellipsis(key, column-1)
 // wide, before its note, and the mark after the name: the target a tab opens
 // inside, since the screens list the targets in the file's order and a tab
 // is not under its container there. The name and its mark are padded to the
-// widest, so the notes after them stand in one column. Where that pad would
+// widest of them and of the add row, whose note is addNote and whose text is
+// add, so the notes after them stand in one column. Where that pad would
 // cut the note of a shorter one, the pad stops at a third of what the key
 // column leaves: one long name padded every short one's note off a narrow
 // row, and a name wider than that puts its own note after it. The name of a
 // target that is refused is cut, as the pane cuts one, where the row would lose
 // the word that says so.
-func targetNames(th theme.Theme, targets []revier.Target, notes []string, w int) (names, marks []string) {
+func targetNames(th theme.Theme, targets []revier.Target, notes []string, addNote string, w int) (names, marks []string, add string) {
 	names, marks = make([]string, len(targets)), make([]string, len(targets))
 	keys := keyColumn(targets, w)
 	room := w - lipgloss.Width(cursor(th, false)) - keys - 2
-	width := 0
+	add = "add a target"
+	width := lipgloss.Width(add)
 	for i, t := range targets {
 		names[i] = string(t.Name)
 	}
@@ -747,16 +749,20 @@ func targetNames(th theme.Theme, targets []revier.Target, notes []string, w int)
 		}
 		width = max(width, lipgloss.Width(names[i]+marks[i]))
 	}
+	cuts := func(name, note string) bool {
+		return lipgloss.Width(name) < width && width+lipgloss.Width(note) > room
+	}
+	short := cuts(add, addNote)
 	for i := range targets {
-		if lipgloss.Width(names[i]+marks[i]) < width && width+lipgloss.Width(notes[i]) > room {
-			width = min(width, (w-keys)/3)
-			break
-		}
+		short = short || cuts(names[i]+marks[i], notes[i])
+	}
+	if short {
+		width = min(width, (w-keys)/3)
 	}
 	for i := range targets {
 		marks[i] = pad(names[i]+marks[i], width)[len(names[i]):]
 	}
-	return names, marks
+	return names, marks, pad(add, width)
 }
 
 // invalid starts the note of a target the configuration refuses.

@@ -614,7 +614,8 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	for i, t := range sf.targets {
 		notes[i], noteStyles[i] = targetNote(th, t, cs.refused[i], describeTarget(t))
 	}
-	names, marks := targetNames(th, sf.targets, notes, w)
+	const addNote = "every project has it"
+	names, marks, add := targetNames(th, sf.targets, notes, addNote, w)
 	keys := keyColumn(sf.targets, w)
 	for i, t := range sf.targets {
 		marked(int(configRows)+i, keyCell(keyLabel(t.Key), keys), names[i], marks[i], notes[i], noteStyles[i], true)
@@ -622,7 +623,7 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 			tform()
 		}
 	}
-	row(cs.addTargetRow(sf), keyCell("+", keys), "add a target", "every project has it", true)
+	row(cs.addTargetRow(sf), keyCell("+", keys), add, addNote, true)
 	if tat == len(sf.targets) {
 		tform()
 	}

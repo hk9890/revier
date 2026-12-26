@@ -710,7 +710,8 @@ func (ps *projectScreen) screen(sf surface) (text string, top, at int) {
 		targets[i] = pt.Target
 		targetNotes[i], noteStyles[i] = targetNote(th, pt.Target, pt.Refused, sourceNote(pt.Source)+" · "+describeTarget(pt.Target))
 	}
-	names, marks := targetNames(th, targets, targetNotes, w)
+	const addNote = "this project only"
+	names, marks, add := targetNames(th, targets, targetNotes, addNote, w)
 	keys := keyColumn(targets, w)
 	for i, pt := range ps.text.Targets {
 		marked(base+i, keyCell(keyLabel(pt.Target.Key), keys), names[i], marks[i], targetNotes[i], noteStyles[i], true)
@@ -718,7 +719,7 @@ func (ps *projectScreen) screen(sf surface) (text string, top, at int) {
 			form()
 		}
 	}
-	row(ps.addTargetRow(), keyCell("+", keys), "add a target", "this project only", true)
+	row(ps.addTargetRow(), keyCell("+", keys), add, addNote, true)
 	if ps.tform.open && ps.formAt == len(ps.text.Targets) {
 		form()
 	}

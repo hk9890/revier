@@ -757,3 +757,31 @@ func TestTheTargetFormSavesToTheTwinItWasOpenedOn(t *testing.T) {
 		t.Errorf("config.toml =\n%s\nwant\n%s\nfooter: %s", got, want, footer(m))
 	}
 }
+
+// The notes of the Targets section start in one column, that of the add row
+// too, on both screens; a long name leaves the notes of the short ones in view.
+func TestTheNotesOfTheTargetsStandInOneColumn(t *testing.T) {
+	const web = "\n[[target]]\nname = \"web\"\n  [target.command]\n  run = [\"true\"]\n"
+	long := strings.Replace(web, "web", strings.Repeat("w", 50), 1)
+	for _, tc := range []struct{ shared, web string }{{sharedTargets, web}, {sharedTargets, long}, {editorTarget, web}} {
+		onConfig, _ := targetsSurfaceOver(t, tc.shared+tc.web)
+		onConfig, _ = press(onConfig, "alt+c")
+		onProject, _, _ := projectSurfaceOver(t, tc.shared, "path = \"/tmp/demo\"\n"+tc.web, hosttest.NewRuntime("rt"))
+		onProject, _ = press(onProject, "alt+e")
+		for _, screenOf := range []struct {
+			m           tui.Model
+			target, add string
+		}{{onConfig, "window: ", "every project has it"}, {onProject, "config.toml · window: ", "this project only"}} {
+			for _, width := range []int{80, 140} {
+				m := resize(screenOf.m, width, 60)
+				target, add := -1, -1
+				for _, line := range targetSection(m) {
+					target, add = max(target, column(line, screenOf.target)), max(add, column(line, screenOf.add))
+				}
+				if target < 0 || target != add {
+					t.Errorf("at %d the note of editor starts at %d and that of the add row at %d:\n%s", width, target, add, screen(m))
+				}
+			}
+		}
+	}
+}

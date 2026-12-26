@@ -71,7 +71,7 @@ func TestARefusedTargetsRowKeepsItsMark(t *testing.T) {
 	if want := `invalid: command run[1]: <.Vars.port>: map has no entry for key "port"`; note != want {
 		t.Errorf("note = %q, want %q", note, want)
 	}
-	names, marks := targetNames(th, []revier.Target{target}, []string{note}, 60)
+	names, marks, _ := targetNames(th, []revier.Target{target}, []string{note}, "", 60)
 	if row := ansi.Strip(markedLine(th, false, false, "", names[0], marks[0], note, th.PathMissing, 60, true)); !strings.Contains(row, "invalid…") {
 		t.Errorf("row = %q, want it to say invalid", row)
 	}
