@@ -111,6 +111,15 @@ func closedTags(tags []core.Tag, room int) (string, int, bool) {
 // text, and a control character in it would break the frame.
 func tagText(t core.Tag) string { return plain.Line(t.String()) }
 
+// valueText is a tag's value as a list of values names it. An empty one is
+// written as an expression writes it: a blank reads as a fault of the drawing.
+func valueText(value string) string {
+	if value == "" {
+		return `""`
+	}
+	return plain.Line(value)
+}
+
 func more(n int) string { return "+" + strconv.Itoa(n) + " more" }
 
 // tagMeaning is what doc says a tag means: its value's description, or else

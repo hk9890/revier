@@ -156,7 +156,7 @@ func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, heading, unde
 		at := cs.filterRow(sf) + 1 + i
 		label := plain.Line(r.key)
 		if r.isValue {
-			label = "  " + plain.Line(r.value)
+			label = "  " + valueText(r.value)
 		}
 		// The description is cut and not the count: a row's count is what
 		// tells it from the next, and a cut description says it goes on.

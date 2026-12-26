@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -774,5 +775,35 @@ func TestTheFilterFooterNamesOnlyKeysThatAct(t *testing.T) {
 	m = typeInto(clearField(m), "lang=go")
 	if f := footer(m); !strings.Contains(f, "enter choose") || !strings.Contains(f, "alt+x is ·") {
 		t.Errorf("footer = %q on a value of a key that is not, want alt+x to say is", f)
+	}
+}
+
+// A tag with an empty value is named as an expression writes it, on the filter
+// screen, in the search, and on the config screen: a blank reads as a mistake
+// of the drawing.
+func TestAnEmptyTagValueIsNamed(t *testing.T) {
+	m, root := taggedWorld(t, "")
+	file := filepath.Join(config.ProjectsDir(root), "delta.toml")
+	if err := os.WriteFile(file, []byte("path = \"/tmp/delta\"\n\n[tags]\ntype = \"\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m = rewritten(t, m, root, sharedTargets)
+	m = survey(m)
+
+	m, _ = press(m, "alt+f")
+	m = typeInto(m, `type=""`)
+	if r := valueRow(m, `type=""`); !strings.HasPrefix(r, `▌ [ ] type=""`) {
+		t.Fatalf("the search does not find the empty value by its name:\n%s", screen(m))
+	}
+	m, _ = press(m, "enter")
+	for _, want := range []string{`[x] ""  `, `is ""`, `type=""`} {
+		if !strings.Contains(screen(m), want) {
+			t.Errorf("the filter screen does not show %q:\n%s", want, screen(m))
+		}
+	}
+	m, _ = press(m, "esc")
+	m, _ = press(m, "alt+c")
+	if row := selectedRow(t, configOn(t, m, `""`)); !strings.Contains(row, "none  1 project") {
+		t.Errorf("row = %q, want the empty value with its count", row)
 	}
 }

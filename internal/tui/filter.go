@@ -156,17 +156,15 @@ type tagValueRow struct {
 // label is the row as the value column draws it: the value, or under a
 // search, which finds rows of every key, the tag.
 func (r tagValueRow) label(search bool) string {
-	text := r.value
-	if r.unset {
-		text = unsetLabel
+	switch key := plain.Line(r.key); {
+	case search && r.unset:
+		return key + " " + unsetLabel
+	case search:
+		return key + "=" + valueText(r.value)
+	case r.unset:
+		return unsetLabel
 	}
-	if search {
-		text = r.key + "=" + text
-		if r.unset {
-			text = r.key + " " + unsetLabel
-		}
-	}
-	return plain.Line(text)
+	return valueText(r.value)
 }
 
 // tagEntries is every key a project carries, tags.md describes or a choice
@@ -261,7 +259,8 @@ func (fs *filterScreen) rows(entries []tagEntry) []tagValueRow {
 	return nil
 }
 
-// found is every tag whose key=value holds the text, in any case. A value
+// found is every tag whose key=value, as its row shows it, holds the text, in
+// any case. A value
 // that is the text comes first, then a value that starts with it, then a
 // key that does, then the rest, each the most used first: "work" finds
 // type=work before owner=earendil-works. The search finds rows only; what
@@ -283,7 +282,7 @@ func found(entries []tagEntry, text string) []tagValueRow {
 	var out []tagValueRow
 	for _, e := range entries {
 		for _, r := range e.values {
-			if !r.unset && strings.Contains(strings.ToLower(r.key+"="+r.value), q) {
+			if !r.unset && strings.Contains(strings.ToLower(r.label(true)), q) {
 				out = append(out, r)
 			}
 		}
@@ -885,7 +884,7 @@ func choiceText(c core.KeyChoice) string {
 	}
 	var parts []string
 	for _, v := range c.Values {
-		parts = append(parts, plain.Line(v))
+		parts = append(parts, valueText(v))
 	}
 	if c.Unset {
 		parts = append(parts, unsetLabel)
