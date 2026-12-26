@@ -300,7 +300,7 @@ func (p *pauseScreen) choices(sf surface) string {
 	}
 	out = p.list.draw(sf, out+"\n", []string{"Pause " + pauseWhat(p.scope), "Cancel"}, p.row, off)
 	if sf.pane <= 0 {
-		out += "\n\n" + p.planRows(sf) + "\n" + sayIn(th.Meta, core.StopPrompt, w)
+		out += "\n\n" + p.planRows(sf) + "\n" + screenHeading(th, "Message", w) + sayIn(th.Meta, core.StopPrompt, w)
 	}
 	return out
 }
@@ -320,12 +320,20 @@ func (p *pauseScreen) detail(sf surface) string {
 	return b.String() + tail
 }
 
-// planRows is the plan with no room to fold it in: every block whole.
+// planRows is the plan with no room to fold it in: every block whole, a column
+// in as the lines around it.
 func (p *pauseScreen) planRows(sf surface) string {
 	if len(p.rows) == 0 {
 		return sayIn(sf.theme.Meta, p.none(sf), sf.list)
 	}
-	return fitPlan(sf.spun, p.blocks(sf.spun, sf.list), 0, sf.list, false)
+	w := sf.list - 1
+	rows := strings.Split(strings.TrimSuffix(fitPlan(sf.spun, p.blocks(sf.spun, w), 0, w, false), "\n"), "\n")
+	for i, row := range rows {
+		if row != "" {
+			rows[i] = " " + row
+		}
+	}
+	return strings.Join(rows, "\n")
 }
 
 // works reports a plan with an agent in a turn.

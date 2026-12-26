@@ -6,9 +6,11 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // The pause confirm runs with no root model: Enter types the stop message
@@ -59,5 +61,35 @@ func TestAPauseThatAsksNobodyStaysOnCancel(t *testing.T) {
 	}
 	if res, cmd := p.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter})); res.then != (goes{}) || cmd != nil || len(rt.Sent) != 0 {
 		t.Errorf("result = %+v, sent %+v, want Enter back on the surface with nothing typed", res, rt.Sent)
+	}
+}
+
+// With no pane, the plan under the choices stands in the column of the lines
+// around it, within the terminal, and the message has the pane's heading over
+// it: with none it reads as an instruction to the person.
+func TestTheNarrowPausePlanStandsInThePagesColumn(t *testing.T) {
+	sf, _ := agentSurface(t, "agent busy")
+	sf.pane = 0
+	long := revier.ProjectName("observability-platform-metrics-and-tracing-collector-of-the-platform-team-001")
+	for _, project := range []revier.ProjectName{"demo", long} {
+		p := &pauseScreen{rows: []core.PauseRow{
+			{Project: project, Address: string(project) + ":home", Harness: "agent", Status: revier.StatusWorking, Verb: core.PauseAsk},
+			{Project: project, Address: string(project) + ":t2", Harness: "agent", Verb: core.PauseSkip, Reason: "its state cannot be read"},
+		}}
+		for _, width := range []int{38, 60, 80} {
+			sf.list = width
+			body := ansi.Strip(p.body(sf).text)
+			if !strings.Contains(body, "\n "+string(project)[:4]) {
+				t.Errorf("at %d columns:\n%s\nwant the project a column in", width, body)
+			}
+			for line := range strings.Lines(body) {
+				if line = strings.TrimSuffix(line, "\n"); lipgloss.Width(line) > width || line != "" && !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "▌") {
+					t.Errorf("at %d columns the line %q, want it a column in and within the terminal", width, line)
+				}
+			}
+			if _, after, _ := strings.Cut(body, "\n\n Message ─"); !strings.HasPrefix(strings.TrimLeft(after, "─"), "\n revier: finish the step") {
+				t.Errorf("at %d columns:\n%s\nwant the heading over the message", width, body)
+			}
+		}
 	}
 }
