@@ -307,6 +307,10 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 		status, style = "invalid", th.PathMissing
 	case v.Held():
 		status, style = th.Glyphs.Running+" running", th.Open
+	// git makes the directory as it starts, so the word is the same before
+	// and after a survey finds it: nothing opens there yet.
+	case m.cloning == v.Project.Name:
+		status, style = "cloning", th.NameDim
 	case m.unknown(v):
 		status, style = "unknown", th.NameDim
 	case !v.PathExists:
@@ -358,11 +362,10 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 			b.WriteString("\n")
 		}
 		// What Enter does about it. After a clone that failed, why it failed
-		// is said in full, for the same reason as a file that did not load;
-		// Enter is offered again only when git ran, since a refusal before it
-		// repeats until the file changes. A git_url that cannot be cloned is
-		// said before Enter is pressed.
+		// is said in full, for the same reason as a file that did not load. A
+		// git_url that cannot be cloned is said before Enter is pressed.
 		last, cloneFailed := m.lastClone(v.Project)
+		enter := m.enterClones(v)
 		var unclonable error
 		if v.Project.GitURL != "" {
 			unclonable = config.ValidateCloneURL(v.Project.GitURL)
@@ -371,16 +374,16 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 		// Enter is refused while the clone runs, so the pane offers none.
 		case m.cloning == v.Project.Name:
 			b.WriteString(hang("", "Cloning; it opens once the clone is done", w, th.Meta))
-		case cloneFailed && last.ran:
-			b.WriteString(hang("", "Clone failed: "+last.why, w, th.PathMissing))
-			b.WriteString("\n")
-			b.WriteString(th.Meta.Render(clipTo("Enter: clone again", w)))
 		case cloneFailed:
 			b.WriteString(hang("", "Clone failed: "+last.why, w, th.PathMissing))
+			if enter != "" {
+				b.WriteString("\n")
+				b.WriteString(th.Meta.Render(clipTo("Enter: "+enter, w)))
+			}
 		case unclonable != nil:
 			b.WriteString(hang("", "git_url: "+unclonable.Error(), w, th.PathMissing))
-		case v.Project.GitURL != "":
-			b.WriteString(th.Meta.Render(clipTo("Enter: clone and open", w)))
+		case enter != "":
+			b.WriteString(th.Meta.Render(clipTo("Enter: "+enter, w)))
 		default:
 			b.WriteString(th.PathMissing.Render(clipTo("No git_url recorded to clone it from", w)))
 		}

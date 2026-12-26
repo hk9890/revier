@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -626,19 +627,6 @@ func (m Model) footer() string {
 		// its end is cut with the mark, not at the terminal's edge.
 		return m.theme.NameDim.Render(" " + ellipsis(m.said, m.help.Width()-1))
 	}
-	// The clone is said on the surface it started from. A screen over it
-	// keeps its keys, which the clone takes nothing of.
-	if m.cloning != "" && m.screen == nil {
-		if m.stopClone == nil {
-			return m.theme.NameDim.Render(" " + ellipsis("cancelling the clone of "+string(m.cloning)+"…", m.help.Width()-1))
-		}
-		if !m.onClone() {
-			return m.theme.NameDim.Render(" " + ellipsis("cloning "+string(m.cloning)+"…", m.help.Width()-1))
-		}
-		said := m.theme.NameDim.Render(" cloning " + string(m.cloning) + "… ")
-		cancel := m.keyLine([]key.Binding{helpKey(m.keys.Close.Help().Key, "cancel clone")})
-		return ellipsis(said+cancel, m.help.Width())
-	}
 	if m.copied > 0 {
 		unit := "characters"
 		if m.copied == 1 {
@@ -650,29 +638,40 @@ func (m Model) footer() string {
 		return " " + m.keyLine(s.help(m.surface()))
 	}
 	if m.agents.shown {
-		return " " + m.keyLine(m.agents.help(m.keys, !m.tagFilter.Empty(), m.agentsEsc()))
+		return m.listKeys(m.agents.help(m.keys, !m.tagFilter.Empty(), m.agentsEsc()))
 	}
 	v, ok := m.selected()
 	if !ok {
 		// A filter that matches no project leaves no row for enter, the
 		// target keys or the file keys to act on, and no section for tab to
 		// step to.
-		keys := m.keys.helpFor(m.focus, false, false, m.escLeaves())
+		keys := m.keys.helpFor(m.focus, "", false, m.escLeaves())
 		if !m.tagFilter.Empty() {
 			keys = append(keys, m.keys.Filter)
 		}
-		return " " + m.keyLine(append(keys, m.keys.Quit))
+		return m.listKeys(append(keys, m.keys.Quit))
 	}
 	// An agents query that matches nothing leaves no agent for enter or del
 	// to act on, and a project with no agents has no section for tab to step
 	// to: its targets are reached by alt+t.
 	row := m.focus != focusAgents || len(m.agentRows()) > 0
 	step := m.focus == focusTargets || len(v.Agents) > 0
-	keys := m.keys.helpFor(m.focus, row, step, m.escLeaves())
+	// Nothing of a project opens, and its file stays, while its clone runs
+	// (stillCloning).
+	cloning := m.cloning == v.Project.Name
+	enter := ""
+	if row && !cloning {
+		enter = m.enterDoes(v)
+	}
+	var keys []key.Binding
+	if m.onClone() {
+		keys = append(keys, helpKey(m.keys.Close.Help().Key, "cancel clone"))
+	}
+	keys = append(keys, m.keys.helpFor(m.focus, enter, step, m.escLeaves())...)
 	// The pane names each target's key on its row, so the footer names
 	// them only where no pane is on the screen: beside it they took the
 	// room the keys after them need.
-	if m.paneCols() == 0 {
+	if m.paneCols() == 0 && !cloning {
 		keys = append(keys, m.keys.targetHelp(m.targetKeysOf(v))...)
 	}
 	// alt+t is offered only where it does something: a project with no target
@@ -688,13 +687,72 @@ func (m Model) footer() string {
 	// there, stays. Before the first survey what is open is not known. The
 	// top bar has no pause or shutdown button, so the footer shows their keys
 	// before the file keys, which a narrow footer cuts first.
-	if row && (m.focus != focusList || !m.surveyed || m.openHere(v)) {
+	if row && !m.onClone() && (m.focus != focusList || !m.surveyed || m.openHere(v)) {
 		keys = append(keys, m.keys.Close)
 		keys = append(keys, m.pauseShutdownHelp(row)...)
 	}
-	keys = append(keys, m.keys.Edit, m.keys.Delete, m.keys.Filter, m.keys.Quit)
-	return " " + m.keyLine(keys)
+	keys = append(keys, m.keys.Edit)
+	if !cloning {
+		keys = append(keys, m.keys.Delete)
+	}
+	return m.listKeys(append(keys, m.keys.Filter, m.keys.Quit))
 }
+
+// enterDoes is what Enter does on the project's row or on a row of its pane,
+// as the footer says it.
+func (m Model) enterDoes(v revier.ProjectView) string {
+	if m.focus != focusList {
+		return "go"
+	}
+	return cmp.Or(m.enterClones(v), "open")
+}
+
+// enterClones is what the footer and the pane say of an Enter that clones the
+// project, "" for one that does not: the directory is here, or no clone can
+// be made from what the file says. After a clone that failed, Enter is offered
+// again only when git ran, since a refusal before it repeats until the file
+// changes.
+func (m Model) enterClones(v revier.ProjectView) string {
+	last, failed := m.lastClone(v.Project)
+	switch {
+	case v.PathExists, v.Invalid != "", v.Project.GitURL == "", config.ValidateCloneURL(v.Project.GitURL) != nil, failed && !last.ran:
+		return ""
+	case failed:
+		return "clone again"
+	}
+	return "clone and open"
+}
+
+// listKeys is the key line of the two lists, behind the note of a clone that
+// runs. A screen over them has its keys alone, as the clone takes nothing of
+// them.
+func (m Model) listKeys(keys []key.Binding) string {
+	note := ""
+	switch {
+	case m.cloning == "":
+		return " " + m.keyLine(keys)
+	case m.stopClone == nil:
+		note = "cancelling the clone of " + string(m.cloning) + "…"
+	default:
+		note = "cloning " + string(m.cloning) + "…"
+	}
+	// The name gives way to the keys that stay: quit, and on the clone's row
+	// the key that cancels it.
+	stay := keys[len(keys)-1:]
+	if m.onClone() {
+		stay = []key.Binding{keys[0], keys[len(keys)-1]}
+	}
+	whole := m.help
+	whole.SetWidth(0)
+	sep := " " + barSeparator + " "
+	note = ellipsis(note, max(m.help.Width()-lipgloss.Width(sep+"…"+sep+whole.ShortHelpView(stay)), minCloneNote))
+	m.help.SetWidth(m.help.Width() - lipgloss.Width(note+sep))
+	return m.theme.NameDim.Render(" "+note) + m.theme.Path.Render(sep) + m.keyLine(keys)
+}
+
+// minCloneNote is the least columns of a clone's note, which still say that one
+// runs.
+const minCloneNote = 10
 
 // keyLine is the footer's keys in the room the footer has. Where they do not
 // fit, the ones before the last give way, from the end, and an ellipsis says

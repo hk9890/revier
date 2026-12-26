@@ -6,6 +6,11 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+
+	"github.com/hk9890/revier/internal/checkout"
+	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/testenv"
 )
 
 // alt+t is offered where it does something. A project with no target row has
@@ -86,6 +91,69 @@ func TestTheTargetsFooterSaysTabGoesBackToTheProjects(t *testing.T) {
 	m, _ = press(m, "alt+t")
 	if got := footer(m); !strings.Contains(got, "back to projects") {
 		t.Errorf("footer = %q in the targets, want tab said to go back to the projects", got)
+	}
+}
+
+// Enter on a project whose directory is missing clones it, and the footer says
+// so, on a terminal with no pane too: the clone goes to the network and writes
+// a directory.
+func TestTheFooterSaysThatEnterClones(t *testing.T) {
+	testenv.NoTools(t)
+	rt := hosttest.NewRuntime("rt")
+	projects, _ := onDisk(t, []string{"cloneable", "present", "stuck"}, map[string]string{"cloneable": "/nowhere/a", "stuck": "/nowhere/b"},
+		map[string]string{"cloneable": "/srv/git/a.git", "present": "/srv/git/b.git"})
+	for _, width := range []int{100, 140} {
+		m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), width, 30)
+		for name, want := range map[string]string{"cloneable": "enter clone and open ", "present": "enter open ", "stuck": "enter open "} {
+			if got := strings.TrimSpace(footer(typeInto(m, name))); !strings.HasPrefix(got, want) {
+				t.Errorf("at %d columns footer = %q on %s, want it to start with %q", width, got, name, want)
+			}
+		}
+		m, _ = m.Cloned(projects[0], &checkout.CloneError{Project: "cloneable", URL: "/srv/git/a.git", Reason: "no route to host"})
+		m, _ = press(m, "home")
+		if got := strings.TrimSpace(footer(m)); !strings.HasPrefix(got, "enter clone again ") {
+			t.Errorf("at %d columns footer = %q after a clone that failed, want the clone offered again", width, got)
+		}
+	}
+}
+
+// A clone can take minutes, and the keys work meanwhile: its note stands in
+// front of them, on every row and on the agent list.
+func TestARunningCloneLeavesTheKeysInTheFooter(t *testing.T) {
+	testenv.NoTools(t)
+	rt := hosttest.NewRuntime("rt")
+	projects, _ := onDisk(t, []string{"cloneable", "present"}, map[string]string{"cloneable": "/nowhere/a"},
+		map[string]string{"cloneable": "/srv/git/a.git"})
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 160, 30)
+	m, _ = press(m, "enter")
+	if got := footer(m); !strings.Contains(got, "cloning cloneable… · del cancel clone · ") || strings.Contains(got, "enter") || strings.Contains(got, "alt+del") {
+		t.Errorf("footer = %q on the row of the clone, want del first and no key that the clone refuses", got)
+	}
+	m, _ = press(m, "down")
+	if got := footer(m); !strings.Contains(got, "cloning cloneable… · enter open · ") {
+		t.Errorf("footer = %q on another project, want the clone and that row's keys", got)
+	}
+	for _, width := range []int{80, 60, 40} {
+		narrow := resize(m, width, 24)
+		if got := footer(narrow); !strings.Contains(got, "cloning clone") || !strings.HasSuffix(got, "ctrl+c quit") || lipgloss.Width(got) > width {
+			t.Errorf("at %d columns footer = %q, want the clone and quit on one line", width, got)
+		}
+	}
+	if got := footer(switched(m)); !strings.Contains(got, "cloning cloneable… · esc ") {
+		t.Errorf("footer = %q on the agent list, want the clone and that list's keys", got)
+	}
+}
+
+// A long name gives way to the keys that must stay: del on the row of the
+// clone, and quit.
+func TestTheNoteOfACloneLeavesRoomForDelAndQuit(t *testing.T) {
+	testenv.NoTools(t)
+	rt := hosttest.NewRuntime("rt")
+	projects, _ := onDisk(t, []string{longName}, map[string]string{longName: "/nowhere/a"}, map[string]string{longName: "/srv/git/a.git"})
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 60, 20)
+	m, _ = press(m, "enter")
+	if got := footer(m); !strings.Contains(got, "cloning a-proj") || !strings.Contains(got, "… · del cancel clone") || !strings.HasSuffix(got, "ctrl+c quit") || lipgloss.Width(got) > 60 {
+		t.Errorf("footer = %q, want the name cut for del and quit", got)
 	}
 }
 
