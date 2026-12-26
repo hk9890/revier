@@ -1018,3 +1018,26 @@ func TestASurveyLeavesTheFilterRowsWhereTheWheelPutThem(t *testing.T) {
 		t.Errorf("a survey that sorts the values again brought the cursor back:\n%s", screen(m))
 	}
 }
+
+// While the expression is typed, no value has the keys, so none has the
+// cursor's bar and band.
+func TestNoValueHasTheCursorWhileTheExpressionIsTyped(t *testing.T) {
+	inColour(t)
+	m, _ := taggedWorld(t, "")
+	m, _ = press(resize(m, 120, 40), "alt+f")
+	if row := cursorOn(m); !strings.Contains(row, "[ ]") {
+		t.Fatalf("cursor on %q, want it on a value", row)
+	}
+	before := drawn(m)
+	m, _ = press(m, "alt+e")
+	m = typeInto(m, "type=work")
+	for _, line := range lines(m) {
+		if strings.Contains(line, "▌") && (strings.Contains(line, "[ ]") || strings.Contains(line, "[x]")) {
+			t.Errorf("a value has the cursor while the expression is typed: %q", line)
+		}
+	}
+	m, _ = press(clearField(m), "alt+e")
+	if got := drawn(m); got != before {
+		t.Errorf("the cursor's row is not back once the expression is closed:\n%s", screen(m))
+	}
+}
