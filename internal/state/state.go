@@ -60,7 +60,7 @@ type State struct {
 	// that its Not now, or a choice that opened another screen, set aside, so
 	// that the next surface offers it again: the offer itself took what was last
 	// seen off the disk. What ends the
-	// shutdown on record ends it too, and so does a newer end that is offered.
+	// shutdown on record ends it too, and a newer end takes its place.
 	Unclean *Unclean `json:"unclean,omitempty"`
 
 	// Unreached are the workspaces an agent started that the person has not

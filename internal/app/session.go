@@ -39,18 +39,13 @@ func SaveSession(ctx context.Context, c *core.Core, stateRoot string, r core.Rep
 	if err == nil {
 		// The save is newer word on what is open than an end with no
 		// shutdown set aside, so that end is no longer offered.
-		dropUncleanAside(c)
+		c.Ledger.Update(func(st *state.State) bool {
+			had := st.Unclean != nil
+			st.Unclean = nil
+			return had
+		})
 	}
 	return stored, path, gaps, err
-}
-
-// dropUncleanAside ends the offer of an end with no shutdown set aside.
-func dropUncleanAside(c *core.Core) {
-	c.Ledger.Update(func(st *state.State) bool {
-		had := st.Unclean != nil
-		st.Unclean = nil
-		return had
-	})
 }
 
 // SaveChanged saves the session a close ends, for the given reason, unless
@@ -201,7 +196,7 @@ func Opens(c *core.Core, stateRoot string, r core.Report) (s session.Session, pe
 // Recover is Unclean that acts: on an end that lost something it returns
 // the session to offer and seenAt, when what was last seen last changed, and
 // what was last seen is taken, so it is offered once, unless the start
-// dialog sets it aside (SetUncleanAside). It takes the place of an older end set
+// dialog sets it aside (SetUncleanAside). It takes the record of an older end set
 // aside. When the save a plain
 // restore opens holds the same, that save is offered and the snapshot
 // dropped: its own time is that of the save, not of the snapshot. Otherwise the snapshot becomes a saved
@@ -241,7 +236,13 @@ func Recover(c *core.Core, stateRoot string, r core.Report) (offer session.Sessi
 	for _, step := range c.LostSteps(seen, r) {
 		missing = append(missing, fmt.Sprintf("%s:%s", step.Project, step.Target))
 	}
-	dropUncleanAside(c)
+	c.Ledger.Update(func(st *state.State) bool {
+		if st.Unclean == nil {
+			return false
+		}
+		st.Unclean = &state.Unclean{At: seen.At, Session: offer.ID}
+		return true
+	})
 	slog.Info("unclean end", "seen_at", seen.At, "missing", missing, "session", offer.ID)
 	return offer, seen.At, true, nil
 }

@@ -120,8 +120,9 @@ func (m *Model) takeRecovered(msg recoveredMsg) {
 	// Another machine's desktop shows this surface at each switch, which is no
 	// start of a day: with something open here the offer is left out.
 	if msg.ok && (m.leaves == nil || !slices.ContainsFunc(m.views, revier.ProjectView.Held)) {
-		m.uncleanOffer = &resumeScreen{at: msg.at, session: msg.offer, unclean: true}
-		// The check ended the record of an older end, whose dialog goes with it.
+		u := m.core.Ledger.State().Unclean
+		m.uncleanOffer = &resumeScreen{at: msg.at, session: msg.offer, unclean: true, setAside: u != nil && u.At.Equal(msg.at)}
+		// It can have the record of an older end, whose dialog goes then.
 		m.takeState()
 	}
 }

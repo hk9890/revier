@@ -179,8 +179,8 @@ func TestAnEndThatLostNothingIsClean(t *testing.T) {
 }
 
 // With an end set aside, what a surface saw after it is the newer end once it
-// lost something: that is offered, and the older one leaves the record. One
-// that lost nothing, or is older, leaves it.
+// lost something: that is offered, and takes the older one's record. One that
+// lost nothing, or is older, leaves it.
 func TestTheNewerOfTwoEndsIsOffered(t *testing.T) {
 	for name, tc := range map[string]struct {
 		aside time.Time
@@ -205,8 +205,12 @@ func TestTheNewerOfTwoEndsIsOffered(t *testing.T) {
 		if err != nil || ok != tc.want || ok && (!offer.SameAs(seen) || !at.Equal(seenAt)) {
 			t.Errorf("%s: Recover = %+v, %v, %v, %v, want an offer: %v", name, offer, at, ok, err, tc.want)
 		}
-		if u := c.Ledger.State().Unclean; (u == nil) != tc.want {
-			t.Errorf("%s: end set aside = %+v, want it gone: %v", name, u, tc.want)
+		onRecord := state.Unclean{At: tc.aside, Session: "s0"}
+		if tc.want {
+			onRecord = state.Unclean{At: seenAt, Session: offer.ID}
+		}
+		if u := c.Ledger.State().Unclean; u == nil || *u != onRecord {
+			t.Errorf("%s: end set aside = %+v, want %+v", name, u, onRecord)
 		}
 	}
 }

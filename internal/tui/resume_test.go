@@ -781,6 +781,10 @@ func TestTheStartAfterACrashOffersTheNewerOfTwoEnds(t *testing.T) {
 		if bar := barLine(next); !strings.Contains(bar, "revier ended unexpectedly") || older == crashed {
 			t.Errorf("crashed %v: top line = %q, subtitle = %q; want the dialog of the newer end only after a crash", crashed, bar, lines(next)[2])
 		}
+		endElsewhere(t, root)
+		if bar := barLine(survey(next)); strings.Contains(bar, "revier ended unexpectedly") {
+			t.Errorf("crashed %v: top line = %q once the record ended, want the dialog gone", crashed, bar)
+		}
 	}
 }
 
