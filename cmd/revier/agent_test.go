@@ -632,6 +632,9 @@ func TestAgentWaitTimesOutOnAHostThatNeverAnswers(t *testing.T) {
 	if !errors.Is(err, errWaitTimeout) {
 		t.Fatalf("err = %v, want the timeout, which exits %d", err, exitTimeout)
 	}
+	if !strings.Contains(err.Error(), "hc does not answer") {
+		t.Errorf("err = %v, want that hc does not answer", err)
+	}
 	if time.Since(start) > 5*time.Second {
 		t.Error("the wait outlived its timeout")
 	}

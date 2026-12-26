@@ -351,6 +351,22 @@ func TestAWaitOnARuntimeThatHangsEnds(t *testing.T) {
 		if _, err := c.WaitAny(ctx, agents, []revier.Status{revier.StatusIdle}); err == nil || !strings.Contains(err.Error(), "rt does not answer") {
 			t.Errorf("WaitAny with a timeout = %v, want that rt does not answer", err)
 		}
+		// Below the bound of a listing the timeout cuts the first one.
+		ctx, cancel = context.WithTimeout(t.Context(), core.AwayWait/2)
+		defer cancel()
+		if _, err := c.WaitAny(ctx, agents, []revier.Status{revier.StatusIdle}); !errors.Is(err, core.ErrNoAnswer) {
+			t.Errorf("WaitAny with a short timeout = %v, want that rt does not answer", err)
+		}
+		if _, err := c.Agents(ctx, addressed(t, "home:1")); !errors.Is(err, core.ErrNoAnswer) {
+			t.Errorf("Agents after the timeout = %v, want that rt does not answer", err)
+		}
+		// A listing the timeout cuts right after it was asked says nothing.
+		c.Poll = core.AgentPoll
+		ctx, cancel = context.WithTimeout(t.Context(), core.AgentPoll+core.AgentPoll/2)
+		defer cancel()
+		if _, err := c.WaitAny(ctx, agents, []revier.Status{revier.StatusIdle}); errors.Is(err, core.ErrNoAnswer) || !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("WaitAny cut just after it asked = %v, want the timeout alone", err)
+		}
 	})
 }
 

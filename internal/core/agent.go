@@ -42,8 +42,8 @@ var (
 	// is closed. What follows it says which.
 	ErrAgentGone = errors.New("the agent is gone")
 
-	// ErrNoAnswer means a wait ended while the runtime did not answer. What
-	// follows it says why.
+	// ErrNoAnswer means a wait, or the lookup of an agent, ended while the
+	// runtime did not answer. What follows it says why.
 	ErrNoAnswer = errors.New("does not answer")
 
 	// ErrNoMessage means nothing here can say what the agent said last: its
@@ -243,6 +243,9 @@ func (c *Core) panels(ctx context.Context) (snapshot, error) {
 		defer stop()
 	}
 	snap, err := c.answered(ctx, nameOf(c.Runtime))
+	if err != nil && ctx.Err() != nil {
+		return nil, c.noAnswer(err)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -545,8 +548,8 @@ func (c *Core) Wait(ctx context.Context, a Agent, until []revier.Status) (revier
 //
 // A runtime that does not answer ends no agent. The wait goes on to its
 // deadline, or for AwayWait where it has none, and is ErrNoAnswer when it ends
-// so. A runtime that cannot be used at all (revier.ErrNoRuntime) ends it at
-// once.
+// so, also when the deadline cuts a listing asked a poll or more before. A
+// runtime that cannot be used at all (revier.ErrNoRuntime) ends it at once.
 func (c *Core) WaitAny(ctx context.Context, agents []Agent, until []revier.Status) (int, error) {
 	if i := slices.IndexFunc(agents, func(a Agent) bool { return a.Gone || slices.Contains(until, a.State.Status) }); i >= 0 {
 		return i, nil
@@ -554,10 +557,9 @@ func (c *Core) WaitAny(ctx context.Context, agents []Agent, until []revier.Statu
 	_, ends := ctx.Deadline()
 	answered := time.Now()
 	var away error // why the runtime does not answer, nil while it does
-	noAnswer := func() error { return fmt.Errorf("%s %w: %w", c.Runtime.Name(), ErrNoAnswer, away) }
 	cut := func() error {
 		if away != nil {
-			return noAnswer()
+			return c.noAnswer(away)
 		}
 		return ctx.Err()
 	}
@@ -572,9 +574,14 @@ func (c *Core) WaitAny(ctx context.Context, agents []Agent, until []revier.Statu
 			left = max(AwayWait-time.Since(answered), c.pollEvery())
 		}
 		listing, stop := context.WithTimeout(ctx, left)
+		asked := time.Now()
 		instances, err := c.listed(listing, agents...)
 		stop()
 		if ctx.Err() != nil {
+			// With instances, the runtime answered and the view did not.
+			if away == nil && instances == nil && time.Since(asked) >= c.pollEvery() {
+				away = err
+			}
 			return -1, cut()
 		}
 		// Logs "instances" at Warn with host and err, and "instances:
@@ -586,7 +593,7 @@ func (c *Core) WaitAny(ctx context.Context, agents []Agent, until []revier.Statu
 		case errors.Is(err, revier.ErrNoRuntime):
 			return -1, err
 		case err != nil && !ends && time.Since(answered) >= AwayWait:
-			return -1, noAnswer()
+			return -1, c.noAnswer(away)
 		case err != nil:
 			continue
 		}
@@ -596,6 +603,11 @@ func (c *Core) WaitAny(ctx context.Context, agents []Agent, until []revier.Statu
 			return i, err
 		}
 	}
+}
+
+// noAnswer is ErrNoAnswer with why the runtime gave none.
+func (c *Core) noAnswer(why error) error {
+	return fmt.Errorf("%s %w: %w", c.Runtime.Name(), ErrNoAnswer, why)
 }
 
 // anyIn is one poll of WaitAny: it reads agents from one listing, in order, up

@@ -130,8 +130,8 @@ named agents, both name the default agent, the one that runs no named agent.
   address, such as `shop:agent:8`. An address that names no
   listed panel fails the whole `wait`. `--json` adds the `address`.
 - While hc does not answer, as when an update restarts it, a `wait` that runs
-  already goes on until its `--timeout`, and without `--timeout` it fails after
-  10 seconds of that. A `wait` that starts while hc is away fails.
+  already goes on until its `--timeout`, and says then that hc does not
+  answer. Without `--timeout` it fails after 10 seconds of that. A `wait` that starts while hc is away fails.
 - `read` needs a harness whose conversation revier can read, which today is
   Claude Code. `--screen` works for every harness. For an agent that
   ended, give the whole address, `shop:agent:8`: it prints what the agent left
