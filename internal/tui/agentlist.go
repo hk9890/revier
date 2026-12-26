@@ -1044,7 +1044,7 @@ func actionCells() [][2]int {
 }
 
 // agentActions is the pane's Actions line under the agent's facts. The pause
-// button is dim where a pause would ask the agent nothing.
+// button's word is dim where a pause would ask the agent nothing.
 func (m Model) agentActions(it agentItem) string {
 	th, w := *m.theme, m.paneCols()-paneChrome
 	dim := m.agentPauseAsksNothing(it)
@@ -1056,7 +1056,7 @@ func (m Model) agentActions(it agentItem) string {
 		}
 		label, hint := th.ProjectName, th.Help
 		if i == 0 && dim {
-			label, hint = th.NameDim, th.NameDim
+			label = th.NameDim
 		}
 		if m.over.is(hoverAction, i) {
 			label, hint = th.OnHover(label).Bold(true), th.OnHover(hint)

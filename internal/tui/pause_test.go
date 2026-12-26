@@ -199,6 +199,11 @@ func TestThePauseButtonOfAnAgentItCannotAskIsDim(t *testing.T) {
 	if pauseLine(drawn(m)) == pauseLine(working) {
 		t.Error("the pause button of an idle agent is drawn as a working agent's is")
 	}
+	// Its key is no brighter than another button's.
+	th := theme.Default()
+	if want := th.NameDim.Render(" pause ") + th.Help.Render("alt+p "); !strings.Contains(pauseLine(drawn(m)), want) {
+		t.Errorf("the button = %q, want the word alone dimmed, %q", pauseLine(drawn(m)), want)
+	}
 	if s := pane(m); strings.Contains(s, "pause:") {
 		t.Errorf("pane = %q, want no line about the pause", s)
 	}
