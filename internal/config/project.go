@@ -37,6 +37,8 @@ type ProjectTarget struct {
 	Source Source
 	// Shared is the target of config.toml it is or overrides.
 	Shared *revier.Target
+	// Refused is why the project cannot use the target, nil when it can.
+	Refused error
 }
 
 // ProjectText is a project file as written: what the project screen shows.
@@ -69,8 +71,9 @@ func ReadProject(file string, inh Inherited) (ProjectText, error) {
 	if err != nil {
 		return ProjectText{}, err
 	}
-	for _, t := range merged.Targets {
-		pt := ProjectTarget{Target: t, Source: FromProject}
+	loaded := loadProject(file, data, Inherited{Targets: shared, Agents: inh.Agents})
+	for i, t := range merged.Targets {
+		pt := ProjectTarget{Target: t, Source: FromProject, Refused: loaded.TargetErr(i)}
 		if s := findTarget(sharedTargets, t.Name); s >= 0 {
 			pt.Shared = &sharedTargets[s]
 			pt.Source = FromShared

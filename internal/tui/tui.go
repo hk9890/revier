@@ -365,8 +365,9 @@ type reloadedMsg struct {
 	agents   []map[string]any
 	statuses []core.Status
 	projects []core.Project
-	problems []error // config.toml's, for the config screen
-	filter   string  // config.toml's default filter, for the config screen
+	problems []error                     // config.toml's, for the config screen
+	filter   string                      // config.toml's default filter, for the config screen
+	refused  map[revier.TargetName]error // the shared targets the projects refuse, for the config screen
 	tagDoc   core.TagDoc
 	tagErr   error // tags.md's, which costs the doc alone
 	err      error
@@ -391,6 +392,7 @@ func readFiles(root string) reloadedMsg {
 	}
 	msg.shared, msg.agents, msg.statuses, msg.projects = cfg.Targets, cfg.Agents, cfg.Statuses(), projects
 	msg.problems, msg.filter = cfg.Problems, cfg.Filter.Default
+	msg.refused = config.SharedRefusals(projects, cfg.Inherited())
 	return msg
 }
 
@@ -1089,8 +1091,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case msg.err == nil:
 			m.setFiles(msg.shared, msg.agents, msg.projects)
 			// The config screen's rows are the files read again, so its
-			// problems and its default filter are too.
-			m.config.problems, m.config.filter = msg.problems, msg.filter
+			// problems, its default filter and its refused targets are too.
+			m.config.problems, m.config.filter, m.config.refused = msg.problems, msg.filter, msg.refused
 			m.reloadViews()
 			statuses = msg.statuses
 		case msg.assisted:

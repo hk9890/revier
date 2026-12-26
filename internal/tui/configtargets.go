@@ -659,11 +659,29 @@ func targetNames(th theme.Theme, targets []revier.Target, notes []string, w int)
 	return names, marks
 }
 
-// describeTarget is a target's row note, on either screen: where it opens. A
+// targetNote is a target's row note, on either screen, and its style: note, or
+// for a target the configuration refuses the first reason, without the name in
+// front of it that the row has already.
+func targetNote(th theme.Theme, t revier.Target, refused error, note string) (string, lipgloss.Style) {
+	if refused == nil {
+		return note, th.Path
+	}
+	reason, _, _ := strings.Cut(refused.Error(), "\n")
+	reason = strings.TrimLeft(strings.TrimPrefix(reason, fmt.Sprintf("target %q", t.Name)), ": ")
+	return "invalid: " + reason, th.PathMissing
+}
+
+// describeTarget is where a target opens, for its row note. A
 // tab says the target it opens inside, and a target that lists its tabs says
 // them in the place of what it starts.
 func describeTarget(t revier.Target) string {
 	var parts []string
+	starts := func(where string, argv []string) string {
+		if len(argv) == 0 {
+			return where
+		}
+		return where + ": " + joinCommand(argv)
+	}
 	if r := t.Runtime; r != nil {
 		where := "runtime"
 		if r.Inside != "" {
@@ -677,14 +695,14 @@ func describeTarget(t revier.Target) string {
 		case len(r.Panels) > 1:
 			parts = append(parts, fmt.Sprintf("%s, %d panels", where, len(r.Panels)))
 		default:
-			parts = append(parts, where+": "+joinCommand(r.Launch))
+			parts = append(parts, starts(where, r.Launch))
 		}
 	}
 	if r := t.Window; r != nil {
-		parts = append(parts, "window: "+joinCommand(r.Launch))
+		parts = append(parts, starts("window", r.Launch))
 	}
 	if c := t.Command; c != nil {
-		parts = append(parts, "command: "+joinCommand(c.Run))
+		parts = append(parts, starts("command", c.Run))
 	}
 	if t.Home {
 		parts = append(parts, "home")

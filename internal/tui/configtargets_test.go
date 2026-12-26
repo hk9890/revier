@@ -6,6 +6,7 @@ import (
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
 )
 
@@ -474,4 +475,52 @@ func problems(t *testing.T, root string) []error {
 		t.Fatal(err)
 	}
 	return config.Problems(projects[0])
+}
+
+// A shared target the projects refuse says so on its row, with the reason, until
+// it is mended there.
+func TestTheConfigScreenMarksARefusedSharedTarget(t *testing.T) {
+	inColour(t)
+	web := "\n[[target]]\nname = \"web\"\nkey = \"ctrl-shift-o\"\n  [target.command]\n  run = [\"true\"]\n"
+	m, root := targetsSurfaceOver(t, sharedTargets+web)
+	m = onTargetRow(m, 3)
+	want := `invalid: targets "editor" and "web" share key "ctrl+shift+o"`
+	if row := selectedRow(t, m); !strings.Contains(row, "web") || !strings.Contains(row, want) {
+		t.Errorf("row = %q, want web with %q", row, want)
+	}
+	m, _ = press(m, "up")
+	if warned := theme.Default().PathMissing.Render("  " + want + `: "ctrl-shift-o" and "ctrl-shift-o"`); !strings.Contains(drawn(m), warned) {
+		t.Errorf("no row says %q in the colour of a mistake:\n%s", warned, screen(m))
+	}
+	if n := strings.Count(screen(m), "invalid"); n != 1 {
+		t.Errorf("%d rows are invalid, want web alone:\n%s", n, screen(m))
+	}
+
+	m = rewritten(t, m, root, sharedTargets)
+	if s := screen(m); strings.Contains(s, "invalid") {
+		t.Errorf("the mark stands after the file was mended elsewhere:\n%s", s)
+	}
+	m = rewritten(t, m, root, sharedTargets+web)
+	if s := screen(m); !strings.Contains(s, "invalid") {
+		t.Errorf("no mark after the file was broken elsewhere:\n%s", s)
+	}
+
+	m, _ = press(m, "down")
+	m, _ = press(m, "enter")
+	m = typeInto(clearField(downs(m, 1)), "ctrl-shift-i")
+	m, _ = press(m, "enter")
+	if s := screen(m); strings.Contains(s, "invalid") || !strings.Contains(s, "ctrl+shift+i") {
+		t.Errorf("the mark stands after the key was changed on the screen:\n%s", s)
+	}
+}
+
+// A realization that starts nothing is named with nothing after it.
+func TestATargetWithNoLaunchNamesItsHostAlone(t *testing.T) {
+	m, _ := targetsSurfaceOver(t, sharedTargets+"\n[[target]]\nname = \"bare\"\n  [target.window]\n  match = { class = \"^bare$\" }\n")
+	m = resize(onTargetRow(m, 0), 60, 40)
+	for _, line := range lines(m) {
+		if strings.HasSuffix(strings.TrimSpace(line), ":") {
+			t.Errorf("row %q ends in a colon", line)
+		}
+	}
 }

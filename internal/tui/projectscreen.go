@@ -558,7 +558,7 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 	var b strings.Builder
 	at := 0
 	ps.lines = map[int]int{}
-	marked := func(r int, label, value, mark, note string, isKey bool) {
+	marked := func(r int, label, value, mark, note string, noteStyle lipgloss.Style, isKey bool) {
 		// While a form is open its own cursor is the one on screen.
 		sel := ps.row == r && !ps.tform.open
 		line := strings.Count(b.String(), "\n")
@@ -566,9 +566,9 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 		if sel {
 			at = line
 		}
-		b.WriteString(markedLine(th, sel, r == hover, label, value, mark, note, w, isKey) + "\n")
+		b.WriteString(markedLine(th, sel, r == hover, label, value, mark, note, noteStyle, w, isKey) + "\n")
 	}
-	row := func(r int, label, value, note string, isKey bool) { marked(r, label, value, "", note, isKey) }
+	row := func(r int, label, value, note string, isKey bool) { marked(r, label, value, "", note, th.Path, isKey) }
 	info := func(label, value string) {
 		b.WriteString(ellipsis(th.Path.Render("  ")+th.Label.Render(pad(label, configLabelWidth))+th.NameDim.Render(value), w) + "\n")
 	}
@@ -601,13 +601,14 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 	}
 	targets := make([]revier.Target, len(ps.text.Targets))
 	targetNotes := make([]string, len(ps.text.Targets))
+	noteStyles := make([]lipgloss.Style, len(ps.text.Targets))
 	for i, pt := range ps.text.Targets {
 		targets[i] = pt.Target
-		targetNotes[i] = sourceNote(pt.Source) + " · " + describeTarget(pt.Target)
+		targetNotes[i], noteStyles[i] = targetNote(th, pt.Target, pt.Refused, sourceNote(pt.Source)+" · "+describeTarget(pt.Target))
 	}
 	names, marks := targetNames(th, targets, targetNotes, w)
 	for i, pt := range ps.text.Targets {
-		marked(base+i, keyLabel(pt.Target.Key), names[i], marks[i], targetNotes[i], true)
+		marked(base+i, keyLabel(pt.Target.Key), names[i], marks[i], targetNotes[i], noteStyles[i], true)
 		if ps.tform.open && ps.formAt == i {
 			form()
 		}
@@ -675,8 +676,8 @@ const unset = "none"
 // than a name, which is drawn as every key hint is. An empty value says none, so the
 // note after it does not read as the value; a row with no note, a tag, shows
 // its value as it is, since a tag's value can be the word none. A note the
-// row would cut to a fragment is left out.
-func markedLine(th theme.Theme, sel, over bool, label, value, mark, note string, w int, isKey bool) string {
+// row would cut to a fragment is left out. noteStyle draws the note.
+func markedLine(th theme.Theme, sel, over bool, label, value, mark, note string, noteStyle lipgloss.Style, w int, isKey bool) string {
 	style := rowStyle(th, sel, over)
 	labelStyle := th.Label
 	if isKey {
@@ -694,7 +695,7 @@ func markedLine(th theme.Theme, sel, over bool, label, value, mark, note string,
 	}
 	line := cursor(th, sel) + style(labelStyle).Render(pad(label, configLabelWidth)) + valueText
 	if note != "" && !fragment(note, w-lipgloss.Width(line)-2) {
-		line += style(th.Path).Render("  " + note)
+		line += style(noteStyle).Render("  " + note)
 	}
 	return fill(ellipsis(line, w), w, style)
 }

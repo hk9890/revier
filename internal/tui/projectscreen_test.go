@@ -395,3 +395,18 @@ func TestThePageKeysMoveTheProjectScreensCursor(t *testing.T) {
 		}
 	}
 }
+
+// A target its file refuses says so on its row, with the reason in the place of
+// where it comes from: the screen is where it is mended.
+func TestTheProjectScreenMarksARefusedTarget(t *testing.T) {
+	inColour(t)
+	m, _, _ := projectSurface(t, demoProject+"\n[[target]]\nname = \"diff\"\n  [target.runtime]\n  launch = []\n", hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	want := theme.Default().PathMissing.Render("  invalid: runtime realization has an empty match")
+	if !strings.Contains(drawn(m), want) {
+		t.Errorf("no row says %q:\n%s", want, screen(m))
+	}
+	if n := strings.Count(screen(m), "invalid"); n != 1 {
+		t.Errorf("%d rows are invalid, want diff alone:\n%s", n, screen(m))
+	}
+}

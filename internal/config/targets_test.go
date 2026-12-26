@@ -2,6 +2,8 @@ package config_test
 
 import (
 	"errors"
+	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -272,6 +274,43 @@ name = "web"
 		edit.Key = []string{"ctrl-shift-h", "ctrl-shift-u"}[i%2]
 		if _, err := config.ReplaceTarget(root, 0, shared, config.TargetEdit{Target: edit, PanelFrom: []int{0, 1}}); err != nil {
 			t.Fatalf("ReplaceTarget(home) = %v, want it written", err)
+		}
+	}
+}
+
+// A shared target is refused where a project takes it as config.toml has it
+// and cannot use it. What an override breaks or mends is the project's, and a
+// home that lists a tab each project declares itself is good.
+func TestSharedRefusalsNamesOnlyWhatConfigTomlBreaks(t *testing.T) {
+	const (
+		web      = "\n[[target]]\nname = \"web\"\nkey = \"%s\"\n  [target.command]\n  run = [\"true\"]\n"
+		plain    = "path = \"/tmp/demo\"\n"
+		override = plain + "\n[[target]]\nname = \"%s\"\nkey = \"ctrl-w\"\n"
+	)
+	clash, good := sharedConfig+fmt.Sprintf(web, "ctrl-shift-o"), sharedConfig+fmt.Sprintf(web, "ctrl-w")
+	for name, tc := range map[string]struct {
+		config   string
+		projects []string
+		want     []revier.TargetName
+	}{
+		"two shared targets on one key":              {clash, []string{plain}, []revier.TargetName{"web"}},
+		"a project that overrides another target":    {clash, []string{fmt.Sprintf(override, "agent")}, []revier.TargetName{"web"}},
+		"a project that mends it for itself":         {clash, []string{fmt.Sprintf(override, "web")}, nil},
+		"one that mends it beside one that does not": {clash, []string{fmt.Sprintf(override, "web"), plain}, []revier.TargetName{"web"}},
+		"a project whose override takes its key":     {good, []string{fmt.Sprintf(override, "editor")}, nil},
+		"a tab each project declares": {strings.Replace(tabsConfig, `["tickets"]`, `["tickets", "notes"]`, 1),
+			[]string{plain + "\n[[target]]\nname = \"notes\"\n  [target.runtime]\n  inside = \"home\"\n  launch = [\"nvim\"]\n"}, nil},
+	} {
+		files := map[string]string{}
+		for i, body := range tc.projects {
+			files[fmt.Sprintf("p%d.toml", i)] = body
+		}
+		cfg, projects, err := config.Load(projectsRoot(t, tc.config, files))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := slices.Sorted(maps.Keys(config.SharedRefusals(projects, cfg.Inherited()))); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: refused = %v, want %v", name, got, tc.want)
 		}
 	}
 }

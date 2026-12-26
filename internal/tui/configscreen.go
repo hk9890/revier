@@ -36,20 +36,21 @@ const (
 // configScreen is the config screen: where its cursor is, the forms it has
 // open, and the keys of config.toml it changes itself.
 type configScreen struct {
-	root      string          // the configuration root config.toml and tags.md are under
-	ui        config.UI       // [ui] as Load resolved it: an unknown theme or glyph set is empty
-	problems  []error         // what config.toml declares that nothing can use, read at the open, after each write and with the files
-	row       int             // the row the cursor is on
-	chord     textinput.Model // the trigger key, while it is typed
-	tform     targetForm      // the shared target being added or changed, while its form is up
-	drop      *revier.Target  // the shared target the delete question waits on a y for, nil for none
-	filter    string          // [filter] default as config.toml holds it
-	text      textinput.Model // the default filter or a tag's description, while it is typed
-	described *catalogRow     // the tag whose description text holds; nil for the default filter
-	lines     map[int]int     // the row drawn on each body line, for a click
-	headings  map[int]bool    // the body lines a section's heading is drawn on
-	placeForm bool            // a form was opened, and has not been drawn since
-	reading   bool            // the wheel, or Up on the first row, scrolled the body: it stays where the user put it until the cursor moves
+	root      string                      // the configuration root config.toml and tags.md are under
+	ui        config.UI                   // [ui] as Load resolved it: an unknown theme or glyph set is empty
+	problems  []error                     // what config.toml declares that nothing can use, read at the open, after each write and with the files
+	refused   map[revier.TargetName]error // why the projects refuse a shared target (config.SharedRefusals), read with them
+	row       int                         // the row the cursor is on
+	chord     textinput.Model             // the trigger key, while it is typed
+	tform     targetForm                  // the shared target being added or changed, while its form is up
+	drop      *revier.Target              // the shared target the delete question waits on a y for, nil for none
+	filter    string                      // [filter] default as config.toml holds it
+	text      textinput.Model             // the default filter or a tag's description, while it is typed
+	described *catalogRow                 // the tag whose description text holds; nil for the default filter
+	lines     map[int]int                 // the row drawn on each body line, for a click
+	headings  map[int]bool                // the body lines a section's heading is drawn on
+	placeForm bool                        // a form was opened, and has not been drawn since
+	reading   bool                        // the wheel, or Up on the first row, scrolled the body: it stays where the user put it until the cursor moves
 }
 
 func newConfigScreen(th theme.Theme, cfg *config.Config, root string) configScreen {
@@ -73,6 +74,7 @@ func (w configWritten) apply(m *Model) tea.Cmd {
 		m.applyTheme(*w.theme)
 	case w.targets != nil:
 		m.setFiles(w.targets.Shared, m.named, w.targets.Projects)
+		m.config.refused = config.SharedRefusals(m.projects, m.usable)
 	case w.tags:
 		m.tagDoc, m.tagDocErr = readTagDoc(m.configRoot)
 	}
@@ -91,6 +93,7 @@ func (m Model) openConfig() (tea.Model, tea.Cmd) {
 	m.err = nil
 	m.toList()
 	m.config.open()
+	m.config.refused = config.SharedRefusals(m.projects, m.usable)
 	m.body.SetYOffset(0)
 	m.screen = m.config
 	return m, nil
@@ -407,7 +410,7 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 		headAt = strings.Count(b.String(), "\n") - 1
 		cs.headings[headAt] = true
 	}
-	marked := func(r int, label, value, mark, note string, isKey bool) {
+	marked := func(r int, label, value, mark, note string, noteStyle lipgloss.Style, isKey bool) {
 		// While a form is open its own cursor is the one on screen.
 		sel := cs.row == r && !cs.tform.open
 		line := strings.Count(b.String(), "\n")
@@ -419,9 +422,9 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 			}
 		}
 		headAt = -1
-		b.WriteString(markedLine(th, sel, r == hover, label, value, mark, note, w, isKey) + "\n")
+		b.WriteString(markedLine(th, sel, r == hover, label, value, mark, note, noteStyle, w, isKey) + "\n")
 	}
-	row := func(r int, label, value, note string, isKey bool) { marked(r, label, value, "", note, isKey) }
+	row := func(r int, label, value, note string, isKey bool) { marked(r, label, value, "", note, th.Path, isKey) }
 	// tform draws the target form's lines, and keeps its cursor's line in
 	// view, or every line of it the first time it is drawn.
 	tform := func() {
@@ -472,13 +475,13 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	if cs.tform.open {
 		tat, _ = cs.tform.sharedAt(sf.targets)
 	}
-	notes := make([]string, len(sf.targets))
+	notes, noteStyles := make([]string, len(sf.targets)), make([]lipgloss.Style, len(sf.targets))
 	for i, t := range sf.targets {
-		notes[i] = describeTarget(t)
+		notes[i], noteStyles[i] = targetNote(th, t, cs.refused[t.Name], describeTarget(t))
 	}
 	names, marks := targetNames(th, sf.targets, notes, w)
 	for i, t := range sf.targets {
-		marked(int(configRows)+i, keyLabel(t.Key), names[i], marks[i], notes[i], true)
+		marked(int(configRows)+i, keyLabel(t.Key), names[i], marks[i], notes[i], noteStyles[i], true)
 		if tat == i {
 			tform()
 		}
