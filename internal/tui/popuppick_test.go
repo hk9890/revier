@@ -1,6 +1,8 @@
 package tui_test
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +11,7 @@ import (
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/popupswitch"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
@@ -212,6 +215,51 @@ func TestARaiseOpensOnTheProjectOfTheWindowItWasPressedOver(t *testing.T) {
 	m = m.HiddenByEsc()
 	m, _ = update(m, tea.FocusMsg{})
 	wantSelected(t, m, "beta", "a word that came while the popup was up is dropped")
+}
+
+// A raise pressed over a window of a project whose file is newer than the
+// popup's last read opens on that project once the files are read again: the
+// row the hide left took the first Enter or del. A press of the user's before
+// that keeps the cursor theirs, and so does a name that no file has.
+func TestARaiseOverAProjectWhoseFileIsNewOpensOnIt(t *testing.T) {
+	for _, tc := range []struct {
+		name, over, press, want string
+	}{
+		{"new file", "new", "", "new"},
+		{"a press before the files", "new", "down", "beta"},
+		{"no such file", "nosuch", "", "alpha"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := configRoot(t, sharedTargets)
+			dir := config.ProjectsDir(root)
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			add := func(name string) {
+				if err := os.WriteFile(filepath.Join(dir, name+".toml"), []byte("path = \"/tmp/"+name+"\"\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			add("alpha")
+			add("beta")
+			_, projects, err := config.Load(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rt := hosttest.NewRuntime("rt")
+			m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 120, 30).HiddenByEsc()
+			wantSelected(t, m, "alpha", "the top row")
+
+			add("new")
+			m, _ = update(m, tui.FocusedOn(revier.ProjectName(tc.over)))
+			m, files := update(m, tea.FocusMsg{})
+			if tc.press != "" {
+				m, _ = press(m, tc.press)
+			}
+			m, _ = deliver(m, files)
+			wantSelected(t, m, tc.want, "the raise was pressed over a window of "+tc.over)
+		})
+	}
 }
 
 // A target key the desktop took over the popup runs for the popup's selected

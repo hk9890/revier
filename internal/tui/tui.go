@@ -153,6 +153,7 @@ type Model struct {
 	redial       string                            // the machine whose line was lost, tried again at the next raise
 	pick         popupPick                         // what `revier popup` asked the popup to open on, until it shows it (popuppick.go)
 	raisedOver   revier.ProjectName                // the project of the window the key that raises the hidden popup was pressed over, until the raise opens on it
+	raiseWaits   revier.ProjectName                // the project a raise was pressed over that the files read before the hide do not name, until the files are read again
 	raisedOn     revier.ProjectName                // the project the last raise opened on, listed whatever the filter says until a raise opens on another or the filter changes
 	shifted      bool                              // a reload moved the cursor's row; the next body sync places the list around it if the row left the view
 	endHung      func()                            // ends the host command of a step that hangs, as the second ctrl+c quits; nil to leave it
@@ -642,9 +643,11 @@ func (m Model) focused(pressed bool) (tea.Model, tea.Cmd) {
 		// The project a raise opens on is listed whatever the filter
 		// says until a raise opens on another, so a popup kept open
 		// all day lists no more than one such project.
-		if _, ok := m.project(over); ok && m.pick.IsZero() {
-			m.raisedOn = over
-			m.openOn(over)
+		// One the files read before the hide do not name can be newer than
+		// they are: it waits for the files read again (reloadedMsg).
+		m.raiseWaits = ""
+		if m.pick.IsZero() && !m.openRaised(over) {
+			m.raiseWaits = over
 		}
 		// A pick the press told the popup before the raise is shown over
 		// what the raise cleared.
@@ -662,6 +665,17 @@ func (m Model) focused(pressed bool) (tea.Model, tea.Cmd) {
 	m.mirror.restart()
 	// A pick that came while the focus was away is shown now.
 	return m, tea.Batch(m.reloadAssisted(), m.takePick())
+}
+
+// openRaised opens the raise on the project of the window its key was pressed
+// over, and reports whether the files read last name that project.
+func (m *Model) openRaised(over revier.ProjectName) bool {
+	_, ok := m.project(over)
+	if ok {
+		m.raisedOn = over
+		m.openOn(over)
+	}
+	return ok
 }
 
 // leave is Esc on the list with no query: the popup hides, any other
@@ -844,10 +858,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switched.raisedAt = switched.errands
 		return switched, tea.Batch(raise, cmd, m.awaitSwitch())
 	}
-	// A press of the user's drops a pick still waiting: the cursor is theirs.
+	// A press of the user's drops a pick still waiting, and a project the raise
+	// waits to open on: the cursor is theirs.
 	switch msg.(type) {
 	case tea.KeyPressMsg, tea.MouseClickMsg:
-		m.pick = popupPick{}
+		m.pick, m.raiseWaits = popupPick{}, ""
 	}
 	if csi, ok := msg.(uv.UnknownCsiEvent); ok {
 		m.consoleF = csi == consoleF
@@ -1077,7 +1092,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// A target key the desktop took over the popup is a press of the
 		// user's, as the key on the surface is.
 		m.errands++
-		m.pick = popupPick{}
+		m.pick, m.raiseWaits = popupPick{}, ""
 		next, cmd := m.goPressed(msg.target)
 		return next, tea.Batch(cmd, m.awaitSwitch())
 	case pickMsg:
@@ -1086,6 +1101,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// at once, or once a survey holds it; a hidden one at its raise. The
 		// wait for the next press goes on.
 		m = m.WithPick(msg.pick)
+		m.raiseWaits = ""
 		cmd := m.takePick()
 		return m, tea.Batch(cmd, m.awaitSwitch())
 	case hiddenMsg:
@@ -1149,7 +1165,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			slog.Warn("reload on raise", "err", msg.err)
 		}
 		status := m.retakeStatuses(statuses)
-		// A read that failed is a read too: the pick waits for no other.
+		// A read that failed is a read too: neither the raise nor the pick
+		// waits for another.
+		m.openRaised(m.raiseWaits)
+		m.raiseWaits = ""
 		m.pick.read = !m.pick.IsZero()
 		picked := m.takePick()
 		var survey tea.Cmd
