@@ -39,7 +39,8 @@ func fail(what string, project revier.ProjectName, err error) error {
 
 // failSaid is a failure whose own text the footer shows, worded for it, with
 // the key to the logs screen that holds why: a restore names the targets that
-// did not open, a survey the hosts that did not answer.
+// did not open, a survey the hosts that did not answer, a close how many steps
+// failed.
 func failSaid(err error) error {
 	return &failed{err: err, said: true}
 }
@@ -99,26 +100,33 @@ func refused(p core.Project, err error) bool {
 	return false
 }
 
+// saysItself reports a runtime's failure whose own words say what is wrong and
+// what to do about it: it cannot be used, or its core is away. Any other host
+// that failed is silent.
+func saysItself(err error) bool {
+	return errors.Is(err, revier.ErrNoRuntime) || errors.Is(err, revier.ErrRuntimeAway)
+}
+
 // failureKind is how a host failed a listing, as the user knows it: it is
-// silent, or it cannot be used, for the reason it gives.
+// silent, or it fails for the reason it gives (saysItself).
 func failureKind(err error) string {
-	if errors.Is(err, revier.ErrNoRuntime) {
+	if saysItself(err) {
 		return err.Error()
 	}
 	return "silent"
 }
 
 // surveyFailure is what the footer says of the hosts the survey could not
-// list: which, and what is not known without them. A runtime that cannot be
-// used says why itself, and what to do about it, after any host that is silent.
-// It is nil where every host answered.
+// list: which, and what is not known without them. A runtime that says itself what
+// is wrong (saysItself) does so before any host that is silent: what to do about it
+// is not to be cut from the line. It is nil where every host answered.
 func surveyFailure(c *core.Core, failed map[string]error) error {
 	var silent []string
-	var unusable error
+	var own error
 	unknown := "which windows are open"
 	for _, host := range slices.Sorted(maps.Keys(failed)) {
-		if err := failed[host]; errors.Is(err, revier.ErrNoRuntime) {
-			unusable = errors.Unwrap(err)
+		if err := failed[host]; saysItself(err) {
+			own = errors.Unwrap(err)
 			continue
 		}
 		if c.Runtime != nil && host == c.Runtime.Name() {
@@ -127,17 +135,16 @@ func surveyFailure(c *core.Core, failed map[string]error) error {
 		silent = append(silent, host)
 	}
 	if len(silent) == 0 {
-		return unusable
+		return own
+	}
+	if own != nil {
+		return failSaid(fmt.Errorf("%w; %s", own, core.HostSilent(silent[0], failed[silent[0]])))
 	}
 	verb := "does"
 	if len(silent) > 1 {
 		verb = "do"
 	}
-	said := fmt.Sprintf("%s %s not answer; %s is not known", strings.Join(silent, " and "), verb, unknown)
-	if unusable != nil {
-		said += "; " + unusable.Error()
-	}
-	return failSaid(errors.New(said))
+	return failSaid(fmt.Errorf("%s %s not answer; %s is not known", strings.Join(silent, " and "), verb, unknown))
 }
 
 // short is the footer's text for an error. An operation's names what failed

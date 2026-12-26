@@ -66,6 +66,13 @@ func (m Model) WithErr(err error) Model {
 	return m
 }
 
+// WithTheme is the surface repainted with th.
+func (m Model) WithTheme(th theme.Theme) Model {
+	m.applyTheme(th)
+	next, _ := m.Update(nil)
+	return next.(Model)
+}
+
 // RestoreCancelled is the answer of a restore of the session called name that was
 // cancelled with left targets not reached.
 func RestoreCancelled(name string, left int) tea.Msg {
