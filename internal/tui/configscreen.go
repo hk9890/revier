@@ -216,7 +216,7 @@ func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case altRune(msg):
 		return res, nil
 	}
-	in, cmd := cs.chord.Update(msg.input())
+	in, cmd := typeIn(cs.chord, msg, sf.errands)
 	cs.chord = in
 	return res, cmd
 }

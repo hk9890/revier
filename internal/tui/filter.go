@@ -540,7 +540,7 @@ func (fs *filterScreen) textKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		return fs.apply(true), nil
 	case altRune(msg):
 	default:
-		fs.text, cmd = fs.text.Update(msg.input())
+		fs.text, cmd = typeIn(fs.text, msg, sf.errands)
 		if f, err := core.ParseFilter(fs.text.Value()); err == nil {
 			fs.facets = core.ReadFacets(f)
 		}

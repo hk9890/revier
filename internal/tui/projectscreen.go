@@ -363,7 +363,7 @@ func (ps *projectScreen) editKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case altRune(msg):
 		return res, nil
 	}
-	in, cmd := ps.edit.Update(msg.input())
+	in, cmd := typeIn(ps.edit, msg, sf.errands)
 	ps.edit = in
 	return res, cmd
 }

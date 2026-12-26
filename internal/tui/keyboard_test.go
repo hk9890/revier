@@ -272,7 +272,22 @@ func TestCtrlVPastesIntoTheFieldWithTheCursor(t *testing.T) {
 	}
 }
 
-// A clipboard that answers after its screen closed goes nowhere, and one that
+// ctrl+v pastes only into a text field: a question that any other key answers
+// takes it as one.
+func TestCtrlVAnswersAQuestion(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	m, _ = press(configOn(t, m, "editor"), "alt+d")
+	if f := footer(m); !strings.Contains(f, "any other key") {
+		t.Fatalf("footer = %q, want the delete question", f)
+	}
+	m, _ = send(m, tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl})
+	if f := footer(m); strings.Contains(f, "any other key") {
+		t.Errorf("footer = %q after ctrl+v, want the question answered", f)
+	}
+}
+
+// A clipboard that answers after its field was left goes nowhere, and one that
 // cannot be read says so.
 func TestAClipboardThatAnswersLateOrNotAtAll(t *testing.T) {
 	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
@@ -284,6 +299,10 @@ func TestAClipboardThatAnswersLateOrNotAtAll(t *testing.T) {
 		t.Errorf("query = %q after the screen closed, want nothing pasted", q)
 	}
 	m = step(m, "alt+n")
+	m, _ = update(m, answer)
+	if q := query(m); strings.Contains(q, "pasted") {
+		t.Errorf("field = %q on the next visit, want nothing pasted", q)
+	}
 	m, _ = update(m, m.Clipboard("", errors.New("no clipboard tool")))
 	if f := footer(m); !strings.Contains(f, "no clipboard tool") {
 		t.Errorf("footer = %q, want why nothing was pasted", f)

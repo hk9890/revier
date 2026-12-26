@@ -190,3 +190,23 @@ func TestATypedSettingKeepsItsNoteBesideIt(t *testing.T) {
 		}
 	}
 }
+
+// A field that is emptied while it is typed in shows its placeholder on the band
+// to its last cell: the pad after the placeholder had no background.
+func TestAFocusedPlaceholderIsOnTheBand(t *testing.T) {
+	th := theme.Default()
+	in := newChordInput(th)
+	in.Focus()
+	value, note := typedSetting(th, in, "the desktop key that opens revier", 80)
+	line := markedLine(th, true, false, "Trigger key", value, "", note, th.Path, 80, false)
+	buf := uv.NewScreenBuffer(80, 1)
+	uv.NewStyledString(line).Draw(buf, buf.Bounds())
+	band := th.OnSelection(th.Path).GetBackground()
+	start := lipgloss.Width(cursor(th, true))
+	field := start + configLabelWidth // the text cursor's cell, in its own colour
+	for x := start; x < 80; x++ {
+		if c := buf.CellAt(x, 0); x != field && (c == nil || !sameColor(c.Style.Bg, band)) {
+			t.Errorf("cell %d of %q is off the band", x, ansi.Strip(line))
+		}
+	}
+}

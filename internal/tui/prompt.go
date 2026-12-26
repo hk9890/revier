@@ -1,10 +1,13 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
+	"os/exec"
 	"slices"
 	"strings"
 
+	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -118,25 +121,39 @@ func typedView(in textinput.Model, width int, style func(lipgloss.Style) lipglos
 	return inputView(in)
 }
 
-// clipboardMsg is what the clipboard holds, read for a ctrl+v on the screen
-// from.
+// clipboardMsg is what the clipboard holds, read for a ctrl+v in a text field.
+// errands is Model.errands at that press.
 type clipboardMsg struct {
-	from screen
-	text string
-	err  error
+	errands int
+	text    string
+	err     error
 }
 
-// readClipboard reads the clipboard for a ctrl+v on the screen from. A text
-// field reads it on ctrl+v too, but hands its answer to the surface as a
-// message of its own type, which no field but the project query was given. That
-// message is text, or an error.
-func readClipboard(from screen) tea.Cmd {
+// typeIn is a text field of a screen after a press. ctrl+v reads the clipboard,
+// and its text comes back as a paste of the terminal does. The field's own read
+// answers with a message of a type only the field knows, which no screen hands
+// it.
+func typeIn(in textinput.Model, msg keyPress, errands int) (textinput.Model, tea.Cmd) {
+	if key.Matches(msg, in.KeyMap.Paste) {
+		return in, readClipboard(errands)
+	}
+	return in.Update(msg.input())
+}
+
+// readClipboard reads the clipboard through the field's own read, whose answer
+// is the text, or an error. The tool that reads it ends with a failure where
+// the clipboard is empty or holds no text, and its own words are lost.
+func readClipboard(errands int) tea.Cmd {
 	return func() tea.Msg {
 		answer := textinput.Paste()
-		if err, failed := answer.(error); failed {
-			return clipboardMsg{from: from, err: err}
+		err, failed := answer.(error)
+		if !failed {
+			return clipboardMsg{errands: errands, text: fmt.Sprint(answer)}
 		}
-		return clipboardMsg{from: from, text: fmt.Sprint(answer)}
+		if _, exited := errors.AsType[*exec.ExitError](err); exited {
+			err = errors.New("the clipboard holds no text")
+		}
+		return clipboardMsg{errands: errands, err: err}
 	}
 }
 

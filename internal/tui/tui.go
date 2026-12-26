@@ -1245,9 +1245,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.errands++
 		return m.keyIn(pastedText(msg.Content))
 	case clipboardMsg:
-		// The screen can have closed since the press: its field is gone, and no
-		// other one was meant.
-		if m.screen != msg.from {
+		// A press or a click since then can have moved the cursor to another
+		// field, or closed the screen: the text was meant for the field it was
+		// asked in.
+		if m.errands != msg.errands {
 			return m, nil
 		}
 		if msg.err != nil {
@@ -1470,9 +1471,6 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 		return m.openLogs()
 	}
 	if s := m.screen; s != nil {
-		if msg.String() == "ctrl+v" {
-			return m, readClipboard(s)
-		}
 		return m.take(s.key(m.surface(), msg))
 	}
 	if key.Matches(msg, m.keys.Filter) {
