@@ -387,6 +387,45 @@ func TestNamesCutAlikeLeaveTheOthersTheirCut(t *testing.T) {
 	}
 }
 
+// Each name of a column keeps the part that tells it apart: one pair that the
+// cut in the middle draws alike changes the cut of that pair alone, and a pair
+// that shares its start and its end too shows where it differs.
+func TestNoTwoNamesOfAColumnReadAlike(t *testing.T) {
+	wide := []string{"デプロイ・ステージング・東京・監視", "デプロイ・ステージング・大阪・監視"}
+	for _, tc := range []struct {
+		names []string
+		width int
+		want  []string
+	}{
+		{
+			[]string{"test-unit-watch", "test-e2e-watch", "deploy-to-staging", "deploy-to-production", "logs"}, detailNameWidth,
+			[]string{"test-uni…", "test-e2e…", "dep…aging", "dep…ction", "logs"},
+		},
+		{
+			[]string{"integration-tests-api-watch", "integration-tests-web-watch", "integration-tests-api-serve", "integration-tests-web-serve"}, detailNameWidth,
+			[]string{"…api-wat…", "…web-wat…", "…api-ser…", "…web-ser…"},
+		},
+		{[]string{"collector-of-metrics-a-in-production", "collector-of-metrics-b-in-production"}, detailNameWidth, []string{"…a-in-pr…", "…b-in-pr…"}},
+		{wide, 13, nil},
+	} {
+		c := columnOf(tc.names, tc.width)
+		drawn := map[string]string{}
+		for i, name := range tc.names {
+			got := ansi.Strip(c.cell(name, lipgloss.NewStyle(), lipgloss.NewStyle()))
+			if other, ok := drawn[got]; ok {
+				t.Errorf("%s and %s both read %q", other, name, got)
+			}
+			drawn[got] = name
+			if w := lipgloss.Width(got); w != c.width {
+				t.Errorf("%s = %q, %d cells wide, want %d", name, got, w, c.width)
+			}
+			if tc.want != nil && strings.TrimSpace(got) != tc.want[i] {
+				t.Errorf("%s = %q, want %q", name, got, tc.want[i])
+			}
+		}
+	}
+}
+
 // The mark that ends a cut text takes the style of the text it ends, so a
 // cut name on a selected row keeps its colour and the row's background.
 func TestEllipsisMarksTheCutInTheTextsStyle(t *testing.T) {
