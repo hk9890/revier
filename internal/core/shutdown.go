@@ -571,6 +571,23 @@ func (cs Closed) Counts() (closed, open, failed int) {
 	return closed, open, failed
 }
 
+// Summary counts what the steps came to, as "3 closed · 1 failed · 2 not
+// reached": notReached is how many steps of the plan a cancel left, which are
+// open too. A count of zero is left out, the closed ones aside.
+func (cs Closed) Summary(notReached int) string {
+	closed, open, failed := cs.Counts()
+	summary := fmt.Sprintf("%d closed", closed)
+	for _, c := range []struct {
+		n    int
+		what string
+	}{{open, "still open"}, {failed, "failed"}, {notReached, "not reached"}} {
+		if c.n > 0 {
+			summary += fmt.Sprintf(" · %d %s", c.n, c.what)
+		}
+	}
+	return summary
+}
+
 // Pending is how many steps were asked to close and were still listed at the
 // last listing: after a cancel, each may yet close.
 func (cs Closed) Pending() int {

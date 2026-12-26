@@ -479,8 +479,8 @@ func openReason(r core.RestoreResult) string {
 // shutdownEnd is the curtain's end of a full shutdown: closed is what it
 // closed, unreached what a cancel left.
 func shutdownEnd(closed core.Closed, unreached int, cancelled bool) curtain.End {
-	n, open, failed := closed.Counts()
-	summary := summarize(fmt.Sprintf("%d closed", n), tally{open, "still open"}, tally{failed, "failed"}, tally{unreached, "not reached"})
+	_, open, failed := closed.Counts()
+	summary := closed.Summary(unreached)
 	switch {
 	case cancelled:
 		return curtain.End{Title: "Shutdown cancelled", Summary: summary}
@@ -542,7 +542,7 @@ func failedEnd(cancelled bool, err error) curtain.End {
 	return curtain.End{Title: "Shutdown failed", Summary: err.Error()}
 }
 
-// tally is a count of steps and what came of them.
+// tally is a count of a restore's steps or agents and what came of them.
 type tally struct {
 	n    int
 	word string

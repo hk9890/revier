@@ -130,7 +130,9 @@ runs and what came of it. No key other
 than ctrl+c and no click does anything until it ends, except under
 [the popup's curtain](#the-popup). After ctrl+c the TUI stays open, to show
 what was done and what was not reached; see
-[Shut everything down](projects.md#shut-everything-down).
+[Shut everything down](projects.md#shut-everything-down). On a terminal too
+narrow for the pane, the result names each project that has something left; when
+it is longer than the screen, the page keys scroll it.
 
 While a shutdown or a close runs, wait until it ends;
 [After a full shutdown](#after-a-full-shutdown) says what follows. A ctrl+c

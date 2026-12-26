@@ -454,7 +454,10 @@ func TestAProjectShutdownStartsNoSecondSurveyAndStaysUp(t *testing.T) {
 	if after != nil {
 		t.Error("the shutdown's answer returned a command, want none: the timer's survey shows the result")
 	}
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "project-01 is shut down: closed 1.") || strings.Contains(body, "safe to leave") || strings.Contains(body, "revier quits") {
+	if sub := lines(m)[2]; !strings.Contains(sub, "project-01 is shut down") {
+		t.Errorf("subtitle = %q, want the project said to be shut down", sub)
+	}
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Closed 1.") || strings.Contains(body, "safe to leave") || strings.Contains(body, "revier quits") {
 		t.Errorf("rows = %q, want the result and no quit", body)
 	}
 	if sd := shutDownOnRecord(t, root); sd != nil {
@@ -662,7 +665,7 @@ func TestConfirmLeavesOpenWhatTheRecheckCannotRead(t *testing.T) {
 	if all, _ := session.List(root); len(all) != 0 {
 		t.Errorf("sessions = %d, want no save for a shutdown that closed nothing", len(all))
 	}
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "closed 0, 1 still open") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "0 closed · 1 still open") {
 		t.Errorf("rows = %q, want the step left open", body)
 	}
 	if plan := pane(m); !strings.Contains(plan, "no server running") {

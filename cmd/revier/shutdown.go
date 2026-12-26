@@ -181,15 +181,17 @@ func cmdShutdown(ctx context.Context, a *app, args []string) error {
 			_, _ = fmt.Fprintf(a.out, "%-*s  %-*s  %s\n", pw, r.Project, nw, r.Name(), r.Note())
 		}
 	}
-	n, open, failed := closed.Counts()
-	_, _ = fmt.Fprintf(a.out, "closed %d, %d still open\n", n, open)
+	_, open, failed := closed.Counts()
 	// A cancel that came after the last step was walked left no step
 	// unreached; it can only have ended the wait, which is said when
 	// something was still open then.
-	walkedAll := closed.Walked()
-	left := len(plan) - walkedAll
+	walkedAll, left := closed.Walked(), 0
+	if cancelled {
+		left = len(plan) - walkedAll
+	}
+	_, _ = fmt.Fprintln(a.out, closed.Summary(left))
 	switch {
-	case cancelled && left > 0:
+	case left > 0:
 		_, _ = fmt.Fprintf(a.out, "cancelled: %s not reached\n", core.Count(left, "step"))
 		if n := closed.Pending(); n > 0 {
 			_, _ = fmt.Fprintf(a.out, "%s asked to close may still close\n", core.Count(n, "step"))
@@ -200,7 +202,7 @@ func cmdShutdown(ctx context.Context, a *app, args []string) error {
 	if failed > 0 {
 		return fmt.Errorf("%s did not close", core.Count(failed, "step"))
 	}
-	if open > 0 || (cancelled && left > 0) {
+	if open > 0 || left > 0 {
 		return errShutdownIncomplete
 	}
 	_, _ = fmt.Fprintln(a.out, shutdownDone(only, scope))

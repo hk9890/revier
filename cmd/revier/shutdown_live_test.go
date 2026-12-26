@@ -42,7 +42,7 @@ func TestShutdownSavesThenClosesEverything(t *testing.T) {
 	}
 
 	out := capture(t, "shutdown")
-	if !strings.Contains(out, "saved: 1 project, 2 targets") || !strings.Contains(out, "closed 2, 0 still open") {
+	if !strings.Contains(out, "saved: 1 project, 2 targets") || !strings.Contains(out, "2 closed\n") {
 		t.Errorf("shutdown printed %q, want the save and both targets closed", out)
 	}
 	if got := workspaces(t); got != "" {
