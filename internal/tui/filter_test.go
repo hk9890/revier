@@ -726,3 +726,53 @@ func TestASpaceInASearchIsText(t *testing.T) {
 		t.Errorf("expression = %q, want nothing chosen", e)
 	}
 }
+
+// Under a search that finds nothing no row is under the cursor, so alt+x turns
+// nothing: the key open before the search is not on the screen.
+func TestAltXUnderASearchWithNoResultChangesNothing(t *testing.T) {
+	m, _ := taggedWorld(t, "")
+	m, _ = press(m, "alt+f")
+	m, _ = press(m, " ")
+	want := filterExpression(m)
+	m = typeInto(m, "zzz")
+	m, _ = press(m, "alt+x")
+	if e := filterExpression(m); e != want || !strings.Contains(e, "type=private") {
+		t.Errorf("expression = %q after alt+x with no row, want %q", e, want)
+	}
+	m = typeInto(clearField(m), "lang=go")
+	m, _ = press(m, "alt+x")
+	if e := filterExpression(m); !strings.Contains(e, "type=private and lang!=go") {
+		t.Errorf("expression = %q, want alt+x to leave out the value found", e)
+	}
+}
+
+// The footer of the filter screen names no key that does nothing where the
+// cursor is: on a clause no key holds, with no tag at all, and under a search
+// that finds nothing.
+func TestTheFilterFooterNamesOnlyKeysThatAct(t *testing.T) {
+	m, _ := taggedWorld(t, "lang=go or type=private")
+	m, _ = press(m, "alt+f")
+	m, _ = press(m, "shift+tab")
+	if f := footer(m); !strings.Contains(f, "space remove") || strings.Contains(f, "alt+x") {
+		t.Errorf("footer = %q on a clause, want space and no alt+x", f)
+	}
+
+	configRoot(t, "")
+	_, _, c, projects := world(t, 1)
+	bare := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
+	bare, _ = press(bare, "alt+f")
+	if f := footer(bare); strings.Contains(f, "space") || strings.Contains(f, "alt+x") || !strings.Contains(f, "enter apply") {
+		t.Errorf("footer = %q with no tag, want neither space nor alt+x", f)
+	}
+
+	m, _ = taggedWorld(t, "lang!=go")
+	m, _ = press(m, "alt+f")
+	m = typeInto(m, "zzz")
+	if f := strings.TrimSpace(footer(m)); f != "esc end the search · ctrl+c quit" {
+		t.Errorf("footer = %q under a search with no result, want the two keys that act", f)
+	}
+	m = typeInto(clearField(m), "lang=go")
+	if f := footer(m); !strings.Contains(f, "enter choose") || !strings.Contains(f, "alt+x is ·") {
+		t.Errorf("footer = %q on a value of a key that is not, want alt+x to say is", f)
+	}
+}

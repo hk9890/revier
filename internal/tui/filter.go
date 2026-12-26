@@ -474,7 +474,7 @@ func (fs *filterScreen) flipAt(entries []tagEntry, at *tagValueRow) {
 		if fs.searching() {
 			fs.openOn(entries, *at)
 		}
-	case fs.entry < len(entries):
+	case !fs.searching() && fs.entry < len(entries):
 		fs.flip(entries[fs.entry].key, nil)
 	}
 }
@@ -630,26 +630,35 @@ func (fs *filterScreen) help(sf surface) []key.Binding {
 	}
 	entries := fs.tagEntries(sf)
 	rows := fs.rows(entries)
-	if fs.searching() {
-		return []key.Binding{helpKey("enter", "choose"), helpKey("↑↓", "tags"), helpKey(flipKey, "is not"), helpKey("esc", "end the search"), k.Quit}
-	}
-	space := helpKey("space", "choose")
-	if other := fs.entry - len(entries); other >= 0 && other < len(fs.facets.Other) {
-		space = helpKey("space", "remove")
-	} else if fs.row < len(rows) {
-		if c, _ := fs.facets.Choice(rows[fs.row].key); c.Has(rows[fs.row].value, rows[fs.row].unset) {
+	space, flip := helpKey("space", "choose"), helpKey(flipKey, "is not")
+	onRow := fs.row < len(rows)
+	if onRow {
+		r := rows[fs.row]
+		c, _ := fs.facets.Choice(r.key)
+		if c.Has(r.value, r.unset) {
 			space = helpKey("space", "remove")
 		}
-	}
-	flip := helpKey(flipKey, "is not")
-	if fs.entry < len(entries) {
-		if c, _ := fs.facets.Choice(entries[fs.entry].key); c.Not {
+		if c.Not {
 			flip = helpKey(flipKey, "is")
 		}
 	}
+	if fs.searching() {
+		out := []key.Binding{helpKey("esc", "end the search"), k.Quit}
+		if onRow {
+			out = append([]key.Binding{helpKey("enter", "choose"), helpKey("↑↓", "tags"), flip}, out...)
+		}
+		return out
+	}
 	// tab stands over the key column, and alt+e and the clear key on the
 	// expression's line, so the footer keeps its room for the rest.
-	return []key.Binding{space, helpKey("enter", "apply"), helpKey(saveFilterKey, "save"), flip, helpKey("esc", "cancel"), k.Quit}
+	out := []key.Binding{helpKey("enter", "apply"), helpKey(saveFilterKey, "save"), helpKey("esc", "cancel"), k.Quit}
+	switch other := fs.entry - len(entries); {
+	case onRow:
+		out = append([]key.Binding{space}, slices.Insert(out, 2, flip)...)
+	case other >= 0 && other < len(fs.facets.Other):
+		out = append([]key.Binding{helpKey("space", "remove")}, out...)
+	}
+	return out
 }
 
 // now is the filter the screen shows: the choices, or the expression typed,
