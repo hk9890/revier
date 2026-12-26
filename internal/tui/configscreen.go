@@ -468,7 +468,11 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 		tform()
 	}
 
-	cs.tagsScreen(sf, &b, heading, row, hover)
+	under := func(lines string) {
+		b.WriteString(lines + "\n")
+		at = strings.Count(b.String(), "\n") - 1
+	}
+	cs.tagsScreen(sf, &b, heading, under, row, hover)
 	return b.String(), top, at
 }
 

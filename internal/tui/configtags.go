@@ -113,8 +113,9 @@ func filterProblemNote(typed string) error {
 }
 
 // tagsScreen is the Tags section, drawn with row as the screen's other
-// sections are. hover is the row under the pointer.
-func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, heading func(string), row func(r int, label, value, note string, isKey bool), hover int) {
+// sections are. under draws lines that belong to the row before them, and
+// keeps them in view with it. hover is the row under the pointer.
+func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, heading, under func(string), row func(r int, label, value, note string, isKey bool), hover int) {
 	th, w := sf.theme, sf.list
 	heading(screenHeading(th, "Tags", w))
 	typed := func(r int, value, note string) (string, string) {
@@ -124,14 +125,24 @@ func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, heading func(
 		return value, note
 	}
 	value, note := typed(cs.filterRow(sf), plain.Line(cs.filter), "the tag filter revier starts with")
-	// While the filter is typed, what does not parse is said on each key in
-	// the note's place, as the filter screen says it, not only on Enter.
+	// While the filter is typed, what does not parse is said on each key, as
+	// the filter screen says it, not only on Enter: in the note's place, or
+	// under the row where that has no room for it.
+	problem := ""
 	if cs.text.Focused() && cs.row == cs.filterRow(sf) {
 		if err := filterProblemNote(cs.text.Value()); err != nil {
-			value, note = typedSettingNote(th, cs.text, err.Error(), th.Attention, w)
+			problem = err.Error()
 		}
 	}
+	valueAt := lipgloss.Width(cursor(th, true)) + configLabelWidth
+	_, beside := typedWidth(w-valueAt, problem)
+	if beside {
+		value, note = typedSettingNote(th, cs.text, problem, th.Attention, w)
+	}
 	row(cs.filterRow(sf), "Filter", value, note, false)
+	if problem != "" && !beside {
+		under(hang(strings.Repeat(" ", valueAt), problem, w, th.Attention))
+	}
 	if sf.tagDocErr != nil {
 		b.WriteString(hang("  ", sf.tagDocErr.Error(), w, th.Attention) + "\n")
 		return
