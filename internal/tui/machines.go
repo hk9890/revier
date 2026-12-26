@@ -132,7 +132,7 @@ func (d hostDelegate) Render(w io.Writer, m list.Model, index int, item list.Ite
 		}
 		return s
 	}
-	head := cursor(th, sel) + th.Remote.Render(th.Glyphs.Remote) + " "
+	head := cursor(th, sel) + style(th.Remote).Render(th.Glyphs.Remote+" ")
 	// One blank cell before the divider; a name longer than its room ends in
 	// an ellipsis.
 	room := m.Width() - lipgloss.Width(head) - 1

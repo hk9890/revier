@@ -242,6 +242,29 @@ func TestAMachineOnAnotherVersionIsAWarning(t *testing.T) {
 	}
 }
 
+// The band of the selected row runs under the machine's icon too, on the
+// machines and on the ssh hosts, and the icon of a row that is not selected has
+// none.
+func TestTheSelectionRunsUnderTheMachinesIcon(t *testing.T) {
+	inColour(t)
+	th := theme.Default()
+	m, _ := machinesWorld(t, twoMachines, "Host router\nHost switch\n", nil)
+	m = step(resize(m, 120, 20), "alt+r")
+	icon := th.Glyphs.Remote + " "
+	for _, name := range []string{"machines", "ssh hosts"} {
+		if name == "ssh hosts" {
+			m = step(m, "alt+n")
+		}
+		list := listColumn(m)
+		if !strings.Contains(list, th.OnSelection(th.Remote).Render(icon)) {
+			t.Errorf("%s =\n%q\nwant the icon of the selected row on its band", name, list)
+		}
+		if !strings.Contains(list, th.Remote.Render(icon)) {
+			t.Errorf("%s =\n%q\nwant the icon of another row with no band", name, list)
+		}
+	}
+}
+
 // "new" offers the hosts of the ssh configuration that are not on the list,
 // without this machine. Enter writes the host to config.toml at once, with
 // the file's comments kept, and the machine is on the list, asked as the
