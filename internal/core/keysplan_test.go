@@ -579,6 +579,10 @@ func TestUninstallDoesNotRefuseAConfigurationDisagreement(t *testing.T) {
 func TestUninstallRemovesAShortcutOnAMisspelledKey(t *testing.T) {
 	w := hosttest.NewKeyWriter("gnome", hosttest.Custom("<Alt>spcae", `sh -lc "revier popup"`, "revier-picker"))
 	c := &core.Core{KeyBinder: w}
+	report, err := c.KeyReport(t.Context(), nil, "alt+space")
+	if err != nil || len(report.Orphaned) != 1 || report.Orphaned[0].Status != core.KeyInert {
+		t.Errorf("orphaned = %+v, %v, want the shortcut, inert", report.Orphaned, err)
+	}
 	plan, err := c.PlanUninstallKeys(t.Context(), nil, "alt+space")
 	if err != nil {
 		t.Fatalf("PlanUninstallKeys: %v", err)

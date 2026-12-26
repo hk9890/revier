@@ -544,8 +544,8 @@ var kittyKey = map[string]string{
 	"_": "underscore", "|": "bar", "*": "star", "[": "left_bracket", "]": "right_bracket",
 }
 
-// kittyKeyAlias is every kitty key name the core's chord parser does not
-// read, in the spelling it reads. kitty's own aliases go here too.
+// kittyKeyAlias is every kitty name of a canonical key that the core's chord
+// parser does not read, in the spelling it reads. kitty's own aliases go here too.
 var kittyKeyAlias = map[string]string{
 	"pgdn": "page_down", "arrowup": "up", "arrowdown": "down", "arrowleft": "left",
 	"arrowright": "right", "del": "delete", "left_bracket": "[", "right_bracket": "]",

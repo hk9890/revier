@@ -30,9 +30,9 @@ const (
 	KeyActive KeyStatus = "active"
 	// KeyStale: revier holds it, but runs something else. An older install.
 	KeyStale KeyStatus = "stale"
-	// KeyInert: revier's entry is in the desktop's store but switched off, so
-	// nothing happens on a press. Invisible in the settings UI, which is why
-	// it is reported.
+	// KeyInert: revier's entry is in the desktop's store but switched off, or
+	// on a key the desktop has no name for, so nothing happens on a press.
+	// Invisible in the settings UI, which is why it is reported.
 	KeyInert KeyStatus = "inert"
 	// KeyTaken: some other shortcut holds it.
 	KeyTaken KeyStatus = "taken"
@@ -70,7 +70,8 @@ type KeyReport struct {
 	// Rows is one entry per chord revier wants, whether or not it holds it.
 	Rows []KeyRow `json:"rows"`
 	// Orphaned is every chord revier holds and no longer wants: what an
-	// earlier install left behind after a target was renamed or removed.
+	// earlier install left behind after a target was renamed or removed, or on
+	// a key the desktop has no name for.
 	Orphaned []KeyRow `json:"orphaned,omitempty"`
 }
 
@@ -361,7 +362,8 @@ func builtinNames(holders []revier.Binding) []string {
 
 // orphans are revier's own shortcuts on chords revier no longer wants: what a
 // rename or a deleted target leaves behind. Without this block they are
-// invisible, and they still fire.
+// invisible, and they still fire, but for one on a misspelled key, which the
+// desktop reads as none.
 func orphans(bindings []revier.Binding, wanted []KeyRow) []KeyRow {
 	want := map[Chord]bool{}
 	for _, w := range wanted {
@@ -377,7 +379,7 @@ func orphans(bindings []revier.Binding, wanted []KeyRow) []KeyRow {
 			continue
 		}
 		status := KeyActive
-		if !b.Enabled {
+		if _, err := ParseChord(b.Chord); err != nil || !b.Enabled {
 			status = KeyInert
 		}
 		out = append(out, KeyRow{

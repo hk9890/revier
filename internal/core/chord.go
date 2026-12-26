@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
+	"unicode"
+	"unicode/utf8"
 )
 
 // One chord already has three spellings in this repository:
@@ -187,14 +190,22 @@ var keysyms = sync.OnceValue(func() map[string]bool {
 	return out
 })
 
-// unicodeKeysym is the name of a keysym that has none of its own: its
-// character's code point.
-var unicodeKeysym = regexp.MustCompile(`^u[0-9a-f]{4,6}$`)
+// numbered reports whether k is a key by its number, as GNOME reads one: u and
+// the code point of a character, or 0x and a key code.
+func numbered(k string) bool {
+	if code, ok := strings.CutPrefix(k, "0x"); ok {
+		n, err := strconv.ParseUint(code, 16, 32)
+		return err == nil && n > 0
+	}
+	point, ok := strings.CutPrefix(k, "u")
+	n, err := strconv.ParseUint(point, 16, 32)
+	return ok && err == nil && n <= unicode.MaxRune && utf8.ValidRune(rune(n)) && !unicode.IsControl(rune(n))
+}
 
 // named reports whether GNOME has a name for the key k, as canonicalKey
 // lowercased it. GNOME reads a media key without its XF86 too.
 func named(k string) bool {
-	return gnomeKey[k] != "" || keysyms()[k] || keysyms()["xf86"+k] || unicodeKeysym.MatchString(k)
+	return gnomeKey[k] != "" || keysyms()[k] || keysyms()["xf86"+k] || numbered(k)
 }
 
 // canonicalKey is the one spelling of a key. A key GNOME has no name for is
