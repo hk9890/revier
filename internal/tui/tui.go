@@ -1124,13 +1124,19 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case assistedMsg:
-		m.err = fail("assist", "", msg.err)
+		if msg.err != nil {
+			m.err = fail("assist", "", msg.err)
+		}
 		return m, m.reloadAssisted()
 	case actedMsg:
 		// The timer's next survey shows the result. Starting one here would
 		// add a second survey-tick chain that never ends. An activation wrote
 		// where it landed through the ledger, so the surface takes state in.
-		m.err = msg.err
+		// One that ended well says nothing of another press's failure, which
+		// stays until the next key.
+		if msg.err != nil {
+			m.err = msg.err
+		}
 		m.takeState()
 		// A press that brought a target or an agent to the front is done
 		// with the popup: it leaves the screen, and with it the refresh. A

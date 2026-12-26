@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -189,5 +190,39 @@ func TestTheConfigScreenRefusesACommandItCannotWrite(t *testing.T) {
 				t.Errorf("config.toml changed:\n%s", got)
 			}
 		})
+	}
+}
+
+// Two presses can be out at once. The one that ends well says nothing of the
+// other: the failure stays in the footer until the next key.
+func TestATargetThatEndsWellKeepsTheErrorOfALaterPress(t *testing.T) {
+	c, _, _ := commandWorld()
+	c.Run = func(_ context.Context, argv []string, _ string) error {
+		if argv[0] == "broken" {
+			return errors.New("exit status 3")
+		}
+		return nil
+	}
+	projects := hosttest.Prepare([]revier.Project{{Name: "work", Path: "/p/work", Targets: []revier.Target{
+		{Name: "slow", Command: &revier.Command{Run: []string{"slow"}}},
+		{Name: "docs", Command: &revier.Command{Run: []string{"broken"}}},
+	}}})
+	m := refreshed(t, c, projects, emptyState(t))
+	m, _ = press(m, "alt+t")
+	m, slow := press(m, "enter")
+	m, _ = press(m, "down")
+	m, broken := press(m, "enter")
+
+	m = run(m, broken)
+	if f := footer(m); !strings.Contains(f, "go failed: work") {
+		t.Fatalf("footer = %q, want the failure", f)
+	}
+	m = run(m, slow)
+	if f := footer(m); !strings.Contains(f, "go failed: work") {
+		t.Errorf("footer = %q after the other target ended well, want the failure kept", f)
+	}
+	m, _ = press(m, "down")
+	if f := footer(m); strings.Contains(f, "failed") {
+		t.Errorf("footer = %q after a key, want the failure gone", f)
 	}
 }
