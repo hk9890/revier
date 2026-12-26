@@ -73,7 +73,7 @@ func termIncludeNote(r core.TermKeyReport) string {
 // that wins over revier's.
 func termRowNote(r core.TermKeyReport, row core.TermKeyRow) string {
 	if row.Status == core.TermKeyRefused {
-		return "refused: " + row.Refused + " is on it, and the desktop takes the press first"
+		return row.Refused + " is on it, and the desktop takes the press first"
 	}
 	var notes []string
 	if row.ViewOnly {
@@ -116,7 +116,11 @@ func printTermPlan(w io.Writer, before, plan core.TermKeyPlan, sub string, dryRu
 		for i, row := range r.Rows {
 			mark, note := termKeyLine(before.Report.Rows[i], plan, dryRun)
 			if more := termRowNote(r, row); more != "" {
-				note += "; " + more
+				between := "; "
+				if row.Status == core.TermKeyRefused {
+					between = ": "
+				}
+				note += between + more
 			}
 			_, _ = fmt.Fprintf(tw, "  %s %s\t%s\t%s\n", mark, row.Chord, row.Opens, note)
 		}

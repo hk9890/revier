@@ -1415,6 +1415,13 @@ func saysMore(m tui.Model) bool {
 	return strings.HasSuffix(all[len(all)-2], "↓ more")
 }
 
+// targetSection is the lines of a settings screen's Targets section.
+func targetSection(m tui.Model) []string {
+	_, section, _ := strings.Cut(screen(m), " Targets ─")
+	section, _, _ = strings.Cut(section, " Tags ─")
+	return strings.Split(section, "\n")[1:]
+}
+
 // leftAction is what the left button does: go down, move held, or come up.
 type leftAction int
 

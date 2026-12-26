@@ -121,7 +121,7 @@ func TestListDefaultFilterWithoutADefaultFails(t *testing.T) {
 	for _, cfgText := range []string{"", "[filter]\ndefault = \"type=\"\n"} {
 		a := filterApp(t, cfgText)
 		err := cmdList(t.Context(), a, []string{"--default-filter"})
-		if err == nil || !strings.Contains(err.Error(), "[filter] default") || !strings.Contains(err.Error(), "config.toml") {
+		if err == nil || !strings.Contains(err.Error(), "[filter] default") || !strings.Contains(err.Error(), "config.toml") || strings.Contains(err.Error(), "filter: at") {
 			t.Errorf("config %q: list --default-filter: err = %v, want [filter] default of config.toml named", cfgText, err)
 		}
 	}

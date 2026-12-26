@@ -69,7 +69,9 @@ with `stow --restow`.
   `map --when-focus-on var:in_tmux ctrl+shift+t ...` for windows that run
   tmux, or an old map of yours that runs `revier agent new` or `revier shell
   new`: delete that one. `revier setup status` names each such map by its
-  line.
+  line. On Print or a media key, write your map with kitty's name of the key,
+  such as `print_screen`: kitty does not run one by the name `Print` where
+  revier has the key.
 - Which terminal keys revier refuses or leaves out is in
   [`[terminal]`](../configuration.md#terminal).
 - A shell tab starts in the directory of the window you pressed the key in,
