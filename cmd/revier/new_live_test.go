@@ -7,14 +7,18 @@
 package main
 
 import (
+	"context"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/testenv"
 )
 
@@ -32,30 +36,6 @@ func fileScratch(t *testing.T) (root, workdir string) {
 	// It lists its agents at once, as the survey asks, and runs on as an agent.
 	testenv.Tool(t, "claude", `[ "$1" = agents ] && echo '[]' && exit; exec sleep 300`)
 	return os.Getenv("REVIER_CONFIG_HOME"), workdir
-}
-
-func gitIn(t *testing.T, dir string, args ...string) {
-	t.Helper()
-	c := exec.Command("git", args...)
-	c.Dir = dir
-	if out, err := c.CombinedOutput(); err != nil {
-		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
-	}
-}
-
-// bareRepo is a bare repository with one commit in it.
-func bareRepo(t *testing.T) string {
-	t.Helper()
-	work, repo := t.TempDir(), filepath.Join(t.TempDir(), "origin.git")
-	gitIn(t, "", "init", "-q", "--bare", repo)
-	gitIn(t, "", "clone", "-q", repo, work)
-	if err := os.WriteFile(filepath.Join(work, "README"), []byte("hello\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	gitIn(t, work, "add", "README")
-	gitIn(t, work, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "one")
-	gitIn(t, work, "push", "-q", "origin", "HEAD")
-	return repo
 }
 
 // A checkout with an origin: `revier new` in it writes a project named after
@@ -156,17 +136,30 @@ func TestAFailedOpenKeepsTheProjectItCreatedAndSaysSo(t *testing.T) {
 	}
 }
 
-// A project whose directory is not on this machine is cloned from its
-// git_url, and then opened.
-func TestOpenClonesAMissingDirectory(t *testing.T) {
+// goneProject is the project gone, whose directory is not on this machine and
+// whose git_url is a bare repository, and an app that has read it.
+func goneProject(t *testing.T) (*app, core.Project) {
+	t.Helper()
 	root, workdir := fileScratch(t)
 	path := filepath.Join(t.TempDir(), "checkouts", "gone")
-	body := strings.ReplaceAll(projectTOML, "%PATH%", path)
-	body = "git_url = \"" + bareRepo(t) + "\"\n" + body
+	body := "git_url = \"" + bareRepo(t) + "\"\n" + strings.ReplaceAll(projectTOML, "%PATH%", path)
 	if err := os.WriteFile(filepath.Join(config.ProjectsDir(root), "gone.toml"), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(workdir)
+	a, err := newApp(t.Context(), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := a.project("gone")
+	return a, p
+}
+
+// A project whose directory is not on this machine is cloned from its
+// git_url, and then opened.
+func TestOpenClonesAMissingDirectory(t *testing.T) {
+	_, p := goneProject(t)
+	path := p.Path
 
 	out := capture(t, "open", "gone")
 	if _, err := os.Stat(filepath.Join(path, "README")); err != nil {
@@ -174,6 +167,84 @@ func TestOpenClonesAMissingDirectory(t *testing.T) {
 	}
 	if !strings.HasPrefix(out, "gone:") {
 		t.Errorf("open printed %q, want the workspace opened after the clone", out)
+	}
+}
+
+// The clone outlives the command's time limit, and what follows it has one of
+// its own.
+func TestACloneIsNotCutByTheCommandsTimeLimit(t *testing.T) {
+	a, p := goneProject(t)
+	spent, cancel := context.WithTimeout(t.Context(), 0)
+	defer cancel()
+	runs := 0
+	err := a.onCheckout(spent, io.Discard, func(ctx context.Context) error {
+		if runs++; runs == 1 {
+			return core.MissingCheckout{Project: p}
+		}
+		if _, limited := ctx.Deadline(); ctx.Err() != nil || !limited {
+			t.Errorf("the context after the clone: err %v, limited %v; want a new limit", ctx.Err(), limited)
+		}
+		return nil
+	})
+	if err != nil || runs != 2 {
+		t.Fatalf("err = %v after %d runs, want two and no error", err, runs)
+	}
+	if _, err := os.Stat(filepath.Join(p.Path, "README")); err != nil {
+		t.Errorf("no clone: %v", err)
+	}
+}
+
+// A project whose file goes or names another directory while git runs is
+// cloned, and nothing starts.
+func TestAProjectThatMovedDuringItsCloneStartsNothing(t *testing.T) {
+	for name, change := range map[string]func(file, path string) error{
+		"gone": func(file, _ string) error { return os.Remove(file) },
+		"moved": func(file, path string) error {
+			body, err := os.ReadFile(file)
+			if err != nil {
+				return err
+			}
+			return os.WriteFile(file, []byte(strings.ReplaceAll(string(body), path, path+"-new")), 0o644)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, p := goneProject(t)
+			runs := 0
+			err := a.onCheckout(t.Context(), io.Discard, func(context.Context) error {
+				runs++
+				if err := change(p.File, p.Path); err != nil {
+					t.Fatal(err)
+				}
+				return core.MissingCheckout{Project: p}
+			})
+			if err == nil || !strings.Contains(err.Error(), "is cloned to "+p.Path) || !strings.Contains(err.Error(), "nothing started") || runs != 1 {
+				t.Errorf("err = %v after %d runs, want the clone said and nothing started", err, runs)
+			}
+		})
+	}
+}
+
+// revier open does not start in a checkout that another revier still clones: it
+// waits for that clone, and opens what it left.
+func TestOpenWaitsForTheCloneOfAnotherRevier(t *testing.T) {
+	a, p := goneProject(t)
+	release, _, err := a.core.Ledger.HoldClone(t.Context(), p.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(p.Path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var released atomic.Bool
+	time.AfterFunc(500*time.Millisecond, func() { released.Store(true); release(true) })
+	said, _ := stderrOf(t, func() error {
+		if got := capture(t, "open", "gone"); !strings.HasPrefix(got, "gone:") || !released.Load() {
+			t.Errorf("open printed %q, after the clone %v; want the workspace once the clone is done", got, released.Load())
+		}
+		return nil
+	})
+	if !strings.Contains(said, "another revier is cloning "+p.Path) {
+		t.Errorf("stderr = %q, want the wait said", said)
 	}
 }
 

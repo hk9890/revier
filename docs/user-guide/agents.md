@@ -177,7 +177,8 @@ kitty key, see [kitty](integrations/kitty.md).
 ### Start an agent in a project that is not open
 
 With `--no-focus`, a script or an agent can start an agent in any project whose
-checkout is on this machine:
+directory is on this machine or whose file has a
+[`git_url`](configuration.md#project-file):
 
 ```bash
 revier agent new -p shop --no-focus   # prints the address, and that shop:home was not open
@@ -187,6 +188,10 @@ The workspace starts with no window, and nothing takes the focus. The new agent
 is in a tab of its own, beside the tabs and the agent the workspace always opens
 with. Your next press on the project, or `revier open shop`, opens the window.
 `revier shutdown shop` ends it, as any open project.
+
+A missing directory is cloned first. That can take minutes, so run the command in
+the background from a script. For a repository that needs a password, set up a
+credential helper or an ssh agent.
 
 ## End an agent
 

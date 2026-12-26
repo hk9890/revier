@@ -202,7 +202,7 @@ func TestARefusedAgentStartsNoClosedProject(t *testing.T) {
 		"an unknown agent":            {req: core.TabRequest{Resume: core.Resume{Agent: "nobody"}}, want: "no agent named \"nobody\""},
 		"a conversation that is gone": {req: core.TabRequest{Resume: core.Resume{Session: "pruned"}}, want: "pruned cannot be resumed"},
 		"a directory that is gone":    {req: core.TabRequest{Dir: gone}, want: "--dir " + gone + ": not a directory"},
-		"a checkout to clone":         {edit: missing("https://example.invalid/demo"), want: "its checkout " + gone + " is missing; revier open demo clones it"},
+		"a checkout to clone":         {edit: missing("https://example.invalid/demo"), want: "its checkout " + gone + " is missing"},
 		"a checkout with no git_url":  {edit: missing(""), want: "its checkout " + gone + " is missing, and the project file records no git_url"},
 		"a home that is a window": {req: core.TabRequest{Target: "home"}, edit: func(p *revier.Project) {
 			p.Targets[0].Window = &revier.Realization{Launch: []string{"code"}, Match: revier.Match{Class: "^code$"}}
@@ -231,6 +231,80 @@ func TestARefusedAgentStartsNoClosedProject(t *testing.T) {
 				t.Errorf("opened %v and %v, want nothing", rt.Opened, view.wm.Opened)
 			}
 		})
+	}
+}
+
+// A missing checkout is the caller's to clone, and only once nothing else
+// refuses the agent.
+func TestAMissingCheckoutIsToCloneOnlyWhenNothingElseRefuses(t *testing.T) {
+	for name, tc := range map[string]struct {
+		req    core.TabRequest
+		gitURL string
+		clone  bool
+		dir    string // --dir, below the missing checkout
+	}{
+		"a directory in the checkout": {gitURL: "https://example.invalid/demo", clone: true, dir: "sub"},
+		"the same with no git_url":    {dir: "sub"},
+		"a directory beside it":       {gitURL: "https://example.invalid/demo", dir: "../sub"},
+		"an agent that can start":     {gitURL: "https://example.invalid/demo", clone: true},
+		"no git_url":                  {},
+		"an unknown agent":            {req: core.TabRequest{Resume: core.Resume{Agent: "nobody"}}, gitURL: "https://example.invalid/demo"},
+		"a conversation that is gone": {req: core.TabRequest{Resume: core.Resume{Session: "pruned"}}, gitURL: "https://example.invalid/demo"},
+		"the focus":                   {req: core.TabRequest{Target: "home"}, gitURL: "https://example.invalid/demo"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, rt, _, _ := closedDemo(t)
+			probe := resumable()
+			probe.Gone = []revier.SessionID{"pruned"}
+			c.Probes = []revier.AgentProbe{probe}
+			raw := placeProject(t, "demo").Project
+			raw.Path, raw.GitURL = filepath.Join(t.TempDir(), "gone"), tc.gitURL
+			req := tc.req
+			req.Kind, req.Project, req.NoFocus = unshown.Kind, unshown.Project, name != "the focus"
+			if tc.dir != "" {
+				req.Dir = filepath.Join(raw.Path, tc.dir)
+			}
+
+			_, err := c.PlaceTab(t.Context(), []core.Project{prepared(t, raw)}, req)
+			missing, ok := errors.AsType[core.MissingCheckout](err)
+			if err == nil || ok != tc.clone || ok && missing.Project.GitURL != tc.gitURL {
+				t.Errorf("err = %v, asks for a clone = %v; want %v", err, ok, tc.clone)
+			}
+			if len(rt.Opened) != 0 {
+				t.Errorf("opened %v, want nothing", rt.Opened)
+			}
+		})
+	}
+}
+
+// Nothing starts in a checkout that a clone of another revier still fills. A
+// workspace that is open is raised all the same.
+func TestNothingStartsInACheckoutBeingCloned(t *testing.T) {
+	c, rt, _, projects := closedDemo(t)
+	l := c.Ledger.(*hosttest.FakeLedger)
+	l.Filling = projects[0].Path
+	starts := map[string]func() error{
+		"a press": func() error { _, err := press(t.Context(), c, projects[0], "home"); return err },
+		"an agent": func() error {
+			req := unshown
+			req.Dir = filepath.Join(projects[0].Path, "not-yet-there")
+			_, err := c.PlaceTab(t.Context(), projects, req)
+			return err
+		},
+	}
+	for name, start := range starts {
+		if missing, ok := errors.AsType[core.MissingCheckout](start()); !ok || !missing.Filling {
+			t.Errorf("%s: err = %v, want the clone named", name, start())
+		}
+	}
+	if len(rt.Opened) != 0 {
+		t.Fatalf("opened %v, want nothing", rt.Opened)
+	}
+	l.Filling = ""
+	placeTab(t, c, projects, unshown)
+	l.Filling = projects[0].Path
+	if err := starts["a press"](); err != nil {
+		t.Errorf("a press on the open workspace: %v", err)
 	}
 }
 

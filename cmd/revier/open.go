@@ -5,14 +5,18 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strings"
 	"syscall"
 
 	usecase "github.com/hk9890/revier/internal/app"
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/procgroup"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -76,24 +80,22 @@ func (a *app) openProject(ctx context.Context, name string, attach bool) error {
 	if err != nil {
 		return err
 	}
-	home, _ := p.Home()
-	open, err := core.Open(p, func() (bool, error) {
-		return a.core.Running(ctx, p, home.Name)
-	})
-	if err != nil {
-		return err
-	}
-	if open == core.OpenClone {
-		if _, err := usecase.Clone(context.WithoutCancel(ctx), a.core.Ledger, p.Project, os.Stderr); err != nil {
+	var ref revier.TargetRef
+	err = a.onCheckout(ctx, os.Stderr, func(ctx context.Context) error {
+		p, _ = a.project(p.Name)
+		home, _ := p.Home()
+		open, err := core.Open(p, func() (bool, error) {
+			return a.core.Running(ctx, p, home.Name)
+		})
+		if err != nil {
 			return err
 		}
-		// The clone ran without a deadline. The host calls still need one,
-		// and the one set at startup may have been spent waiting for git.
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(context.Background(), commandWait)
-		defer cancel()
-	}
-	ref, _, err := a.goTarget(ctx, p, home.Name)
+		if open == core.OpenClone {
+			return core.MissingCheckout{Project: p}
+		}
+		ref, _, err = a.goTarget(ctx, p, home.Name)
+		return err
+	})
 	if err != nil {
 		return err
 	}
@@ -103,6 +105,52 @@ func (a *app) openProject(ctx context.Context, name string, attach bool) error {
 		}
 	}
 	_, _ = fmt.Fprintf(a.out, "%s: %s\n", p.Name, describe(ref))
+	return nil
+}
+
+// onCheckout runs start, and runs it again after each clone, or wait for
+// another's, that a core.MissingCheckout of it asks for. git's output goes to
+// out. The clone runs without a deadline. The host calls after it still need
+// one, and the one set at startup may have been spent waiting for git.
+func (a *app) onCheckout(ctx context.Context, out io.Writer, start func(context.Context) error) error {
+	for {
+		err := start(ctx)
+		missing, ok := errors.AsType[core.MissingCheckout](err)
+		if !ok {
+			return err
+		}
+		if err := a.clone(ctx, missing.Project, out); err != nil {
+			return err
+		}
+		after, cancel := context.WithTimeout(context.Background(), commandWait)
+		defer cancel()
+		ctx = after
+	}
+}
+
+// clone clones p, or waits for the clone of another revier, and reads the
+// project files again: a clone takes minutes, and p may be gone from them or
+// have moved since. An interrupt or a SIGTERM ends git or mise first and then
+// the command: the clone's lock holds until git has removed what it cloned.
+func (a *app) clone(ctx context.Context, p core.Project, out io.Writer) error {
+	ctx, stop := signal.NotifyContext(context.WithoutCancel(ctx), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	defer context.AfterFunc(ctx, procgroup.KillAll)()
+	if _, err := usecase.Clone(ctx, a.core.Ledger, p.Project, out); err != nil {
+		return err
+	}
+	_, projects, err := config.Load(a.cfgRoot)
+	if err != nil {
+		return err
+	}
+	if now, ok := core.ProjectNamed(projects, p.Name); !ok || now.Path != p.Path {
+		return fmt.Errorf("%s is cloned to %s, but no project %s has that directory now, so nothing started", p.Name, p.Path, p.Name)
+	}
+	a.projects = projects
+	// Last, as KillAll has run by then and refuses every later command.
+	if ctx.Err() != nil {
+		return fmt.Errorf("%s is cloned; interrupted before anything started", p.Name)
+	}
 	return nil
 }
 

@@ -28,8 +28,9 @@ Ask an agent
 Use an agent of the list, or add one. Of several, take the one whose activity
 fits, and ask the user where that does not decide. A project that is not open
 takes a new agent too: it starts with no window, and the user's next press shows
-it. Where its checkout is missing, give the user this command and stop:
-revier open <name>. It clones the checkout.
+it. A missing checkout is cloned first, which can take minutes: run that call in
+the background. git cannot ask for a password there. Where the clone fails,
+report what it printed, and give the user this command: revier open <name>.
   revier agent new --no-focus -p <name>    prints the address of the new agent,
                                            the <agent> of the lines below
   revier agent wait <agent> --until stopped --timeout 60

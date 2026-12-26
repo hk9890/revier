@@ -12,6 +12,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -72,6 +74,60 @@ func TestEnsureClonesAMissingDirectory(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "cloning") {
 		t.Errorf("output = %q, want the clone announced", out.String())
+	}
+}
+
+// git asks nobody for an Unattended caller: neither git nor ssh starts an
+// askpass program, whose dialog would wait on the desktop, and the clone fails
+// with git's reason. For the surface it may ask.
+func TestAnUnattendedCloneAsksNothing(t *testing.T) {
+	bare(t)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("LC_ALL", "C")
+	forge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("WWW-Authenticate", "Basic")
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	t.Cleanup(forge.Close)
+	for _, tc := range []struct {
+		out  io.Writer
+		asks bool
+	}{{checkout.Unattended{Writer: io.Discard}, false}, {io.Discard, true}} {
+		dir := t.TempDir()
+		t.Setenv("ASKED", dir)
+		// A credential helper that asks in a dialog of its own reads this variable.
+		t.Setenv("GIT_CONFIG_COUNT", "1")
+		t.Setenv("GIT_CONFIG_KEY_0", "credential.helper")
+		t.Setenv("GIT_CONFIG_VALUE_0", "!f() { echo \"$GCM_INTERACTIVE $(git config credential.interactive)\" > \"$ASKED/helper\"; }; f")
+		testenv.Tool(t, "askpass", "touch \"$ASKED/git\"\necho wrong")
+		testenv.Tool(t, "ssh", "echo \"$SSH_ASKPASS_REQUIRE\" > \"$ASKED/ssh\"\nexit 1")
+		t.Setenv("GIT_ASKPASS", "askpass")
+		ensure := func(url string) error {
+			_, err := checkout.Ensure(t.Context(), revier.Project{Name: "demo", Path: filepath.Join(t.TempDir(), "demo"), GitURL: url}, tc.out)
+			return err
+		}
+		err := ensure(forge.URL + "/demo.git")
+		if err == nil || !strings.Contains(err.Error(), "fatal:") {
+			t.Errorf("out %T: err = %v, want git's reason", tc.out, err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "git")); (err == nil) != tc.asks {
+			t.Errorf("out %T: git asked = %v, want %v", tc.out, err == nil, tc.asks)
+		}
+		helper, err := os.ReadFile(filepath.Join(dir, "helper"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if never := strings.TrimSpace(string(helper)) == "never false"; never == tc.asks {
+			t.Errorf("out %T: the credential helper was told %q", tc.out, helper)
+		}
+		_ = ensure("git@example.invalid:demo.git")
+		b, err := os.ReadFile(filepath.Join(dir, "ssh"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if never := strings.TrimSpace(string(b)) == "never"; never == tc.asks {
+			t.Errorf("out %T: ssh told to ask never = %v, want %v", tc.out, never, !tc.asks)
+		}
 	}
 }
 

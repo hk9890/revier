@@ -14,6 +14,7 @@ import (
 	"time"
 
 	usecase "github.com/hk9890/revier/internal/app"
+	"github.com/hk9890/revier/internal/checkout"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/internal/plain"
@@ -55,7 +56,8 @@ usage:
              without --dir, --panel starts them in the project too,
              not in the panel's directory
   --no-focus leave the focus where it is, and print the new agent's address;
-             start a workspace that is not open, with no window
+             start a workspace that is not open, with no window, and
+             clone a missing checkout
   --force    with close, close an agent that is working or waiting for an
              answer
 
@@ -72,7 +74,10 @@ workspace's window, when it does not have the focus, still shows the new tab.
 A workspace that is not open is refused without --no-focus. With it, the
 workspace starts with no window, with the tabs and the agent of its layout
 beside the new agent, and a line on stderr says so; the next revier open shows
-it. A project whose checkout is missing is refused: revier open clones it.
+it. A missing checkout is cloned first, from the git_url of the project file:
+that can take minutes, and git's output goes to stderr. git cannot ask for a
+password or a host key there, and the command fails where it would: revier open
+in a terminal lets it ask. A clone that another revier runs is waited for.
 With --panel in a window that is no project's open workspace, it opens what
 [terminal] outside says: a plain shell tab beside the window, the agent in
 the window's directory, or nothing. An agent that cannot be focused is ended
@@ -634,15 +639,19 @@ func cmdAgentNew(out io.Writer, args []string) error {
 // agentTab opens an agent tab, started as r says, where the core places it.
 // With noFocus, it leaves the focus where it is and prints the address the new
 // agent answers to: the caller is a script, which has nothing else to find it
-// by. A workspace it had to start is named on stderr. A --panel no workspace
-// holds resumes nothing, and says so.
+// by. A checkout it had to clone and a workspace it had to start are named on
+// stderr. A --panel no workspace holds resumes nothing, and says so.
 func (a *app) agentTab(ctx context.Context, project, panel, dir string, r core.Resume, noFocus bool) error {
 	req, err := tabRequest(revier.PanelAgent, project, panel, dir)
 	if err != nil {
 		return err
 	}
 	req.Resume, req.NoFocus, req.Outside = r, noFocus, a.cfg.OutsideKey(r.Agent)
-	placed, err := a.core.PlaceTab(ctx, a.projects, req)
+	var placed core.PlacedTab
+	err = a.onCheckout(ctx, checkout.Unattended{Writer: os.Stderr}, func(ctx context.Context) (err error) {
+		placed, err = a.core.PlaceTab(ctx, a.projects, req)
+		return err
+	})
 	if placed.Address != "" {
 		_, _ = fmt.Fprintln(a.out, placed.Address)
 	}

@@ -402,6 +402,66 @@ func TestACorruptStateFileIsLogged(t *testing.T) {
 	})
 }
 
+// One clone holds a path's lock at a time, however the path is written, and
+// Cloning sees it without taking it. A wait ends with its context.
+func TestHoldCloneHoldsOnePath(t *testing.T) {
+	f := ledger.File{Root: t.TempDir()}
+	if f.Cloning("/src/demo") {
+		t.Error("Cloning = true before any clone")
+	}
+	release, unfinished, err := f.HoldClone(t.Context(), "/src/demo")
+	if err != nil || unfinished {
+		t.Fatalf("unfinished = %v, err = %v; want a first clone", unfinished, err)
+	}
+	if !f.Cloning("/src/demo/") || f.Cloning("/src/other") {
+		t.Errorf("Cloning = %v, and %v of another path; want true and false", f.Cloning("/src/demo/"), f.Cloning("/src/other"))
+	}
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, _, err := f.HoldClone(ended, "/src/demo"); !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v, want the wait to end with its context", err)
+	}
+	release(false)
+	if f.Cloning("/src/demo") {
+		t.Error("Cloning = true after the release")
+	}
+	for _, want := range []bool{true, false} {
+		release, unfinished, err := f.HoldClone(t.Context(), "/src/demo")
+		if err != nil || unfinished != want {
+			t.Errorf("unfinished = %v, err = %v; want %v", unfinished, err, want)
+		}
+		release(true)
+	}
+}
+
+// A lock file on a full disk still locks.
+func TestHoldCloneLocksAFileItCannotWrite(t *testing.T) {
+	f := ledger.File{Root: t.TempDir()}
+	release, _, err := f.HoldClone(t.Context(), "/src/demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release(true)
+	files, err := filepath.Glob(filepath.Join(f.Root, "clone-locks", "*"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("lock files = %v, %v; want one", files, err)
+	}
+	if err := os.Remove(files[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/dev/full", files[0]); err != nil {
+		t.Fatal(err)
+	}
+	release, _, err = f.HoldClone(t.Context(), "/src/demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release(true)
+	if !f.Cloning("/src/demo") {
+		t.Error("Cloning = false while the lock is held")
+	}
+}
+
 // One press holds a project's lock at a time. A wait ends with its context,
 // another project is not held back, and a release frees the lock.
 func TestHoldPressHoldsOneProject(t *testing.T) {

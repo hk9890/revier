@@ -162,6 +162,17 @@ func Lock(ctx context.Context, path string, mode os.FileMode) (f *os.File, waite
 	}
 }
 
+// Locked reports, without a wait, whether a holder of Lock has the lock on
+// path. It makes no file, and does not stand in the way of another call.
+func Locked(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	return errors.Is(syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB), syscall.EWOULDBLOCK)
+}
+
 // Unlock releases the lock Lock took on f and closes f. The close alone does
 // not release it while a program that was given f keeps it open.
 func Unlock(f *os.File) {
