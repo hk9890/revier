@@ -62,7 +62,7 @@ type projectScreen struct {
 	formAt   int                // the target the form changes, or one past the last for a new one
 	dropping bool               // whether the tag or target under the cursor waits on a y to be deleted
 	hints    map[string]string  // what each tag edit suggests means, as tags.md says it
-	lines    map[int]int        // the row drawn on each body line, for a click
+	lines    map[int]int        // the row drawn on each body line, for a click and a page key
 }
 
 func newProjectScreen(th theme.Theme) projectScreen {
@@ -332,7 +332,7 @@ func (ps *projectScreen) writeTags(sf surface, set []core.Tag, remove []string) 
 	p, _ := core.ProjectNamed(sf.projects, ps.name)
 	written, err := config.WriteTags(p.File, set, remove, sf.usable)
 	if err != nil {
-		return outcome{err: notWritten(p.File, err)}
+		return outcome{err: notWritten(err, p.File)}
 	}
 	return ps.took(sf, written)
 }
@@ -355,7 +355,7 @@ func (ps *projectScreen) saveField(sf surface, f projectField, value string) out
 	p, _ := core.ProjectNamed(sf.projects, ps.name)
 	written, err := config.SetProjectValue(p.File, projectFieldKeys[f], value, sf.usable)
 	if err != nil {
-		return outcome{err: notWritten(p.File, err)}
+		return outcome{err: notWritten(err, p.File)}
 	}
 	return ps.took(sf, written)
 }
@@ -380,7 +380,7 @@ func (ps *projectScreen) rename(sf surface, to revier.ProjectName) outcome {
 	}
 	written, err := app.RenameProject(sf.core, sf.configRoot, sf.stateRoot, v, sf.settled, to, sf.usable)
 	if err != nil {
-		return outcome{err: notWritten(config.ProjectFile(sf.configRoot, to), err)}
+		return outcome{err: notWritten(err, p.File, config.ProjectFile(sf.configRoot, to))}
 	}
 	return ps.took(sf, written)
 }
@@ -392,7 +392,7 @@ func (ps *projectScreen) took(sf surface, p core.Project) outcome {
 	ps.name = p.Name
 	text, err := config.ReadProject(p.File, sf.usable)
 	if err != nil {
-		res.err = notWritten(p.File, err)
+		res.err = notWritten(err, p.File)
 		return res
 	}
 	ps.text = text
@@ -421,7 +421,7 @@ func (ps *projectScreen) saveTarget(sf surface, edit config.TargetEdit) outcome 
 	p, _ := core.ProjectNamed(sf.projects, ps.name)
 	written, err := config.SaveProjectTarget(p.File, ps.tform.was, edit, sf.usable)
 	if err != nil {
-		return outcome{err: notWritten(p.File, err)}
+		return outcome{err: notWritten(err, p.File)}
 	}
 	res := ps.took(sf, written)
 	if res.err != nil {
@@ -457,7 +457,7 @@ func (ps *projectScreen) drop(sf surface, msg keyPress) outcome {
 	p, _ := core.ProjectNamed(sf.projects, ps.name)
 	written, err := config.RemoveProjectTarget(p.File, ps.text.Targets[i].Target.Name, sf.usable)
 	if err != nil {
-		return outcome{err: notWritten(p.File, err)}
+		return outcome{err: notWritten(err, p.File)}
 	}
 	res := ps.took(sf, written)
 	if res.err != nil {

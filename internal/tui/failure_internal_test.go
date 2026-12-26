@@ -37,7 +37,7 @@ func TestARefusedWriteLeavesTheFileToTheLogs(t *testing.T) {
 		file + ": not written: no home":                    "not written: no home",
 		file + " is a link to /dotfiles/demo.toml":         file + " is a link to /dotfiles/demo.toml",
 	} {
-		err := notWritten(file, errors.New(text))
+		err := notWritten(errors.New(text), "/cfg/projects/other.toml", file)
 		if got, _ := short(err, true); got != want {
 			t.Errorf("footer = %q, want %q", got, want)
 		}

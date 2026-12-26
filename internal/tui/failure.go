@@ -40,30 +40,32 @@ func failSaid(err error) error {
 	return &failed{err: err, said: true}
 }
 
-// unwritten is a refused write to a file the screen names already. The footer's
-// line is too short for the file's path and the reason, so it shows the reason;
+// unwritten is a refused write to files the screen names already. The footer's
+// line is too short for a file's path and the reason, so it shows the reason;
 // Error keeps the path, for the logs.
 type unwritten struct {
-	file string
-	err  error
+	err   error
+	files []string
 }
 
 func (u *unwritten) Error() string { return u.err.Error() }
 func (u *unwritten) Unwrap() error { return u.err }
 
-// reason is the error's text without the file's path in front of the reason.
+// reason is the error's text without a file's path in front of the reason.
 func (u *unwritten) reason() string {
 	text := u.err.Error()
-	for _, lead := range []string{"", "not written: "} {
-		if rest, ok := strings.CutPrefix(text, lead+u.file+": "); ok {
-			return lead + rest
+	for _, file := range u.files {
+		for _, lead := range []string{"", "not written: "} {
+			if rest, ok := strings.CutPrefix(text, lead+file+": "); ok {
+				return lead + rest
+			}
 		}
 	}
 	return text
 }
 
-// notWritten is why a write to file was refused.
-func notWritten(file string, err error) error { return &unwritten{file: file, err: err} }
+// notWritten is why a write to files was refused.
+func notWritten(err error, files ...string) error { return &unwritten{err: err, files: files} }
 
 // refused reports an error that is a refusal and not a failure: a target with
 // no host here or no such target, a project with no home, a tab no runtime

@@ -47,7 +47,7 @@ type configScreen struct {
 	filter    string                      // [filter] default as config.toml holds it
 	text      textinput.Model             // the default filter or a tag's description, while it is typed
 	described *catalogRow                 // the tag whose description text holds; nil for the default filter
-	lines     map[int]int                 // the row drawn on each body line, for a click
+	lines     map[int]int                 // the row drawn on each body line, for a click and a page key
 	headings  map[int]bool                // the body lines a section's heading is drawn on
 	placeForm bool                        // a form was opened, and has not been drawn since
 	reading   bool                        // the wheel, or Up on the first row, scrolled the body: it stays where the user put it until the cursor moves
@@ -276,7 +276,7 @@ func (cs *configScreen) set(table, key string, value any) error {
 // unknown one.
 func (cs *configScreen) write(write func(root string) error) error {
 	if err := write(cs.root); err != nil {
-		return notWritten(config.File(cs.root), err)
+		return notWritten(err, config.File(cs.root))
 	}
 	cs.readProblems()
 	return nil
