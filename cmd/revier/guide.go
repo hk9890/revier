@@ -14,7 +14,7 @@ Find
   revier list --match <word>             the projects a word names
   revier list --agents --json [<name>]   agents: address, name, status,
                                          activity, session, dir, and message:
-                                         what its last turn ended on, in a line
+                                         what it does or ended on, in a line
   revier list --json <name>              one project: .[0].project.path and
                                          .git_url; .[0].path_exists is false
                                          where it is not cloned; .[0].home is
