@@ -199,7 +199,7 @@ func TestNoPanelIsReadBeforeThePaneChoosesAmongEquals(t *testing.T) {
 	if len(rt.ScreenReads) != 0 || m.MirrorAsked() != 0 {
 		t.Fatalf("reads = %v, asked = %d before the pane chose, want none", rt.ScreenReads, m.MirrorAsked())
 	}
-	if body := pane(m); !strings.Contains(body, "reading...") {
+	if body := pane(m); !strings.Contains(body, "reading…") {
 		t.Errorf("pane = %q, want the mirror pending", body)
 	}
 	m = m.Said().Mirrored()
@@ -312,7 +312,7 @@ func TestTheScreenOfTheAgentThePaneCursorLeftIsNotShownUnderTheNext(t *testing.T
 		shownAgent{status: revier.StatusIdle, screen: "second agent's screen"})
 	m, _ = press(m, "tab")
 	m, _ = press(m, "up")
-	if body := pane(m); strings.Contains(body, "second agent's screen") || !strings.Contains(body, "reading...") {
+	if body := pane(m); strings.Contains(body, "second agent's screen") || !strings.Contains(body, "reading…") {
 		t.Errorf("pane shows the screen of the agent the cursor left:\n%s", body)
 	}
 }

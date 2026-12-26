@@ -41,9 +41,9 @@ type Theme struct {
 	Match       lipgloss.Style // the letters of a name the filter matched
 	Accent      lipgloss.Style // the filter mark, the text cursor, the tag expression on the filter button and on the filter screen, the icon of the project revier builds in, the done part of the curtain's progress bar, and what the filter screen chooses: a chosen value's box and a key's choice
 	Cursor      lipgloss.Style // the selected row, and the curtain's button
-	Hover       lipgloss.Style // the row or button under the pointer: a band, or an underline in 16 colours and in none
+	Hover       lipgloss.Style // the row, the button or the query field without the focus under the pointer: a band, or an underline in 16 colours and in none
 	ProjectName lipgloss.Style // a project or target name, an agent's harness in a close plan, an agent's name in a pause plan, a program that reports its state, a session's name, a log line's message, what a key does in a hint, the filter button's label, the agent pane's copy buttons' glyph, a tag value on the filter screen, and the tag a search there finds, and a tag expression that does not parse
-	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, the status of a project whose clone runs, a step that changes nothing or is only planned, a step a walk runs, waits for or skipped, the line that counts the projects a cut plan leaves out and what they hold, a text field's placeholder and suggestion, the word none in place of a value that is not set on a settings row and in a form, the words in place of a description a tag has none of on the config screen, the hint where a list is empty, why a session was saved, a note the footer shows in place of its keys, the note of a clone that runs in front of them, why a pause plan skips an agent, the pause button of an agent it cannot ask, the pause choice of a confirm that asks no agent, a tag value on the filter screen that no project has under the other choices, with its count, the name of this machine on the bar, and the state of its own row among the machines
+	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, the status of a project whose clone runs, a step that changes nothing or is only planned, a step a walk runs, waits for or skipped, the line that counts the projects a cut plan leaves out and what they hold, a text field's placeholder and suggestion, the word none in place of a value that is not set on a settings row and in a form, the words in place of a description a tag has none of on the config screen, the hint where a list is empty, why a session was saved, a note the footer shows in place of its keys, the note of a clone that runs in front of them, why a pause plan skips an agent, the word of the pause button of an agent it cannot ask, the pause choice of a confirm that asks no agent, a tag value on the filter screen that no project has under the other choices, with its count, the name of this machine on the bar, and the state of its own row among the machines
 	Path        lipgloss.Style // a project path, the note of a settings row, what a program reports it does, an agent's harness in a pause plan, a closed project's hollow mark, a session's ID, an agent's address, model, mention and conversation id in the agent pane, the steps of a plan under a confirm too narrow for the pane, and the dot between two key hints, or a hint and a count or a note
 	PathMissing lipgloss.Style // a path whose directory does not exist, a project file that does not load (its row note and its reason in the pane), a target the configuration refuses (its state in the pane, its reason on the project and config screens), a step that left something as it was, why a close step's agents could not be read, and the line that says a folder is not there
 	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does, what tags.md says a tag means, the message a pause types, the line of the pane, the body or the curtain that says more is below, and a step's name and the count of steps on the curtain
@@ -66,8 +66,8 @@ type Theme struct {
 	// lifts are the dim greys as the selected row draws them, a step or two
 	// up its ladder: on the band they would be the hardest text on the
 	// screen to read, and the selected row is the one being read. The dim
-	// name's lift stays under the text colour, so a stopped project's name
-	// still differs from an open one's there.
+	// name's lift stays under the text colour, except in latte, so a stopped
+	// project's name still differs from an open one's there.
 	lifts []lift
 }
 
@@ -285,9 +285,13 @@ func Lookup(name, glyphs string) (Theme, error) {
 // then a dim name, a note, a label and an open mark, then a name. The first
 // step is the one nearest a WCAG AA contrast on the flavour's base. The dim
 // step is two above it: one step up, a dim name and the path under it were
-// too close to read as two greys. A light flavour's greys are paler than its
-// text, so its ladder starts two steps further up, and its accents are taken
-// towards its text: a pale green on a pale ground does not read.
+// too close to read as two greys. Frappe's first step is one further up, in true
+// colour alone: in 256 and in 16 colours it falls on a teal, the hue of an agent
+// at rest. Its dim step stays, one step above the path: a stopped project's name
+// must differ from an open one's more than from the path under it. A light
+// flavour's greys are paler than its text, so its ladder starts two steps
+// further up, and its accents are taken towards its text: a pale green on a pale
+// ground does not read.
 //
 // A terminal of 16 or 256 colours can show two of these as one. An accent
 // that falls on a grey is taken less far towards the text, and keeps the
@@ -317,8 +321,12 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 		return false
 	}
 	first := 1
+	if f.Name() == "frappe" && p == colorprofile.TrueColor {
+		first = 2
+	}
+	dim := 3
 	if f.Name() == "latte" {
-		first = 3
+		first, dim = 3, 4
 		text, _ := colorful.Hex(f.Text().Hex)
 		accent = func(col catppuccin.Color) lipgloss.Style {
 			a, _ := colorful.Hex(col.Hex)
@@ -355,8 +363,6 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 	if sameColor(match.GetForeground(), red.GetForeground()) {
 		match = fg(f.Text()).Bold(true).Underline(true)
 	}
-	// A dim name, a note and a label are a step under the text colour.
-	dim := min(first+2, len(ladder)-2)
 	lifts := []lift{
 		{from: c(step(first)), to: c(step(first + 2))},
 		{from: c(step(dim)), to: c(step(dim + 1))},
@@ -491,11 +497,11 @@ func sameColor(a, b color.Color) bool {
 	return ar == br && ag == bg && ab == bb && aa == ba
 }
 
-// OnHover is a style as it renders inside the row or button the pointer is
-// on. It is a step below the selection: while the pointer moves, two rows can
-// be lit at once - the one the keys act on and the one the pointer is over -
-// and which of them Enter means has to be readable at a glance. A key press
-// puts the pointer out until it moves again.
+// OnHover is a style as it renders inside the row, button or query field the
+// pointer is on. It is a step below the selection: while the pointer moves, two
+// rows can be lit at once - the one the keys act on and the one the pointer is
+// over - and which of them Enter means has to be readable at a glance. A key
+// press puts the pointer out until it moves again.
 func (t Theme) OnHover(s lipgloss.Style) lipgloss.Style {
 	return s.Inherit(t.Hover)
 }

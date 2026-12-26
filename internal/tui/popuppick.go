@@ -116,7 +116,7 @@ func (m *Model) takeAgentPick() tea.Cmd {
 	}
 	if len(keys) == 0 {
 		if m.pick.surveyed {
-			return m.endPick(fmt.Errorf("no agent holds %s", plain.Line(m.pick.Agent)))
+			return m.endPick(fmt.Errorf("no open agent has the session or the address %s", plain.Line(m.pick.Agent)))
 		}
 		return nil
 	}

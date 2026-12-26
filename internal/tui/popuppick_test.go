@@ -112,7 +112,7 @@ func TestAPickOfNoAgentIsSaid(t *testing.T) {
 	m := pickWorld(t)
 	m, _ = update(m, tui.Picked(core.PopupPick{Agent: "s-gone"}))
 	m = survey(m)
-	if f := footer(m); !strings.Contains(f, "no agent holds s-gone") {
+	if f := footer(m); !strings.Contains(f, "no open agent has the session or the address s-gone") {
 		t.Errorf("footer = %q, want the pick that found nothing said", f)
 	}
 	if q := query(m); strings.Contains(q, "filter agents") {
@@ -127,7 +127,7 @@ func TestAPressDropsAPickStillWaiting(t *testing.T) {
 	m, _ = update(m, tui.Picked(core.PopupPick{Agent: "s-later"}))
 	m, _ = press(m, "down")
 	m = survey(m)
-	if f := footer(m); strings.Contains(f, "no agent holds") {
+	if f := footer(m); strings.Contains(f, "s-later") {
 		t.Errorf("footer = %q, want the dropped pick said nowhere", f)
 	}
 }
