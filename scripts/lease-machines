@@ -226,14 +226,23 @@ both_on_one_project() {
 	is "$me: with terminals of its own" "$(at $me "live | wc -w")" 3
 }
 
+# restore <me> <other> <session>, and after the checks of it explain, which
+# prints what the restore said and its exit status when one of them failed.
+restore() {
+	failed_before=$fails
+	said=$(at "$1" "revier --on $2 session restore $3; echo \"exit status \$?\"")
+}
+explain() { [ "$fails" = "$failed_before" ] || printf 'the restore said:\n%s\n' "$said" | sed 's/^/     /'; }
+
 save_and_restore() {
 	local me=$1 o=$2
 	at $me "revier --on $o open alpha; revier --on $o open beta" >/dev/null
 	at $me "revier --on $o session save --name e2e" >/dev/null
 	at $me "revier --on $o shutdown --force" >/dev/null; sleep 1
-	at $me "revier --on $o session restore e2e" >/dev/null
+	restore "$me" "$o" e2e
 	within 10 "$me: a restore opens both here" "$o: alpha,$o: beta" $me shown
 	within 3 "$me: the project the save was made on has the focus" "$o: beta" $me front
+	explain
 	nothing_shows $o "$me"; nothing_runs $me "$me"
 }
 
@@ -366,9 +375,10 @@ a_reboot_there() {
 	ssh -F "$(cfg "$(lease $o)")" -o ControlPath="$work/%C" -O exit "$(lease $o)" 2>/dev/null
 	werft --json reboot "$(lease $o)" >/dev/null 2>&1; at $o 'gnome_wait' >/dev/null
 	# Whether hc or the line ended first decides whether the windows are still here.
-	at $me "revier --on $o session restore reboot" >/dev/null
+	restore "$me" "$o" reboot
 	within 15 "a restore from here brings both back" "$o: alpha,$o: beta" $me shown
 	is "one window each" "$(at $me "wctl list --json | jq '[.[]|select(.title|startswith(\"$o: \"))]|length'")" 2
+	explain
 	a=$(at $me "panel '$o: beta' 0 0")
 	within 5 "and they are live" yes $me "$(answers $me "$o: beta" $a up)"
 	nothing_shows $o "$me"
