@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -542,9 +543,9 @@ func barCell(t *testing.T, m tui.Model) (x, y int) {
 // scratch directory lists every directory above it and draws the screen for
 // each character.
 func pathInto(m tui.Model, path string) tui.Model {
-	last := len(path) - 1
-	m, _ = update(m, tea.PasteMsg{Content: path[:last]})
-	return typeInto(m, path[last:])
+	_, last := utf8.DecodeLastRuneInString(path)
+	m, _ = update(m, tea.PasteMsg{Content: path[:len(path)-last]})
+	return typeInto(m, path[len(path)-last:])
 }
 
 // typeInto types text into the screen's field, a rune at a time. A path that is

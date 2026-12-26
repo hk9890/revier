@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -745,18 +746,19 @@ func TestADoubleClickOnAScrolledSettingsScreenOpensItsRow(t *testing.T) {
 		},
 	} {
 		for _, height := range []int{12, 14, 16} {
-			scrolled := ""
+			var scrolled []string
 			for notches := range 12 {
 				m := resize(open(), 80, height)
 				for range notches {
 					m = wheel(m, 5, tea.MouseWheelDown)
 				}
-				// A notch past the end leaves the screen as the last one did.
-				before := screen(m)
-				if before == scrolled {
+				// A notch past the end leaves the rows as the last one did. The
+				// line over them names the file, another one for each model.
+				if slices.Equal(rows(m), scrolled) {
 					break
 				}
-				scrolled = before
+				scrolled = rows(m)
+				before := screen(m)
 				if !strings.Contains(before, "add a target") {
 					continue
 				}

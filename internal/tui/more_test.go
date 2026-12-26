@@ -71,12 +71,14 @@ func TestTheCursorsRowIsInViewOverTheMark(t *testing.T) {
 		for _, h := range []int{6, 7, 8, 9, 12, 24} {
 			short := resize(open(), 80, h)
 			for _, key := range []string{"down", "up"} {
+				got := []string{cursorOn(short)}
+				for range len(want[key]) - 1 {
+					short, _ = press(short, key)
+					got = append(got, cursorOn(short))
+				}
 				for i, line := range want[key] {
-					if i > 0 {
-						short, _ = press(short, key)
-					}
-					if got := cursorOn(short); got != line {
-						t.Errorf("%s at 80x%d, press %d of %s: the cursor's line is %q, want %q", name, h, i, key, got, line)
+					if got[i] != line {
+						t.Errorf("%s at 80x%d, press %d of %s: the cursor's line is %q, want %q", name, h, i, key, got[i], line)
 						break
 					}
 				}

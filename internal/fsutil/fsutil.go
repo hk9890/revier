@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+	"testing"
 	"time"
 )
 
@@ -24,8 +25,11 @@ var flush = (*os.File).Sync
 // SkipFlush leaves the flush to disk out of every later write of this process.
 // It is for a test binary (testenv.Run): a test reads its files back through
 // the kernel that wrote them, so no test sees the flush, and each one waits
-// for the disk.
+// for the disk. Any other program that calls it panics.
 func SkipFlush() {
+	if !testing.Testing() {
+		panic("fsutil.SkipFlush outside a test")
+	}
 	flush = func(*os.File) error { return nil }
 }
 
