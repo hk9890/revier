@@ -216,6 +216,33 @@ func targetIndex(targets []revier.Target, t revier.Target) int {
 	return slices.IndexFunc(targets, func(have revier.Target) bool { return reflect.DeepEqual(have, t) })
 }
 
+// filesChanged is a press that found config.toml changed since the surface read
+// it, as a write refused for it: the files are read again, so the next try is
+// over what they hold.
+type filesChanged struct{}
+
+func (filesChanged) apply(m *Model) tea.Cmd { return m.reloadFiles() }
+
+// targetsRefused is a write of the shared targets that failed with err. changed
+// is what the footer says where the file changed since it was read.
+func targetsRefused(err error, changed string) outcome {
+	if errors.Is(err, config.ErrTargetsChanged) {
+		return outcome{err: errors.New(changed), then: filesChanged{}}
+	}
+	return outcome{err: err}
+}
+
+// changedUnderForm is what to do about a config.toml that changed while the
+// form was open: the edit is kept where its target is still as the form read it.
+func (cs *configScreen) changedUnderForm() string {
+	if cfg, err := config.Read(cs.root); err == nil {
+		if _, ok := cs.tform.sharedAt(config.ListTargets(cfg.Targets)); ok {
+			return "config.toml changed elsewhere; Enter tries again"
+		}
+	}
+	return "config.toml changed; Esc and open the form again"
+}
+
 // saveTarget writes the form's target, and hands back the shared targets and
 // the projects loaded again with it. A target changed that left config.toml
 // is not written, and the form stays.
@@ -240,7 +267,7 @@ func (cs *configScreen) saveTarget(sf surface, edit config.TargetEdit) outcome {
 		return err
 	})
 	if err != nil {
-		return outcome{err: err}
+		return targetsRefused(err, cs.changedUnderForm())
 	}
 	cs.tform = targetForm{}
 	cs.row = int(configRows) + i
@@ -270,8 +297,7 @@ func (cs *configScreen) dropTarget(sf surface, msg keyPress) outcome {
 		return err
 	})
 	if err != nil {
-		res.err = err
-		return res
+		return targetsRefused(err, "config.toml changed; nothing is deleted")
 	}
 	res.then = configWritten{targets: &written}
 	return res
@@ -480,6 +506,13 @@ func (f targetForm) target() (revier.Target, []int, error) {
 	t.Home = f.home
 	if t.Name == "" {
 		return t, nil, errors.New("a target needs a name")
+	}
+	// The write judges a shared target by the projects that take it, and none
+	// takes a key that each of them overrides.
+	if t.Key != "" && t.Key != f.base.Key {
+		if _, err := core.ParseChord(t.Key); err != nil {
+			return t, nil, err
+		}
 	}
 	var panels []revier.PanelSpec
 	var from []int

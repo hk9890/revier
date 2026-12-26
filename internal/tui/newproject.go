@@ -364,11 +364,6 @@ func (s *createScreen) submitField(sf surface) outcome {
 	return res
 }
 
-// filesChanged is a config.toml that is no longer the one the surface read.
-type filesChanged struct{}
-
-func (filesChanged) apply(m *Model) tea.Cmd { return m.reloadFiles() }
-
 // submit is Enter in a field that holds something, under cfg.
 func (s *createScreen) submit(sf surface, cfg *config.Config) outcome {
 	if _, err := s.refusal(sf.projects, cfg.Targets, cfg.Inherited()); err != nil {

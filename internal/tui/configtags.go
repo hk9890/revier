@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -37,6 +38,20 @@ func (cs *configScreen) tagRow(sf surface) (catalogRow, bool) {
 	return rows[i], true
 }
 
+// tagIndex is the row of a tag, or -1 where the screen lists it no more.
+func (cs *configScreen) tagIndex(sf surface, tag catalogRow) int {
+	if sf.tagDocErr != nil {
+		return -1
+	}
+	i := slices.IndexFunc(sf.catalog(), func(r catalogRow) bool {
+		return r.key == tag.key && r.value == tag.value && r.isValue == tag.isValue
+	})
+	if i < 0 {
+		return -1
+	}
+	return cs.filterRow(sf) + 1 + i
+}
+
 // lastRow is the screen's last row: the last tag, or the default filter.
 func (cs *configScreen) lastRow(sf surface) int {
 	if sf.tagDocErr != nil {
@@ -55,6 +70,13 @@ func (cs *configScreen) startText(sf surface, value string, described *catalogRo
 	return cs.text.Focus()
 }
 
+// endText closes the field. A description whose tag was gone had a row of its
+// own, and the cursor goes to the last one left.
+func (cs *configScreen) endText(sf surface) {
+	cs.text.Blur()
+	cs.row = min(cs.row, cs.lastRow(sf))
+}
+
 // textKey is a press while the default filter or a description is typed.
 // Enter writes it, and a refusal keeps it typed with its reason in the
 // footer; Esc leaves it as it was.
@@ -63,11 +85,12 @@ func (cs *configScreen) textKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
-	case key.Matches(msg, sf.keys.Back):
-		cs.text.Blur()
+	case key.Matches(msg, sf.keys.Back),
+		key.Matches(msg, sf.keys.Enter) && cs.text.Value() == cs.opened:
+		cs.endText(sf)
 		return res, nil
-	case key.Matches(msg, sf.keys.Enter) && cs.text.Value() == cs.opened:
-		cs.text.Blur()
+	case key.Matches(msg, sf.keys.Enter) && sf.tagDocErr == nil && cs.row > cs.lastRow(sf):
+		res.err = fmt.Errorf("%s is gone; Esc drops the text", cs.described.word())
 		return res, nil
 	case key.Matches(msg, sf.keys.Enter):
 		typed := strings.TrimSpace(cs.text.Value())
@@ -123,9 +146,24 @@ func filterProblemNote(typed string) error {
 func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, heading, under func(string), row func(r int, label, value, note string, isKey bool), hover int) {
 	th, w := sf.theme, sf.list
 	heading(screenHeading(th, "Tags", w))
+	var tags []catalogRow
+	if sf.tagDocErr == nil {
+		tags = sf.catalog()
+	}
+	labels, column := tagLabels(tags, w)
+	// The tag described is not listed: its field stands under the list, with the
+	// tag's whole name.
+	gone := ""
+	if cs.text.Focused() && cs.row > cs.lastRow(sf) {
+		gone = plain.Line(cs.described.word())
+		column = max(column, min(lipgloss.Width(gone)+2, w/3))
+	}
+	// What a settings row leaves its value, less what the label column of this
+	// section takes over the others'.
+	typedW := w - (column - configLabelWidth)
 	typed := func(r int, value, note string) (string, string) {
 		if cs.text.Focused() && cs.row == r {
-			return typedSetting(th, cs.text, note, w)
+			return typedSetting(th, cs.text, note, typedW)
 		}
 		return value, note
 	}
@@ -139,36 +177,61 @@ func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, heading, unde
 			problem = err.Error()
 		}
 	}
-	valueAt := lipgloss.Width(cursor(th, true)) + configLabelWidth
+	valueAt := lipgloss.Width(cursor(th, true)) + column
 	_, beside := typedWidth(w-valueAt, problem)
 	if beside {
-		value, note = typedSettingNote(th, cs.text, problem, th.Attention, w)
+		value, note = typedSettingNote(th, cs.text, problem, th.Attention, typedW)
 	}
-	row(cs.filterRow(sf), "Filter", value, note, false)
+	row(cs.filterRow(sf), pad("Filter", column), value, note, false)
 	if problem != "" && !beside {
 		under(hang(strings.Repeat(" ", valueAt), problem, w, th.Attention))
 	}
 	if sf.tagDocErr != nil {
 		b.WriteString(hang("  ", sf.tagDocErr.Error(), w, th.Attention) + "\n")
-		return
 	}
-	for i, r := range sf.catalog() {
+	for i, r := range tags {
 		at := cs.filterRow(sf) + 1 + i
-		label := plain.Line(r.key)
-		if r.isValue {
-			label = "  " + plain.Line(r.value)
-		}
 		// The description is cut and not the count: a row's count is what
 		// tells it from the next, and a cut description says it goes on.
 		// The none of a row with no description is cut to the same room.
 		count := core.Count(r.count, "project")
-		room := w - lipgloss.Width(cursor(th, true)) - configLabelWidth - lipgloss.Width(count) - 2
+		room := w - valueAt - lipgloss.Width(count) - 2
 		described := ellipsis(plain.Line(r.description), room)
 		if r.description == "" {
 			style := rowStyle(th, cs.row == at && !cs.tform.open, at == hover)
 			described = style(th.NameDim).Render(ellipsis(unset, room))
 		}
 		value, note := typed(at, described, count)
-		row(at, ellipsis(label, configLabelWidth-1), value, note, false)
+		row(at, pad(labels[i], column), value, note, false)
 	}
+	if gone != "" {
+		value, note := typed(cs.row, "", "")
+		row(cs.row, pad(ellipsis(gone, column-2), column), value, note, false)
+	}
+}
+
+// tagLabels is the label of each tag, a value set in under its key, and the
+// width of their column on a line w wide: that of the widest, up to a third of
+// the line. A label too long for it is cut so that two of them stay apart.
+func tagLabels(tags []catalogRow, w int) ([]string, int) {
+	const indent, gap = "  ", 2
+	names := make([]string, len(tags))
+	column := configLabelWidth
+	for i, r := range tags {
+		names[i] = plain.Line(r.key)
+		if r.isValue {
+			names[i] = valueText(r.value)
+		}
+		column = max(column, len(indent)+lipgloss.Width(names[i])+gap)
+	}
+	column = max(min(column, w/3), configLabelWidth)
+	cuts := cutApart(names, column-len(indent)-gap)
+	labels := make([]string, len(tags))
+	for i, r := range tags {
+		labels[i] = cuts[names[i]]
+		if r.isValue {
+			labels[i] = indent + labels[i]
+		}
+	}
+	return labels, column
 }

@@ -156,17 +156,15 @@ type tagValueRow struct {
 // label is the row as the value column draws it: the value, or under a
 // search, which finds rows of every key, the tag.
 func (r tagValueRow) label(search bool) string {
-	text := r.value
-	if r.unset {
-		text = unsetLabel
+	switch key := plain.Line(r.key); {
+	case search && r.unset:
+		return key + " " + unsetLabel
+	case search:
+		return key + "=" + valueText(r.value)
+	case r.unset:
+		return unsetLabel
 	}
-	if search {
-		text = r.key + "=" + text
-		if r.unset {
-			text = r.key + " " + unsetLabel
-		}
-	}
-	return plain.Line(text)
+	return valueText(r.value)
 }
 
 // tagEntries is every key a project carries, tags.md describes or a choice
@@ -246,6 +244,61 @@ func (fs *filterScreen) settle(entries []tagEntry) {
 	}
 }
 
+// filterPlace is what the open entry and the cursor are on: a survey or the
+// files read again put other tags at their indices.
+type filterPlace struct {
+	key    *string      // the open key, nil for a clause no key holds
+	clause int          // its place among those clauses, with key nil
+	row    *tagValueRow // the row under the cursor, nil for none
+}
+
+func (fs *filterScreen) place(sf surface) filterPlace {
+	entries := fs.tagEntries(sf)
+	p := filterPlace{clause: fs.entry - len(entries)}
+	if p.clause < 0 {
+		p.key = &entries[fs.entry].key
+	}
+	if rows := fs.rows(entries); fs.row < len(rows) {
+		p.row = &rows[fs.row]
+	}
+	return p
+}
+
+// stay puts the open entry and the cursor back on what they were on. A key that
+// is gone leaves the one now in its place open, and a row that is gone leaves
+// the cursor on the row now in its place.
+func (fs *filterScreen) stay(sf surface, was filterPlace) {
+	entries := fs.tagEntries(sf)
+	if was.key == nil {
+		if was.clause < len(fs.facets.Other) {
+			fs.entry = len(entries) + was.clause
+		}
+	} else if i := slices.IndexFunc(entries, func(e tagEntry) bool { return e.key == *was.key }); i >= 0 {
+		fs.entry = i
+	} else if !fs.searching() {
+		fs.row, fs.top = 0, 0
+	}
+	fs.settle(entries)
+	rows := fs.rows(entries)
+	row := fs.row
+	if was.row != nil {
+		if i := slices.IndexFunc(rows, func(r tagValueRow) bool { return r.names(*was.row) }); i >= 0 {
+			row = i
+		}
+	}
+	// The wheel can have scrolled the rows off the cursor, where they stay.
+	inView := fs.row >= fs.top && fs.row < fs.top+fs.view
+	fs.row = clampRow(row, len(rows))
+	if inView {
+		fs.follow()
+	}
+}
+
+// names reports whether two rows are of one tag.
+func (r tagValueRow) names(other tagValueRow) bool {
+	return r.key == other.key && r.value == other.value && r.unset == other.unset
+}
+
 // searching reports whether a search is typed.
 func (fs *filterScreen) searching() bool { return strings.TrimSpace(fs.search.Value()) != "" }
 
@@ -261,7 +314,8 @@ func (fs *filterScreen) rows(entries []tagEntry) []tagValueRow {
 	return nil
 }
 
-// found is every tag whose key=value holds the text, in any case. A value
+// found is every tag whose key=value, as its row shows it, holds the text, in
+// any case. A value
 // that is the text comes first, then a value that starts with it, then a
 // key that does, then the rest, each the most used first: "work" finds
 // type=work before owner=earendil-works. The search finds rows only; what
@@ -283,7 +337,7 @@ func found(entries []tagEntry, text string) []tagValueRow {
 	var out []tagValueRow
 	for _, e := range entries {
 		for _, r := range e.values {
-			if !r.unset && strings.Contains(strings.ToLower(r.key+"="+r.value), q) {
+			if !r.unset && strings.Contains(strings.ToLower(r.label(true)), q) {
 				out = append(out, r)
 			}
 		}
@@ -474,7 +528,7 @@ func (fs *filterScreen) flipAt(entries []tagEntry, at *tagValueRow) {
 		if fs.searching() {
 			fs.openOn(entries, *at)
 		}
-	case fs.entry < len(entries):
+	case !fs.searching() && fs.entry < len(entries):
 		fs.flip(entries[fs.entry].key, nil)
 	}
 }
@@ -499,7 +553,7 @@ func (fs *filterScreen) openOn(entries []tagEntry, r tagValueRow) {
 	}
 	fs.search.SetValue("")
 	fs.entry, fs.top = i, 0
-	fs.row = max(slices.IndexFunc(entries[i].values, func(v tagValueRow) bool { return v.value == r.value && v.unset == r.unset }), 0)
+	fs.row = max(slices.IndexFunc(entries[i].values, r.names), 0)
 	fs.follow()
 }
 
@@ -514,8 +568,8 @@ func (fs *filterScreen) edit() tea.Cmd {
 	return fs.text.Focus()
 }
 
-// textKey is a press while the expression is typed. The choices
-// follow each expression that parses; alt+e goes back to them, and esc goes
+// textKey is a press while the expression is typed. The choices follow it as
+// far as it parses (parsedStart); alt+e goes back to them, and esc goes
 // back to the ones before the typing.
 func (fs *filterScreen) textKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	var cmd tea.Cmd
@@ -541,11 +595,26 @@ func (fs *filterScreen) textKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case altRune(msg):
 	default:
 		fs.text, cmd = typeIn(fs.text, msg, sf.presses)
-		if f, err := core.ParseFilter(fs.text.Value()); err == nil {
-			fs.facets = core.ReadFacets(f)
-		}
+		fs.facets = core.ReadFacets(parsedStart(fs.text.Value()))
 	}
 	return outcome{}, cmd
+}
+
+// parsedStart is the filter text says, or while that does not parse, the one of
+// the longest part before the error that ends at a word and parses. It is empty
+// where no part does.
+func parsedStart(text string) core.Filter {
+	text = strings.TrimSpace(text)
+	f, err := core.ParseFilter(text)
+	if fe, ok := errors.AsType[*core.FilterError](err); ok {
+		text = text[:fe.Pos]
+		f, err = core.ParseFilter(text)
+	}
+	for err != nil {
+		text = text[:max(strings.LastIndexFunc(text, unicode.IsSpace), 0)]
+		f, err = core.ParseFilter(text)
+	}
+	return f
 }
 
 // choosing ends the typing of the expression, back at the choices.
@@ -630,26 +699,35 @@ func (fs *filterScreen) help(sf surface) []key.Binding {
 	}
 	entries := fs.tagEntries(sf)
 	rows := fs.rows(entries)
-	if fs.searching() {
-		return []key.Binding{helpKey("enter", "choose"), helpKey("↑↓", "tags"), helpKey(flipKey, "is not"), helpKey("esc", "end the search"), k.Quit}
-	}
-	space := helpKey("space", "choose")
-	if other := fs.entry - len(entries); other >= 0 && other < len(fs.facets.Other) {
-		space = helpKey("space", "remove")
-	} else if fs.row < len(rows) {
-		if c, _ := fs.facets.Choice(rows[fs.row].key); c.Has(rows[fs.row].value, rows[fs.row].unset) {
+	space, flip := helpKey("space", "choose"), helpKey(flipKey, "is not")
+	onRow := fs.row < len(rows)
+	if onRow {
+		r := rows[fs.row]
+		c, _ := fs.facets.Choice(r.key)
+		if c.Has(r.value, r.unset) {
 			space = helpKey("space", "remove")
 		}
-	}
-	flip := helpKey(flipKey, "is not")
-	if fs.entry < len(entries) {
-		if c, _ := fs.facets.Choice(entries[fs.entry].key); c.Not {
+		if c.Not {
 			flip = helpKey(flipKey, "is")
 		}
 	}
+	if fs.searching() {
+		out := []key.Binding{helpKey("esc", "end the search"), k.Quit}
+		if onRow {
+			out = append([]key.Binding{helpKey("enter", "choose"), helpKey("↑↓", "tags"), flip}, out...)
+		}
+		return out
+	}
 	// tab stands over the key column, and alt+e and the clear key on the
 	// expression's line, so the footer keeps its room for the rest.
-	return []key.Binding{space, helpKey("enter", "apply"), helpKey(saveFilterKey, "save"), flip, helpKey("esc", "cancel"), k.Quit}
+	out := []key.Binding{helpKey("enter", "apply"), helpKey(saveFilterKey, "save"), helpKey("esc", "cancel"), k.Quit}
+	switch other := fs.entry - len(entries); {
+	case onRow:
+		out = append([]key.Binding{space}, slices.Insert(out, 2, flip)...)
+	case other >= 0 && other < len(fs.facets.Other):
+		out = append([]key.Binding{helpKey("space", "remove")}, out...)
+	}
+	return out
 }
 
 // now is the filter the screen shows: the choices, or the expression typed,
@@ -876,7 +954,7 @@ func choiceText(c core.KeyChoice) string {
 	}
 	var parts []string
 	for _, v := range c.Values {
-		parts = append(parts, plain.Line(v))
+		parts = append(parts, valueText(v))
 	}
 	if c.Unset {
 		parts = append(parts, unsetLabel)
@@ -900,7 +978,7 @@ func (fs *filterScreen) valueColumn(sf surface, entries []tagEntry, rows []tagVa
 	case len(entries) == 0 && len(fs.facets.Other) == 0:
 		return strings.Split(sayIn(th.NameDim, "No project has a tag. Add one on the project screen, "+sf.keys.Edit.Help().Key+" on a project.", width), "\n")
 	case other >= 0:
-		out = append(out, " "+th.Label.Render("also"))
+		out = append(out, fs.heading(sf, th.Label.Render("also"), fs.entries(entries), width))
 		for _, l := range wrap(plain.Line(fs.facets.Other[other]), width-2) {
 			out = append(out, " "+th.Accent.Render(l))
 		}
@@ -919,7 +997,7 @@ func (fs *filterScreen) valueColumn(sf surface, entries []tagEntry, rows []tagVa
 		if e.description != "" {
 			head += th.Meta.Render("  " + plain.Line(e.description))
 		}
-		out = append(out, " "+ellipsis(head, width-1))
+		out = append(out, fs.heading(sf, head, fs.entries(entries), width))
 	}
 	view := max(h-1, 1)
 	if len(rows) > view {
@@ -950,6 +1028,19 @@ func (fs *filterScreen) valueColumn(sf surface, entries []tagEntry, rows []tagVa
 		out = append(out, " "+th.Meta.Render(fmt.Sprintf("↓ %d more", below)))
 	}
 	return out
+}
+
+// heading is the line over the open key's rows, width wide. Where no key column
+// shows the other keys, its end says which of the n keys this is, and the key
+// that opens the next.
+func (fs *filterScreen) heading(sf surface, head string, n, width int) string {
+	th := sf.theme
+	next := keyHints(th, keyHint{"tab", "next key"}) + th.Path.Render(" "+barSeparator+" ") + th.Meta.Render(fmt.Sprintf("%d of %d", fs.entry+1, n))
+	room := width - 1 - lipgloss.Width(next) - 2
+	if fs.split > 0 || fs.editing || n < 2 || room < minNote {
+		return " " + ellipsis(head, width-1)
+	}
+	return " " + pad(ellipsis(head, room), room) + "  " + next
 }
 
 // valueLine is one row of the value column: the mark of its key's choice,
@@ -1054,7 +1145,8 @@ func filterProblem(th theme.Theme, text string, err error, w int) []string {
 	}
 	body := strings.TrimLeftFunc(text, unicode.IsSpace)
 	col := lipgloss.Width(plain.Line(text[:len(text)-len(body)+min(fe.Pos, len(body))]))
-	echo := ellipsis(" "+th.ProjectName.Render(plain.Line(text)), w)
+	line, col := partAt(plain.Line(text), col, w-1)
+	echo := ellipsis(" "+th.ProjectName.Render(line), w)
 	mark := " " + strings.Repeat(" ", col)
 	if w-lipgloss.Width(mark)-2 < minTyped {
 		lines := []string{echo, clipTo(mark+th.Attention.Render("^"), w)}
@@ -1062,6 +1154,20 @@ func filterProblem(th theme.Theme, text string, err error, w int) []string {
 	}
 	lines := strings.Split(hang(mark+th.Attention.Render("^ "), fe.Msg, w, th.Attention), "\n")
 	return capLines(append([]string{echo}, lines...), filterProblemLines, w)
+}
+
+// partAt is the part of a line that shows its column col in width columns, and
+// where that column is in it. The line is whole, or cut at its end alone, while
+// col is in view so. Else it is cut at its start too, with a mark, and shows
+// what it has on both sides of col.
+func partAt(line string, col, width int) (string, int) {
+	end := max(lipgloss.Width(line), col+1)
+	if end <= width || col < width-1 {
+		return line, col
+	}
+	whole := lipgloss.Width(line)
+	rest := tailAtWidth(line, whole-min(col-width/2, end-width)-1)
+	return "…" + rest, col + 1 - (whole - lipgloss.Width(rest))
 }
 
 // capLines is the first n of lines, the last of them marked when more were

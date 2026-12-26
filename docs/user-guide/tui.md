@@ -177,7 +177,8 @@ Click the button, or press the filter screen's key (see [Screens](#screens)),
 to change it. The screen lists the tag keys on the left, each with what you
 chose for it, such as `is go, java`. On the right it lists the values of
 the open key, with what each means. The number beside a value is how many
-projects have it and match your other choices.
+projects have it and match your other choices. A window too narrow for both
+lists shows the open key alone, with its place among the keys.
 
 - Press tab or click a key to open it. Press space or click a value to
   choose it, and again to take it out.
@@ -190,7 +191,8 @@ projects have it and match your other choices.
 - Type to find a tag among every key, and press Enter to choose it.
 - The line over the tags shows the filter as an expression. To type the
   expression yourself, press alt+e, or click `edit`; alt+e goes back to the
-  tags. An error shows at the place where the expression stops. A part that
+  tags. An error shows at the place where the expression stops, and the
+  tags show the part before it. A part that
   names more than one key shows as an `also` row under the keys; space on
   it takes it out.
 - ctrl+u clears the search, then every choice. The count over the tags says
@@ -350,7 +352,7 @@ the line above the footer says `↓ more`.
 | alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s (the screen says the save runs, and the footer names the new session), pause every agent with alt+p, or shut down every project with alt+q. While anything is open, or hc does not answer, Enter asks first, and says that nothing closes: the projects open now that the session does not hold stay open. The cursor starts on the session `revier session restore` opens. Each row gives the session's name and why it was saved, and, where it has room, how many projects and agents it holds; the pane always says how many. A long name is cut for the other columns, and the pane has it whole. Its top line has the save, pause and shut down buttons. See [projects.md](projects.md#save-and-restore-sessions). |
 | alt+p | pause | Ask the working agents of what the cursor is on to finish their step and stop: the agent of an agent row, the project of a project row, every agent on the sessions screen. The footer names it. A confirm shows what the pause asks of each agent, and the message; nothing is typed before Enter. When it asks no agent, its pause is dim and the cursor stays on Cancel. See [projects.md](projects.md#pause-agents). |
 | alt+q | shutdown | Close what the cursor is on: the agent of an agent row, the project of a project row, every project on the sessions screen. The footer names it. For a project, choose all of it, only its agents, or only its targets with no agent. It shows the plan; a shutdown of a project or of every project saves the session first. When the plan ends an agent that works or waits for an answer, it says how many, the cursor starts on Cancel, and, when a pause can ask one of them, alt+p opens the pause of the same agents first. The plan follows the agents while the question stands; when one starts to work, the cursor goes to Cancel. While hc does not answer, it says so and closes nothing. A plan too long for the pane shows a project whose agents are idle, done or unknown on one line. Projects with no agent that works or waits for an answer are left out first; the last line counts what is left out, and the agents in it that work or wait. On a terminal too narrow for the pane, the plan stands under the choices; when it is longer than the screen, pgup, pgdown, home, end and the wheel scroll it. Esc goes back to where you opened it. |
-| alt+c | config | Change theme, glyphs, trigger key and shared targets. Each change is written to `config.toml` at once. The row of a shared tab names the target it opens inside, and the row of a shared target that is wrong for your projects says `invalid` and why, as on the project screen. Its Tags section sets the default filter, says as you type where it does not parse, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. On a short terminal, the problems of `config.toml` stand over the rows: press ↑ on the first row, or turn the wheel, to read them. |
+| alt+c | config | Change theme, glyphs, trigger key and shared targets. ←→, or a click on ‹ or ›, steps the theme and the glyphs. Each change is written to `config.toml` at once. The row of a shared tab names the target it opens inside, and the row of a shared target that is wrong for your projects says `invalid` and why, as on the project screen. Its Tags section sets the default filter, says as you type where it does not parse, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. On a short terminal, the problems of `config.toml` stand over the rows: press ↑ on the first row, or turn the wheel, to read them. |
 | alt+f | filter | Change the [tag filter](#filter-by-tags), or save it as the default. |
 | alt+a | assist | Raise `revier-config-assistant`: Claude Code beside the TUI, briefed to fix your configuration. See [agents.md](agents.md#let-an-agent-configure-revier). |
 | alt+h | help | Every key the TUI knows, those of each screen and your target keys included |

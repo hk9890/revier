@@ -243,7 +243,7 @@ func termReport(name string, state revier.TermKeyState, wanted []TermKeyRow) Ter
 	held := map[Chord]revier.TermBinding{}
 	var have []revier.TermBinding
 	for _, b := range state.Bindings {
-		ch, err := ParseChord(b.Chord)
+		ch, err := ParseTermChord(b.Chord)
 		if err != nil {
 			// Not a key revier wrote: the file is not what install writes.
 			have = append(have, b)
@@ -256,7 +256,7 @@ func termReport(name string, state revier.TermKeyState, wanted []TermKeyRow) Ter
 
 	maps := map[Chord][]revier.TermMap{}
 	for _, m := range state.Maps {
-		if ch, err := ParseChord(m.Chord); err == nil {
+		if ch, err := ParseTermChord(m.Chord); err == nil {
 			maps[ch] = append(maps[ch], m)
 		}
 	}
