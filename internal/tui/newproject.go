@@ -594,8 +594,13 @@ func (s *createScreen) pathFault(projects []core.Project) error {
 // show, and the split cut the screen's sentences.
 func (s *createScreen) shape() shape { return shape{} }
 
-func (s *createScreen) header(surface) header {
-	return header{title: "Add a project on this machine", subtitle: " " + inputView(s.path)}
+func (s *createScreen) header(sf surface) header {
+	title := "Add a project"
+	if sf.here == thisMachine {
+		// Another one's name stands in front of the title.
+		title += " on " + thisMachine
+	}
+	return header{title: title, subtitle: " " + inputView(s.path)}
 }
 
 // body keeps the chosen row in view, from the top of the step. With no row

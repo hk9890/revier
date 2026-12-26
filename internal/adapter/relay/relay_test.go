@@ -362,6 +362,25 @@ func TestAnotherVersionIsRefused(t *testing.T) {
 	}
 }
 
+// The desktop is ready for what the machine does next before the machine hears
+// that it is greeted: nobody has read the welcome here.
+func TestTheDesktopKnowsTheGreetingFirst(t *testing.T) {
+	here, there := net.Pipe()
+	defer func() { _ = there.Close() }()
+	greeted := make(chan struct{})
+	go func() {
+		_ = (&relay.Desktop{Machine: "box", View: hosttest.NewView("kitty")}).Serve(t.Context(), here, func() { close(greeted) })
+	}()
+	if _, err := there.Write([]byte(`{"version": 1}` + "\n")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-greeted:
+	case <-time.After(10 * time.Second):
+		t.Error("the desktop waits for the machine to hear the welcome")
+	}
+}
+
 // The socket is gone once the machine has connected, so nobody connects after.
 func TestTheSocketGoesAsTheMachineConnects(t *testing.T) {
 	socket, _ := desktop(t, hosttest.NewView("kitty"), nil)

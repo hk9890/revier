@@ -151,7 +151,7 @@ func helpSections(sf surface) []helpSection {
 			{key: saveFilterKey, desc: "apply the filter and save it as the filter revier starts with"},
 			{key: "esc", desc: "end a search, or drop the expression typed; then back, with the filter as it was"},
 		}},
-		{title: "Top bar", entries: barHelpEntries()},
+		{title: "Top bar", entries: barHelpEntries(sf)},
 		{title: "Machines", entries: []helpEntry{
 			{key: "enter", desc: "show the machine in place of this one: its projects and agents, with their windows on this desktop. alt+r there comes back to the machines"},
 			{key: addMachineKey, desc: "add a machine from the ssh configuration"},
@@ -161,12 +161,12 @@ func helpSections(sf surface) []helpSection {
 		{title: "Sessions", entries: []helpEntry{
 			{key: "enter", desc: "restore the session: open what it recorded and is not running, and close nothing. While anything is open, or hc does not answer, a confirm asks first"},
 			{key: sessionsBarKey, desc: "save the projects open now, under an optional name"},
-			{key: k.Pause.Help().Key, desc: "pause every agent of this machine, after a confirm"},
+			{key: k.Pause.Help().Key, desc: "pause every agent of " + sf.here + ", after a confirm"},
 			{key: k.Shutdown.Help().Key, desc: "shut down every project: save the session when it changed, then close them all, after a confirm"},
 			{key: "esc", desc: "back to the projects"},
 		}},
 		{title: "Pause", entries: []helpEntry{
-			{key: k.Pause.Help().Key, desc: "pause what the cursor is on: the agent of an agent row, the project of a project row, every agent of this machine on the sessions screen. A confirm shows which agents are asked, and nothing is typed before Enter. Enter types one message into each working agent that asks it to finish its step and stop; revier keeps nothing, and you restart an agent yourself"},
+			{key: k.Pause.Help().Key, desc: "pause what the cursor is on: the agent of an agent row, the project of a project row, every agent of " + sf.here + " on the sessions screen. A confirm shows which agents are asked, and nothing is typed before Enter. Enter types one message into each working agent that asks it to finish its step and stop; revier keeps nothing, and you restart an agent yourself"},
 			{key: "↑↓", desc: "choose: the pause or Cancel"},
 			{key: "enter", desc: "pause, or back on Cancel"},
 			{key: "esc", desc: "back, with nothing typed"},
@@ -205,10 +205,14 @@ func helpSections(sf surface) []helpSection {
 // else.
 const barBack = "on a later page of the top line, back to its first page; then "
 
-func barHelpEntries() []helpEntry {
+func barHelpEntries(sf surface) []helpEntry {
+	machines := "this machine and the ones you added: show another one in place of this one"
+	if sf.here != thisMachine {
+		machines = "back to the machines of the desktop you sit at"
+	}
 	descs := map[string]string{
-		"new":      "add a project on this machine",
-		"machines": "this machine and the ones you added: show another one in place of this one",
+		"new":      "add a project on " + sf.here,
+		"machines": machines,
 		"sessions": "save, restore and shut down the set of open projects",
 		"config":   "change the configuration, the filter revier starts with, and what each tag means",
 		"assist":   "raise revier-config-assistant, the coding agent briefed to configure revier",

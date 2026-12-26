@@ -34,12 +34,12 @@ func cmdCurtain(args []string) error {
 		return err
 	}
 	defer client.Close()
-	return runSurface(tui.NewCurtain(client, *isMain, curtainTheme()), colourOf(os.Getenv)...)
+	return runSurface(tui.NewCurtain(client, *isMain, configuredTheme()), colourOf(os.Getenv)...)
 }
 
-// curtainTheme is the theme config.toml names. A configuration that does not
-// read gives the default: a curtain must not fail on it.
-func curtainTheme() theme.Theme {
+// configuredTheme is the theme config.toml names. A configuration that does not
+// read gives the default: no curtain and no visit fails on it.
+func configuredTheme() theme.Theme {
 	root, err := config.Root()
 	if err != nil {
 		return theme.Default()
@@ -61,10 +61,15 @@ func curtainTheme() theme.Theme {
 // tells the curtains apart. It has no title bar, no kitty key, no control
 // socket and no remote control, whatever kitty.conf says: nothing in it opens
 // a window, nothing reaches it but its own socket, and no key of kitty's
-// reaches past the curtain. It closes with no question when its program ends.
+// reaches past the curtain. It opens with a few cells, in which the curtain
+// draws nothing, and tells its program the size of the monitor at once, so the
+// first frame is centred. It closes with no question when its program ends.
 func curtainArgv(self string, m revier.Monitor, socket string, isMain bool) []string {
 	argv := []string{"kitty", "--class", core.CurtainClass, "--title", core.CurtainTitle(m),
 		"-o", "remember_window_size=no",
+		"-o", "resize_debounce_time=0",
+		"-o", fmt.Sprintf("initial_window_width=%dc", tui.CurtainCols),
+		"-o", fmt.Sprintf("initial_window_height=%dc", tui.CurtainRows),
 		"-o", "hide_window_decorations=yes",
 		"-o", "confirm_os_window_close=0",
 		"-o", "clear_all_shortcuts=yes",

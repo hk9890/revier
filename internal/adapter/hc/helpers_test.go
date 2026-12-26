@@ -44,6 +44,8 @@ type fakeCore struct {
 	panelOf map[int]string
 
 	read    string         // what terminal.read answers
+	above   string         // the history over it
+	partly  bool           // hc misses some of the text, or the terminal was full screen
 	readErr map[string]any // what terminal.read fails with, in its place
 
 	input  []byte // the automatic input an attach carried
@@ -361,8 +363,12 @@ func (c *fakeCore) dispatch(req request) (any, map[string]any) {
 		}
 		return t, nil
 	case "terminal.read":
-		if c.readErr != nil {
+		lines, _ := req.Params["lines"].(float64)
+		if c.readErr != nil && (lines == 0 || !c.partly) {
 			return nil, c.readErr
+		}
+		if lines > 0 {
+			return map[string]any{"text": c.above + c.read, "complete": !c.partly, "how": "history"}, nil
 		}
 		return map[string]any{"text": c.read, "complete": true, "how": "screen"}, nil
 	case "terminal.attach":

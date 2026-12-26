@@ -11,13 +11,17 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/theme"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // closing is a buffer that says when it was closed.
@@ -223,6 +227,135 @@ func TestAltROnAnotherDesktopLeaves(t *testing.T) {
 	}
 }
 
+// On another desktop every screen says which machine it is of, in front of its
+// title, and no text on it calls that machine this one. This machine's own
+// screens name none.
+func TestEveryScreenOfAnotherMachineNamesIt(t *testing.T) {
+	alt := func(k rune) tea.KeyPressMsg { return tea.KeyPressMsg{Code: k, Mod: tea.ModAlt} }
+	pressed := func(keys ...tea.KeyPressMsg) func(*testing.T, *visitor) {
+		return func(_ *testing.T, v *visitor) {
+			for _, k := range keys {
+				v.press(k)
+			}
+		}
+	}
+	for name, open := range map[string]func(*testing.T, *visitor){
+		"new": pressed(alt('n')), "sessions": pressed(alt('s')), "shutdown": pressed(alt('s'), alt('q')), "pause": pressed(alt('s'), alt('p')),
+		"config": pressed(alt('c')), "filter": pressed(alt('f')), "help": pressed(alt('h')), "logs": pressed(alt('l')),
+		"the start dialog": func(_ *testing.T, v *visitor) { v.m.openResume(state.ShutDown{At: time.Now()}) },
+		"a project": func(t *testing.T, v *visitor) {
+			file := filepath.Join(t.TempDir(), "demo.toml")
+			if err := os.WriteFile(file, []byte("path = \"/p/demo\"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := v.m.proj.open(core.Project{Project: revier.Project{Name: "demo"}, File: file}, v.m.usable); err != nil {
+				t.Fatal(err)
+			}
+			v.m.screen = v.m.proj
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, away := range []bool{true, false} {
+				v := newVisitor(t)
+				if away {
+					v.m = v.m.WithDesktop("box", func() {})
+				}
+				v.send(tea.WindowSizeMsg{Width: 80, Height: 200})
+				open(t, v)
+				if v.m.screen == nil {
+					t.Fatal("no screen opened")
+				}
+				text := ansi.Strip(v.m.View().Content)
+				first, _, _ := strings.Cut(text, "\n")
+				if named := strings.Contains(first, "box"); named != away || strings.Contains(first, "here") {
+					t.Errorf("away %v: first line = %q", away, first)
+				}
+				if away && strings.Contains(strings.Join(strings.Fields(text), " "), "this machine") {
+					t.Errorf("the screen calls box this machine:\n%s", text)
+				}
+			}
+		})
+	}
+}
+
+// The name in front of a screen's own buttons moves them, and a click still
+// finds each: at 80 columns every one of them is on the line.
+func TestTheSessionsButtonsStandAfterTheMachinesName(t *testing.T) {
+	v := newVisitor(t)
+	v.m = v.m.WithDesktop("workstation", func() {})
+	v.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	v.press(tea.KeyPressMsg{Code: 's', Mod: tea.ModAlt})
+	line := []rune(ansi.Strip(v.m.topLine(80)))
+	cells := v.m.barCells()
+	if len(cells) != len(v.m.header().buttons) {
+		t.Fatalf("%d buttons on %q, want all", len(cells), string(line))
+	}
+	for i, c := range cells {
+		if got := string(line[c.x0:c.x1]); !strings.Contains(got, c.action.label) || v.m.barAt(c.x0+1, 0) != i {
+			t.Errorf("button %d is %q at its columns, want %q", i, got, c.action.label)
+		}
+	}
+}
+
+// A long name leaves the bar its buttons.
+func TestALongMachineNameLeavesTheBarItsButtons(t *testing.T) {
+	for name, named := range map[string]func(Model) Model{
+		"laptop": func(m Model) Model {
+			return m.WithMachines("laptop-of-the-platform-team-001", true, nil, noVersion)
+		},
+		"workstation": func(m Model) Model {
+			return m.WithDesktop("workstation-in-the-office-of-the-platform-team.internal.example.com", func() {})
+		},
+	} {
+		v := newVisitor(t)
+		v.m = named(v.m)
+		still := time.Now()
+		v.m.now = func() time.Time { return still }
+		for _, w := range []int{50, 60, 80} {
+			v.send(tea.WindowSizeMsg{Width: w, Height: 14})
+			burger := -1
+			for page := range v.m.barPages() {
+				line, cells := ansi.Strip(v.m.topLine(w)), v.m.barCells()
+				last := cells[len(cells)-1]
+				if !strings.Contains(line, name) || !strings.Contains(line, "…") || last.action.label != burgerLabel || last.x1 > w || len(cells) < 2 {
+					t.Errorf("at %d columns page %d of the top line = %q, want the start of the name, a button and the burger", w, page, line)
+				}
+				if burger >= 0 && last.x0 != burger {
+					t.Errorf("at %d columns the burger moved from %d to %d", w, burger, last.x0)
+				}
+				burger = last.x0
+				v.send(tea.MouseClickMsg{X: burger + 1, Y: 0, Button: tea.MouseLeft})
+				v.send(tea.MouseReleaseMsg{X: burger + 1, Y: 0, Button: tea.MouseLeft})
+				if turned := v.m.barTurn; turned == page {
+					t.Errorf("at %d columns a click on the burger did not turn page %d", w, page)
+				}
+			}
+		}
+	}
+}
+
+// A screen's title stands between the name and its buttons: on a narrow
+// terminal the name gives way for both, and every page keeps its burger.
+func TestTheNameLeavesAScreensButtonsTheirRoom(t *testing.T) {
+	for _, name := range []string{"workstation", "workstation-in-the-office-of-the-platform-team.internal.example.com"} {
+		v := newVisitor(t)
+		v.m = v.m.WithDesktop(name, func() {})
+		for _, w := range []int{40, 50, 60} {
+			v.send(tea.WindowSizeMsg{Width: w, Height: 14})
+			v.press(tea.KeyPressMsg{Code: 's', Mod: tea.ModAlt})
+			for range v.m.barPages() {
+				cells := v.m.barCells()
+				if last := cells[len(cells)-1]; last.action.label != burgerLabel || last.x1 > w {
+					t.Errorf("at %d columns the top line = %q, want the burger whole", w, ansi.Strip(v.m.topLine(w)))
+				}
+				v.m.barTurn++
+			}
+			v.press(keyEsc)
+			v.press(keyEsc)
+		}
+	}
+}
+
 // A machine that cannot be reached at all stays on the list, with the reason.
 func TestAMachineThatCannotBeReachedSaysSo(t *testing.T) {
 	v := newVisitor(t)
@@ -264,11 +397,41 @@ func TestAMachineWhoseRevierFailedIsNotOneThatDoesNotAnswer(t *testing.T) {
 	v := newVisitor(t)
 	v.press(keyAltR)
 	v.press(keyEnter)
-	v.send(backMsg{host: "buildbox", err: exitStatus(FailedThere), said: "revier: its revier failed: buildbox: unknown theme \"nope\"\n"})
+	v.send(backMsg{host: "buildbox", err: exitStatus(FailedThere), said: "revier: buildbox: unknown theme \"nope\"\n"})
 	it, _ := v.m.machines.other()
 	state, _ := it.check.state(theme.Default())
 	if state != "revier failed" || !strings.Contains(it.check.err.Error(), "unknown theme") {
 		t.Errorf("row says %q, %v; want the failure of its revier", state, it.check.err)
+	}
+}
+
+// The person who left while the machine was connected to is back on the list,
+// on that machine: nothing says that it failed, and no raise goes back to it.
+func TestLeavingWhileItConnectsIsNoLostMachine(t *testing.T) {
+	v := newVisitor(t)
+	v.press(keyAltR)
+	v.press(tea.KeyPressMsg{Code: tea.KeyDown})
+	v.press(keyEnter)
+	v.send(backMsg{host: "farbox", err: exitStatus(LeftConnecting)})
+	it, ok := v.m.machines.other()
+	if v.m.screen != v.m.machines || !ok || it.host != "farbox" {
+		t.Fatalf("screen %v, row %+v; want the list, on farbox", v.m.screen, it)
+	}
+	if state, _ := it.check.state(theme.Default()); state != "checking…" || v.m.redial != "" {
+		t.Errorf("row says %q, redial %q; want farbox asked again and not dialled", state, v.m.redial)
+	}
+}
+
+// A machine that answers and has no revier says so after Enter too: its row is
+// not one that ssh cannot reach.
+func TestAMachineWithNoRevierStaysOneAfterEnter(t *testing.T) {
+	v := newVisitor(t)
+	v.press(keyAltR)
+	v.press(keyEnter)
+	v.send(backMsg{host: "buildbox", err: exitStatus(NoRevierThere), said: "revier: buildbox: no revier on the PATH ssh gives\n"})
+	it, _ := v.m.machines.other()
+	if state, _ := it.check.state(theme.Default()); state != "no revier" || it.check.err.Error() != "buildbox: no revier on the PATH ssh gives" {
+		t.Errorf("row says %q, %v; want no revier, with the reason", state, it.check.err)
 	}
 }
 

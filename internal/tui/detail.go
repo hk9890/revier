@@ -354,7 +354,7 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	// also once a survey finds the directory there.
 	if m.cloning == v.Project.Name || !v.PathExists && !v.Held() && v.Invalid == "" {
 		if !v.PathExists {
-			b.WriteString(th.PathMissing.Render(clipTo("Directory is not on this machine", w)))
+			b.WriteString(th.PathMissing.Render(clipTo("Directory is not on "+m.here(), w)))
 			b.WriteString("\n")
 		}
 		// What Enter does about it. After a clone that failed, why it failed

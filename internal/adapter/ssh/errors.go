@@ -32,9 +32,11 @@ const sshStatus = 255
 var notFound = map[int]bool{127: true, 9009: true}
 
 // sshReasons are the failures ssh itself reports, in the words it reports
-// them in, each with what the reader can do about it. The first match wins,
-// so a longer phrase comes before a shorter one it contains.
+// them in, each with what the reader can do about it. The first match wins: a
+// changed host key fails the verification too, and the advice to accept it
+// would be wrong.
 var sshReasons = []struct{ match, say string }{
+	{"identification has changed", "its host key is not the one this machine knows - run `ssh HOST` and read what it says"},
 	{"host key verification failed", "host key not known - run `ssh HOST` once to accept it"},
 	{"could not resolve hostname", "hostname does not resolve"},
 	{"permission denied", "ssh refused the key - revier cannot type a password, so set up key auth"},

@@ -417,8 +417,8 @@ func TestAViewsWindowIsHeldUntilEnterOnceItsCommandEnds(t *testing.T) {
 			t.Fatalf("the window never held; it showed %q", shown.String())
 		}
 	}
-	if !strings.Contains(shown.String(), "no such config") {
-		t.Errorf("the held window shows %q, want the command's line", shown.String())
+	if strings.Count(shown.String(), "no such config") != 1 {
+		t.Errorf("the held window got %q, want the command's line once", shown.String())
 	}
 	if got, err := h.Instances(c); err != nil || len(got) != 1 || got[0].Ref != ref {
 		t.Errorf("Instances while held = %+v, %v; want the workspace", got, err)

@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -29,7 +30,15 @@ type walk struct {
 	closed    core.Closed   // the close steps done
 	restored  core.Restored // the restore steps done
 	curtain   *curtainRun   // the curtains the walk runs under, nil for none
+
+	window string           // the one application whose window the walk closes, "" for any other walk
+	clock  func() time.Time // the surface's, set with window
+	waits  time.Time        // when the wait for window began
 }
+
+// asksAfter is how long a window can take to close before the footer says that
+// its application may ask something.
+const asksAfter = 2 * time.Second
 
 // startWalk is a walk with its channel and its cancel, in its first phase
 // until it reports. The channel holds every report the walk can make, so the
@@ -43,6 +52,9 @@ func startWalk(first core.Phase, reports int) (walk, chan core.Progress, context
 // take is one report.
 func (w *walk) take(p core.Progress) {
 	w.last = p
+	if p.Phase == core.PhaseWait && w.window != "" {
+		w.waits = w.clock()
+	}
 	if !p.Done {
 		return
 	}
@@ -104,14 +116,27 @@ func (w walk) now() string {
 }
 
 // waiting is the wait after the closes, which waits for each step the walk
-// asked to close and that did not fail. With no such step, it waits for
+// asked to close and that did not fail. An application can hold its window open
+// with a question the surface can cover, so a wait that lasts says so. With no such step, it waits for
 // nothing, as `revier shutdown` says no wait.
 func (w walk) waiting() string {
 	if asked, _, _ := w.closed.Counts(); asked > 0 {
+		if w.mayAsk() {
+			return w.window + " has not closed: it may ask to save"
+		}
 		return fmt.Sprintf("waiting for %d to close", asked)
 	}
 	return "nothing to wait for"
 }
+
+// mayAsk reports a wait for a window that lasts so long that its application may
+// ask something.
+func (w walk) mayAsk() bool {
+	return w.window != "" && !w.waits.IsZero() && w.clock().Sub(w.waits) >= asksAfter
+}
+
+// asksMsg draws the footer again once mayAsk can hold.
+type asksMsg struct{}
 
 // progressMsg is one report of a walk, on the channel it came on, so the next
 // wait reads the same walk. ok is false once the walk has ended.
@@ -144,7 +169,13 @@ func (m Model) progressed(msg progressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	w.take(msg.progress)
-	return m, waitProgress(msg.from)
+	next := waitProgress(msg.from)
+	if msg.progress.Phase == core.PhaseWait && w.window != "" {
+		// The spinner that draws the footer rests without the focus, which the
+		// question of the application can take.
+		next = tea.Batch(next, tea.Tick(asksAfter, func(time.Time) tea.Msg { return asksMsg{} }))
+	}
+	return m, next
 }
 
 // walking reports a shutdown or a restore that runs: it holds the input.

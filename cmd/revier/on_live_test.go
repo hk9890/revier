@@ -4,7 +4,11 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"io"
+	"io/fs"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +22,7 @@ import (
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/shell"
 	"github.com/hk9890/revier/internal/testenv"
+	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -46,9 +51,12 @@ func farMachine(t *testing.T) (desktop *hosttest.FakeView, down string) {
 		"while [ \"$1\" != -- ]; do case $1 in LocalCommand=*) sh -c \"${1#*=}\";; esac; [ \"$1\" = -R ] && ln -s \"${2#*:}\" \"${2%%:*}\"; shift; done\n"+
 		"PATH="+shell.Quote(bin)+":$PATH SHELL="+shell.Quote(loginShell)+" sh -c \"$3\"")
 	desktop = hosttest.NewView("kitty")
-	real := desktopFor
-	desktopFor = func(host string) (*relay.Desktop, error) { return &relay.Desktop{Machine: host, View: desktop}, nil }
-	t.Cleanup(func() { desktopFor = real })
+	real, sockets := desktopFor, farSockets
+	farSockets = testenv.SocketDir(t)
+	desktopFor = func(_ context.Context, host string) (*relay.Desktop, error) {
+		return &relay.Desktop{Machine: host, View: desktop}, nil
+	}
+	t.Cleanup(func() { desktopFor, farSockets = real, sockets })
 	return desktop, down
 }
 
@@ -70,6 +78,37 @@ func TestACommandOnAnotherMachineDrawsItsWindowsHere(t *testing.T) {
 	}
 	if got := capture(t, "--on", "box", "list"); !strings.Contains(got, "demo") || !strings.Contains(got, "second") {
 		t.Errorf("list = %q, want the projects of box", got)
+	}
+}
+
+// A connection that ended before the revier there came up leaves its socket: the
+// next one removes it, and not that of a connection made a moment ago, nor
+// another socket of revier's.
+func TestTheNextConnectionRemovesASocketThatWasLeft(t *testing.T) {
+	farMachine(t)
+	old, young, popup := farSocket(farSockets, "0123456789abcdef"), farSocket(farSockets, "fedcba9876543210"), farSocket(farSockets, "popup")
+	for _, path := range []string{old, young, popup} {
+		ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ln.SetUnlinkOnClose(false)
+		_ = ln.Close()
+	}
+	long := time.Now().Add(-time.Hour)
+	for _, path := range []string{old, popup} {
+		if err := os.Chtimes(path, long, long); err != nil {
+			t.Fatal(err)
+		}
+	}
+	capture(t, "--on", "box", "list")
+	if _, err := os.Lstat(old); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the old socket: %v, want it gone", err)
+	}
+	for _, path := range []string{young, popup} {
+		if _, err := os.Lstat(path); err != nil {
+			t.Errorf("%s: %v, want it left", path, err)
+		}
 	}
 }
 
@@ -103,6 +142,35 @@ func TestAMachineThatCannotBeWorkedOnSaysWhy(t *testing.T) {
 	if len(desktop.Opened) != 0 {
 		t.Errorf("opened %+v, want nothing", desktop.Opened)
 	}
+}
+
+// A visit that the machine refused ends with a status that says the machine
+// answers, and why it could not be shown, and one that ssh failed with neither.
+func TestAVisitSaysWhetherTheMachineAnswered(t *testing.T) {
+	_, down := farMachine(t)
+	ends := func(name string, want int, words string) {
+		t.Helper()
+		err := cmdVisit(io.Discard, []string{"box", "terminal"}, strings.NewReader(""))
+		if status, say := outcome(err); status != want || !say || !strings.Contains(err.Error(), words) {
+			t.Errorf("%s: status %d, say %v, %v; want %d and %q", name, status, say, err, want, words)
+		}
+	}
+	testenv.Tool(t, "loginctl", "echo Linger=no; echo Display=7; echo Type=tty")
+	ends("no linger", tui.FailedThere, "enable-linger")
+	testenv.Tool(t, "loginctl", "echo Linger=yes")
+
+	if err := os.Remove(filepath.Join(filepath.Dir(down), "revier")); err != nil {
+		t.Fatal(err)
+	}
+	testenv.Tool(t, "revier", "echo 'revier: the reviers do not match' >&2; exit 1")
+	ends("another relay", tui.FailedThere, "do not match")
+	testenv.Tool(t, "revier", "echo 'revier: command not found' >&2; exit 127")
+	ends("no revier", tui.NoRevierThere, "no revier on the PATH")
+
+	if err := os.WriteFile(down, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ends("no answer", 1, "no answer on port 22")
 }
 
 // farWindowOf runs the window of the panel here on a terminal of its own, over

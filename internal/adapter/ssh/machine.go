@@ -84,9 +84,6 @@ func Ended(err error) (code int, ended bool) {
 func (r *Remote) Reason(stderr string, err error) (why error, refused bool) {
 	low := strings.ToLower(stderr)
 	refused = status(err) == sshStatus && (strings.Contains(low, "host key verification failed") || strings.Contains(low, "permission denied"))
-	if strings.Contains(low, "identification has changed") {
-		return reason(r.host, "its host key is not the one this machine knows - run `ssh HOST` and read what it says"), true
-	}
 	if strings.TrimSpace(stderr) == "" && status(err) == sshStatus {
 		return reason(r.host, "the connection ended"), false
 	}
@@ -97,11 +94,18 @@ func (r *Remote) Reason(stderr string, err error) (why error, refused bool) {
 // worked on when they fail, in one line.
 func (r *Remote) Check(ctx context.Context, args ...string) error {
 	_, stderr, err := r.run(ctx, args...)
-	if err != nil && errors.As(err, new(failedThere)) {
-		return r.Refusal(string(stderr), err)
+	if !RefusedThere(err) {
+		return err
 	}
-	return err
+	if why := r.Refusal(string(stderr), err); why != nil {
+		return failedThere{why}
+	}
+	return nil
 }
+
+// RefusedThere reports the error of a Check that the revier on the machine ended
+// itself: ssh reached the machine.
+func RefusedThere(err error) bool { return errors.As(err, new(failedThere)) }
 
 // Refusal is why the revier on the machine ended before it began, from what it
 // wrote to stderr: its own reason, or that it is too old to know the command.

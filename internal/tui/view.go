@@ -39,11 +39,13 @@ const (
 // two rows and four columns of empty space cost a project row, and one row
 // and two columns otherwise. The rows go first, because rows are what a
 // list is short of: a wide and short terminal keeps the columns.
-func (m Model) margins() (rows, cols int) {
-	if m.width < 100 {
+func (m Model) margins() (rows, cols int) { return marginsOf(m.width, m.height) }
+
+func marginsOf(width, height int) (rows, cols int) {
+	if width < 100 {
 		return 0, 0
 	}
-	if m.height < 24 {
+	if height < 24 {
 		return 0, marginCols
 	}
 	return marginRows, marginCols
@@ -173,7 +175,7 @@ func (m Model) bodyView() string {
 	if m.bodyMore {
 		return m.body.View() + "\n" + sayIn(m.theme.Meta, m.theme.Glyphs.More+" more", m.listWidth())
 	}
-	return m.body.View() + strings.Repeat("\n", h-m.body.Height())
+	return m.body.View() + m.bodyUnder + strings.Repeat("\n", h-m.body.Height()-strings.Count(m.bodyUnder, "\n"))
 }
 
 // top is the surface's first line: the action bar on the surface, and the name
@@ -181,11 +183,10 @@ func (m Model) bodyView() string {
 // line of its own, because none of the bar's buttons acts while one is up.
 func (m Model) top() string {
 	if m.screen != nil {
-		h := m.header()
-		if len(h.buttons) > 0 {
+		if len(m.header().buttons) > 0 {
 			return m.bar()
 		}
-		return " " + m.theme.Header.Render(h.title)
+		return m.titled()
 	}
 	return m.bar()
 }
@@ -207,8 +208,12 @@ func (m Model) headWidth() int {
 // where nothing else claims columns and takes the dim of a key hint. Where
 // the left side leaves it no room it is left off; nothing else moves for it.
 func (m Model) topLine(width int) string {
-	left := cutLine(m.top(), width)
-	version := m.theme.Help.Render(build.Version)
+	return withVersion(*m.theme, m.top(), width)
+}
+
+func withVersion(th theme.Theme, left string, width int) string {
+	left = cutLine(left, width)
+	version := th.Help.Render(build.Version)
 	gap := width - lipgloss.Width(left) - lipgloss.Width(version)
 	if gap < 2 {
 		return left

@@ -461,6 +461,30 @@ name = "viewer"
 	}
 }
 
+// An editor with unsaved text asks about it and stays: the footer says so once,
+// with the key that shows the editor, on whose row the cursor still is.
+func TestAWindowThatStaysAfterDelSaysThatItMayAsk(t *testing.T) {
+	_, wm, c, projects := world(t, 1)
+	editor := wm.Add("editor", "code-project-00")
+	wm.Refuses = map[string]bool{editor.ID: true}
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 30)
+
+	m, _ = press(m, "alt+t")
+	m, _ = press(m, "down")
+	m, cmd := press(m, "delete")
+	m, cmd = deliver(m, cmd)
+	m = run(m, cmd)
+	want := "editor of project-00 is still open: it may ask to save; enter shows it"
+	if f := footer(m); !strings.Contains(f, want) || strings.Count(f, "still open") != 1 {
+		t.Errorf("footer = %q, want %q", f, want)
+	}
+	m, cmd = press(m, "enter")
+	run(m, cmd)
+	if got, err := wm.Focused(t.Context()); err != nil || got != editor {
+		t.Errorf("enter focused %v, %v; want the editor", got, err)
+	}
+}
+
 // notesProject is the surface over one project file, alpha, with a home and
 // a notes target of its own. It returns the file too.
 func notesProject(t *testing.T, rt *hosttest.FakeRuntime) (tui.Model, string) {
