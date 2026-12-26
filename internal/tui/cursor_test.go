@@ -238,3 +238,16 @@ func TestATypedNameSelectsItsProject(t *testing.T) {
 		}
 	}
 }
+
+// The whole name wins over a longer one that holds it, though that project is
+// open and stands above. A part of both names goes to the first of them.
+func TestAnExactNameWinsOverALongerOne(t *testing.T) {
+	rt, c, projects := named(t, "shop", "shop-api")
+	rt.Add("session:shop-api", "kitty")
+	m := typeInto(resize(refreshed(t, c, projects, emptyState(t)), 150, 30), "sho")
+	wantSelected(t, m, "shop-api", "typed a part of both names")
+	m = typeInto(m, "p")
+	if got := selectedRow(t, m); strings.Contains(got, "shop-api") {
+		t.Errorf("selected %q for shop, want the project of that name", got)
+	}
+}

@@ -687,13 +687,23 @@ func (m *Model) setFilter(f string) {
 	m.selectName(m.before)
 }
 
-// selectMatch puts the cursor on the first row whose name holds the query
-// whole, else on the first row: the matches keep the list's groups, so an open
-// project that holds the letters apart can stand above the project typed for.
+// selectMatch puts the cursor on the row whose name is the query, else on the
+// first whose name holds it whole, else on the first row: the matches keep the
+// list's groups, so an open project can stand above the project typed for.
 func (m *Model) selectMatch() {
-	whole := slices.IndexFunc(m.plist.VisibleItems(), func(item list.Item) bool {
+	whole := -1
+	for i, item := range m.plist.VisibleItems() {
 		it, ok := item.(projectItem)
-		return ok && wholeMatch(m.filter, it.FilterValue()) != nil
-	})
+		if !ok {
+			continue
+		}
+		if strings.EqualFold(it.FilterValue(), m.filter) {
+			m.plist.Select(i)
+			return
+		}
+		if whole < 0 && wholeMatch(m.filter, it.FilterValue()) != nil {
+			whole = i
+		}
+	}
 	m.plist.Select(max(whole, 0))
 }
