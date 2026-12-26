@@ -107,9 +107,6 @@ func (c *Core) runCommand(ctx context.Context, p Project, i int, st *state.State
 	if c.Run == nil {
 		return Result{}, fmt.Errorf("%s: no command runner is configured", name)
 	}
-	if err := c.notWhole(p); err != nil {
-		return Result{}, err
-	}
 	wait := p.compiled[i].runWait
 	runCtx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
