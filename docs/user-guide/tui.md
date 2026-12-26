@@ -93,7 +93,8 @@ project's status is `cloning`, and the footer names the clone in front of the
 keys, where it has room. To cancel the clone, press del on the project's row. git cannot ask
 for a password or a host key in the TUI: for a repository that needs one, use
 a credential helper or an ssh agent, or run `revier open <project>` in a
-terminal.
+terminal. While another revier clones the project, Enter opens nothing, and
+the footer says so.
 
 | Target state | Means |
 |---|---|

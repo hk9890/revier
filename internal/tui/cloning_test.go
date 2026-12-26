@@ -199,3 +199,23 @@ func TestThePaneSaysThatAProjectIsCloning(t *testing.T) {
 		t.Errorf("status = %q after the clone is cancelled, want not available", got)
 	}
 }
+
+// A target in a checkout that another revier still clones opens nothing, and
+// the footer says that this clone is why.
+func TestAnotherReviersCloneIsNamedInTheFooter(t *testing.T) {
+	rt, wm, c, projects := world(t, 2)
+	projects[0].Path = t.TempDir()
+	c.Ledger = &hosttest.FakeLedger{Filling: projects[0].Path}
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m = downs(m, 1)
+	wantSelected(t, m, "project-00", "it is the one that is cloned")
+
+	m, cmd := press(m, "enter")
+	m = run(m, cmd)
+	if len(rt.Opened) != 0 || len(wm.Opened) != 0 {
+		t.Errorf("runtime opened %v, window host opened %v, want nothing", rt.Opened, wm.Opened)
+	}
+	if f := footer(m); !strings.Contains(f, "project-00: another revier is still cloning") {
+		t.Errorf("footer = %q, want the clone named", f)
+	}
+}
