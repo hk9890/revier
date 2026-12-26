@@ -6,7 +6,7 @@ type settingsScroll struct {
 	lines     map[int]int  // the row drawn on each body line, for a click and a page key
 	headings  map[int]bool // the body lines a section's heading is drawn on
 	placeForm bool         // a form was opened, and has not been drawn since
-	reading   bool         // the wheel, or Up on the first row, scrolled the body: it stays where the user put it until the next key or click
+	reading   bool         // the wheel, or a key that moves on from the first or the last row, scrolled the body: it stays where the user put it until the next key or click
 	clicked   bool         // a click chose the row: the body stays while the row is in view, so the row is under the second click too
 }
 
@@ -16,23 +16,26 @@ func (s *settingsScroll) chosen()  { s.reading, s.clicked = false, true }
 func (s *settingsScroll) moved()   { s.reading, s.clicked = false, false }
 
 // offset is the first line in view of text, the screen as drawn, that keeps
-// the lines top to at in view, at the least scroll that does it. Lines more
-// than the body holds show from top. A heading left alone on the last line,
-// its rows under the screen, reads as an empty section, so the body scrolls on
-// a line to show its first row when that keeps top in view.
+// the lines top to at in view (inViewOverMore). A heading left alone on the last
+// line of the text, its rows under the mark that says more is below, reads as
+// an empty section, so the body scrolls on a line to show its first row when
+// that keeps top in view.
 func (s *settingsScroll) offset(sf surface, text string, top, at int) int {
-	if s.reading || s.clicked && at >= sf.offset && at < sf.offset+sf.room {
+	last := lastOffset(text, sf.room)
+	end := sf.offset + sf.room // the line after the last one shown
+	if sf.offset < last {
+		end-- // the mark stands on it
+	}
+	if s.reading || s.clicked && at >= sf.offset && at < end {
 		return sf.offset
 	}
-	h, last := sf.room, lastOffset(text, sf.room)
-	offset := min(sf.offset, last)
-	switch {
-	case at-top+1 > h, top < offset:
-		offset = top
-	case at >= offset+h:
-		offset = at + 1 - h
+	// The heading goes where the body has no room for it over the row, the
+	// lines under the row and the mark that says more is below.
+	if s.headings[top] && at-top+1 > sf.room-1 {
+		top++
 	}
-	if s.headings[offset+h-1] && top > offset {
+	offset := inViewOverMore(text, sf.offset, top, at, sf.room)
+	if s.headings[offset+sf.room-2] && top > offset && offset < last {
 		offset++
 	}
 	// A heading's blank line on the first line stands under the subtitle's

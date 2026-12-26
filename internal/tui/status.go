@@ -307,8 +307,9 @@ func (r statusResult) fit(th theme.Theme, room int) string {
 
 // style is the colour of a level: quiet unless the command says otherwise.
 // A stale answer is fainter than quiet, so a segment that had no level
-// still shows that its command failed. It is a colour of the theme's: a
-// terminal's faint mode is not drawn the same by any two terminals.
+// still shows that its command failed. It is a colour of the theme's, and
+// faint only where the terminal does not show that colour apart: faint is not
+// drawn the same by any two terminals.
 func (r statusResult) style(th theme.Theme, level string) lipgloss.Style {
 	if r.stale {
 		return th.Stale

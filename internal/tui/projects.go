@@ -352,7 +352,7 @@ func highlight(text string, matches []int, plain, match lipgloss.Style) string {
 }
 
 // rowStyle is how a row draws a style: on the selection's background when
-// the row is selected, else on the hover background when the pointer is on it.
+// the row is selected, else with the hover's mark when the pointer is on it.
 func rowStyle(th theme.Theme, sel, over bool) func(lipgloss.Style) lipgloss.Style {
 	return func(s lipgloss.Style) lipgloss.Style {
 		switch {

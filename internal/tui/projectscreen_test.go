@@ -779,9 +779,9 @@ func TestADoubleClickOnAScrolledSettingsScreenOpensItsRow(t *testing.T) {
 func TestAClickedSettingsRowStaysInViewOnAShorterTerminal(t *testing.T) {
 	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
 	m, _ = press(resize(m, 80, 14), "alt+e")
-	x, y := cellOf(t, m, "agent in home")
+	x, y := cellOf(t, m, "editor")
 	m = resize(clickAt(m, x, y), 80, 10)
-	if line := cursorOn(m); !strings.Contains(line, "agent in home") {
+	if line := cursorOn(m); !strings.Contains(line, "editor") {
 		t.Errorf("the cursor's line = %q, want the clicked row in view:\n%s", line, screen(m))
 	}
 }
@@ -810,5 +810,28 @@ func TestASettingsScreenKeepsItsPlaceAtAResize(t *testing.T) {
 	}
 	if s := screen(resize(m, 80, 11)); !strings.Contains(s, "Project ─") {
 		t.Errorf("a taller terminal leaves the place the wheel reached:\n%s", s)
+	}
+}
+
+// The wheel reaches the vars under the last row, where the line that says more
+// is below goes, and the next key brings the cursor's row back.
+func TestTheWheelReachesTheVars(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject+"\n[vars]\nalpha = \"1\"\nomega = \"last\"\n", hosttest.NewRuntime("rt"))
+	for _, height := range []int{10, 14, 16} {
+		m = resize(m, 80, height)
+		m, _ = press(m, "alt+e")
+		if !saysMore(m) {
+			t.Fatalf("at %d lines nothing says that more is below:\n%s", height, screen(m))
+		}
+		for range 30 {
+			m = wheel(m, 5, tea.MouseWheelDown)
+		}
+		if s := screen(m); !strings.Contains(s, "omega") || saysMore(m) {
+			t.Errorf("at %d lines the wheel does not reach the last var:\n%s", height, s)
+		}
+		if line := cursorOn(downs(m, 1)); !strings.Contains(line, "Path") {
+			t.Errorf("at %d lines the next key shows the cursor on %q, want the row after the first", height, line)
+		}
+		m, _ = press(m, "esc")
 	}
 }

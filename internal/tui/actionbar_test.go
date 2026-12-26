@@ -591,7 +591,7 @@ func TestAFolderThatIsAProjectIsRefused(t *testing.T) {
 // that opens revier. Esc goes back to the list.
 func TestAltHListsEveryKeyAndEscLeaves(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 140)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 300)
 
 	m, _ = press(m, "alt+h")
 	if head := barLine(m); !strings.Contains(head, "Help") {
@@ -741,7 +741,7 @@ func TestTheHelpSaysAnAgentInADeclaredTabClosesAlone(t *testing.T) {
 
 	m, _ = press(m, "alt+h")
 	help := strings.Join(strings.Fields(drawn(m)), " ")
-	if n := strings.Count(help, "close the agent: the tab agent new opened, or in a tab the workspace declares its panel alone"); n != 4 {
+	if n := strings.Count(help, `close the agent, with its whole tab when "revier agent new" opened that tab, else its panel alone`); n != 4 {
 		t.Errorf("help says %d times how del and alt+q close an agent, want 4, in Agents and in Agent list:\n%s", n, help)
 	}
 	if strings.Contains(help, "workspace's own tab") {

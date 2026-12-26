@@ -242,12 +242,15 @@ func (ps *projectScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	var res outcome
 	i, onTarget := ps.targetRow()
 	tag, onTag := ps.tagRow()
-	by, moves := sf.keys.move(msg, rowsOnPage(ps.lines, ps.row, sf.room))
+	by, moves := sf.keys.move(msg, rowsOnPage(ps.lines, ps.row, sf.page))
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back, sf.keys.Edit):
 		res.then = goes{layout: true}
+	case moves && by > 0 && ps.row == ps.addTagRow():
+		ps.wheeled()
+		res.scroll = by
 	case moves:
 		ps.row = clampRow(ps.row+by, ps.addTagRow()+1)
 	case onTag && key.Matches(msg, sf.keys.Delete):
@@ -604,7 +607,7 @@ func (ps *projectScreen) header(sf surface) header {
 
 func (ps *projectScreen) body(sf surface) bodyText {
 	text, top, at := ps.screen(sf)
-	return bodyText{text: text, offset: ps.offset(sf, text, top, at)}
+	return bodyText{text: text, offset: ps.offset(sf, text, top, at), more: true}
 }
 
 // mouse is the wheel and a click on a row. The wheel scrolls the body past the
@@ -722,8 +725,8 @@ func (ps *projectScreen) screen(sf surface) (text string, top, at int) {
 		}
 		return value, note
 	}
-	// The line under a tag typed is the one the body keeps in view, so the
-	// row's suggestion is not drawn under the screen's last line.
+	// The line under a tag typed is kept in view with the row, so the row's
+	// suggestion is not drawn under the screen's last line.
 	suggested := func(r int) {
 		if ps.edit.Focused() && ps.row == r {
 			if line := ps.suggestion(th, w); line != "" {
@@ -749,7 +752,7 @@ func (ps *projectScreen) screen(sf surface) (text string, top, at int) {
 			info(name, ps.text.Vars[name])
 		}
 	}
-	return b.String(), top, at
+	return strings.TrimSuffix(b.String(), "\n"), top, at
 }
 
 // rowAt is the row drawn on a body line. A form, a value being typed and a
@@ -790,7 +793,7 @@ func markedLine(th theme.Theme, sel, over bool, label, value, mark, note string,
 	if mark != "" {
 		valueText += style(th.Count).Render(mark)
 	}
-	line := cursor(th, sel) + style(labelStyle).Render(pad(label, configLabelWidth)) + valueText
+	line := rowCursor(th, sel, over) + style(labelStyle).Render(pad(label, configLabelWidth)) + valueText
 	if note != "" && !fragment(note, w-lipgloss.Width(line)-2) {
 		line += style(noteStyle).Render("  " + note)
 	}

@@ -124,7 +124,7 @@ func (cs *configScreen) open() {
 
 // key is every press on the config screen. Left and right change the row's
 // value; Enter does the same, or opens the trigger key for typing. Up on the
-// first row scrolls the body a line up, into the problems over it.
+// first row scrolls the body a line up, into the problems over it, if any.
 func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	cs.moved()
 	switch {
@@ -146,14 +146,14 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	var res outcome
 	t, onTarget := cs.targetRow(sf)
 	tag, onTag := cs.tagRow(sf)
-	by, moves := sf.keys.move(msg, rowsOnPage(cs.lines, cs.row, sf.room))
+	by, moves := sf.keys.move(msg, rowsOnPage(cs.lines, cs.row, sf.page))
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back):
 		// The screen took the pane's width; the list gets its own back.
 		res.then = goes{layout: true}
-	case cs.row == int(rowTheme) && key.Matches(msg, sf.keys.Up):
+	case cs.row == int(rowTheme) && len(cs.problems) > 0 && key.Matches(msg, sf.keys.Up):
 		cs.wheeled()
 		res.scroll = -1
 	case moves:
@@ -372,7 +372,7 @@ func (cs *configScreen) header(sf surface) header {
 
 func (cs *configScreen) body(sf surface) bodyText {
 	text, top, at := cs.screen(sf)
-	return bodyText{text: text, offset: cs.offset(sf, text, top, at)}
+	return bodyText{text: text, offset: cs.offset(sf, text, top, at), more: true}
 }
 
 // mouse is the wheel and a click on a row. The wheel scrolls the body past
@@ -509,7 +509,7 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 		at = strings.Count(b.String(), "\n") - 1
 	}
 	cs.tagsScreen(sf, &b, heading, under, row, hover)
-	return b.String(), top, at
+	return strings.TrimSuffix(b.String(), "\n"), top, at
 }
 
 // rowAt is the row drawn on a body line. A form, a value being typed and a

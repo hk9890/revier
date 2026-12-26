@@ -1322,3 +1322,9 @@ func newScreen(t *testing.T, n, width int) tui.Model {
 	m, _ = press(m, "alt+n")
 	return m
 }
+
+// saysMore reports a body whose last line says that more is below.
+func saysMore(m tui.Model) bool {
+	all := lines(m)
+	return strings.HasSuffix(all[len(all)-2], "↓ more")
+}

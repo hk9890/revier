@@ -893,7 +893,7 @@ func choiceRows(th theme.Theme, rows []string, chosen, off, over, w int) string 
 		if i == off {
 			text = th.NameDim
 		}
-		b.WriteString(fill(cursor(th, i == chosen)+style(text).Render(ellipsis(r, w-choiceChrome)), w, style) + "\n")
+		b.WriteString(fill(rowCursor(th, i == chosen, i == over)+style(text).Render(ellipsis(r, w-choiceChrome)), w, style) + "\n")
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }
