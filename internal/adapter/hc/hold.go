@@ -233,8 +233,12 @@ func (t answeredTerminal) holdable() bool {
 	return t.State == "finished" && t.Reason == "exited" && isInstanceID(t.Labels[instanceLabel])
 }
 
+// clearScreen empties the screen, with the cursor at its top left.
+const clearScreen = "\x1b[H\x1b[2J"
+
 // hold shows what t, a finished terminal, left on out, with how its program
-// ended, and waits for Enter on in, then removes the terminal. A terminal
+// ended, in place of the last screen of the attach, which holds the end of the
+// same text and hc's own word for the end. It waits for Enter on in, then removes the terminal. A terminal
 // revier removes meanwhile, as a close or a shutdown does, ends the hold too.
 // The terminal carries heldLabel while held. Input typed before the hold is
 // dropped, so a key meant for the program does not close the window. A core
@@ -262,7 +266,7 @@ func (h *Host) hold(ctx context.Context, t answeredTerminal, panel revier.PanelI
 	}
 	left := fmt.Sprintf("%s\n[%s %s; press Enter to close]", text, programOf(t.terminal), endOf(t.terminal))
 	// The terminal is raw, so a newline alone returns to no margin.
-	_, _ = io.WriteString(out, strings.ReplaceAll(left, "\n", "\r\n"))
+	_, _ = io.WriteString(out, clearScreen+strings.ReplaceAll(left, "\n", "\r\n"))
 	DropTyped(in)
 	for {
 		enter, ended := EnterWithin(in, heldPoll)

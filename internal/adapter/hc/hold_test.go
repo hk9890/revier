@@ -26,7 +26,7 @@ func revierTerminal(address, state, reason string) *fakeTerminal {
 }
 
 // A window whose terminal's program ended on its own shows what the program
-// left and how it ended, holds the terminal while it waits for Enter, and
+// left and how it ended, in place of what the attach left on the screen, holds the terminal while it waits for Enter, and
 // removes it on Enter.
 func TestAWindowHoldsATerminalWhoseProgramEnded(t *testing.T) {
 	for _, tc := range []struct {
@@ -48,7 +48,7 @@ func TestAWindowHoldsATerminalWhoseProgramEnded(t *testing.T) {
 			if err := (&hc.Host{Socket: sock}).Hold(t.Context(), "t1", typed(t, "\r"), &out); err != nil {
 				t.Fatalf("Hold: %v", err)
 			}
-			if want := "boom: no such file\r\n" + tc.wantEnding; out.String() != want {
+			if want := "\x1b[H\x1b[2Jboom: no such file\r\n" + tc.wantEnding; out.String() != want {
 				t.Errorf("the window shows %q, want %q", out.String(), want)
 			}
 			if labels := c.paramsOf("terminal.label"); len(labels) != 1 || asMap(labels[0]["labels"])["revier.held"] != "1" {
@@ -76,7 +76,7 @@ func TestAWindowWhoseReadFailsStillShowsTheEnd(t *testing.T) {
 	if err := (&hc.Host{Socket: sock}).Hold(t.Context(), "t1", typed(t, "\n"), &out); err != nil {
 		t.Fatalf("Hold: %v", err)
 	}
-	if want := "(revier could not read what it left)\r\n[claude exited with code 1; press Enter to close]"; out.String() != want {
+	if want := "\x1b[H\x1b[2J(revier could not read what it left)\r\n[claude exited with code 1; press Enter to close]"; out.String() != want {
 		t.Errorf("the window shows %q, want %q", out.String(), want)
 	}
 }
