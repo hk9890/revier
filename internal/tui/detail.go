@@ -307,7 +307,7 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 		status, style = "invalid", th.PathMissing
 	case v.Held():
 		status, style = th.Glyphs.Running+" running", th.Open
-	case v.Unknown():
+	case m.unknown(v):
 		status, style = "unknown", th.NameDim
 	case !v.PathExists:
 		status, style = "not available", th.PathMissing
@@ -583,7 +583,7 @@ func gridHead(lead, name string, style lipgloss.Style, column nameColumn, state 
 // name too long for it keeps.
 type nameColumn struct {
 	width int
-	start map[string]bool // the names cut at the end, so their start stays
+	names []string // the names in it, which a cut keeps apart (cutApart)
 }
 
 // columnOf is the column of names: as wide as the widest of them and its gap,
@@ -591,33 +591,67 @@ type nameColumn struct {
 // detailNameWidth. Names that share their start were cut to the same letters
 // beside an empty half row, and a wrong name is how the wrong target closes.
 //
-// A name too long is cut in its middle, as a folded project's is: names that
-// share their start differ at the end. Names that read the same by that cut
-// differ in the middle, and are cut at the end, which shows more of it; the
-// others keep theirs.
+// A name too long for it is cut as cutApart says.
 func columnOf(names []string, room int) nameColumn {
 	widest := 0
 	for _, name := range names {
 		widest = max(widest, lipgloss.Width(name)+1)
 	}
-	c := nameColumn{width: max(min(widest, room), detailNameWidth), start: map[string]bool{}}
-	drawn := map[string]string{}
-	for _, name := range names {
-		cut := elide(name, c.width-1)
-		if other, ok := drawn[cut]; ok && other != name {
-			c.start[other], c.start[name] = true, true
-			continue
-		}
-		drawn[cut] = name
-	}
-	return c
+	return nameColumn{width: max(min(widest, room), detailNameWidth), names: slices.Clone(names)}
 }
 
 func (c nameColumn) cut(name string, width int) string {
-	if c.start[name] {
-		return ellipsis(name, width)
+	return cmp.Or(cutApart(c.names, width)[name], elide(name, width))
+}
+
+// cutApart is each name cut to width. A cut is in the middle, as a folded
+// project's is: names that share their start differ at the end. Names that read
+// the same by that cut differ in the middle, and are cut at the end, which
+// shows more of it. Those that still read the same show the part where they
+// differ, after a few characters that they share: a name that is the start of
+// another has no more to show. The others keep their cut.
+func cutApart(names []string, width int) map[string]string {
+	cuts := make(map[string]string, len(names))
+	for _, name := range names {
+		cuts[name] = elide(name, width)
 	}
-	return elide(name, width)
+	cut := func(name string, _ int) string { return ellipsis(name, width) }
+	// Each round parts at least one name from those it reads like, where the
+	// width lets it.
+	for range names {
+		alike := map[string][]string{}
+		for name, drawn := range cuts {
+			alike[drawn] = append(alike[drawn], name)
+		}
+		for _, group := range alike {
+			if len(group) > 1 {
+				shared := sharedStart(group)
+				for _, name := range group {
+					cuts[name] = cut(name, shared)
+				}
+			}
+		}
+		cut = func(name string, shared int) string {
+			context := tailAtWidth(name[:shared], 3)
+			return "…" + ellipsis(context+name[shared:], width-1)
+		}
+	}
+	return cuts
+}
+
+// sharedStart is how many bytes the names share from their start, in whole
+// characters.
+func sharedStart(names []string) int {
+	at := 0
+	for _, c := range screenCells(names[0], nil) {
+		for _, name := range names {
+			if !strings.HasPrefix(name[min(at, len(name)):], c.s) {
+				return at
+			}
+		}
+		at += len(c.s)
+	}
+	return at
 }
 
 // cell is a name in the column.

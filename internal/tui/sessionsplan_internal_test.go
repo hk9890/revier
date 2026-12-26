@@ -26,7 +26,7 @@ func TestAFailedStepsReasonTakesThePanesWidth(t *testing.T) {
 	th := theme.Default()
 	sf := surface{theme: th, spun: th}
 	why := "hc: open srv: the command \"/home/u/dev/github/revier/.claude/worktrees/tui-fixes-lookmax/srvbin\" did not start"
-	blocks := restoreSteps(sf, core.Restored{{RestoreStep: core.RestoreStep{Project: "broken", Target: "srv", Action: core.RestoreLaunch}, Err: errors.New(why)}}, 56, false)
+	blocks := restoreSteps(sf, session.Session{}, core.Restored{{RestoreStep: core.RestoreStep{Project: "broken", Target: "srv", Action: core.RestoreLaunch}, Err: errors.New(why)}}, 56, false)
 	lines := strings.Split(strings.TrimSuffix(ansi.Strip(blocks[0].rows), "\n"), "\n")
 	if len(lines) < 3 || !strings.Contains(lines[1], "failed") || strings.TrimRight(lines[1], " ") != lines[1] {
 		t.Fatalf("lines = %q, want the step alone on its row", lines)
@@ -120,13 +120,13 @@ func TestAPlanFoldsWhatNeedsNoReading(t *testing.T) {
 	sf := surface{theme: th, spun: th}
 	c := &core.Core{}
 	saved := session.Session{Projects: []session.Project{{Name: "gone", Targets: []session.Target{{Name: "home"}}}}}
-	if b := restoreSteps(sf, c.RestorePreview(saved, core.Report{}, nil), 60, true)[0]; b.folded != "" || !slices.Equal(b.must, []string{mustSkip}) {
+	if b := restoreSteps(sf, saved, c.RestorePreview(saved, core.Report{}, nil), 60, true)[0]; b.folded != "" || !slices.Equal(b.must, []string{mustSkip}) {
 		t.Errorf("skip: folded %q, must %q; want it whole and counted", b.folded, b.must)
 	}
 	// An agent that ended in a workspace still open is skipped too: the restore
 	// keeps the workspace as it is.
 	kept := core.Restored{{RestoreStep: core.RestoreStep{Project: "shop", Target: "home", Action: core.RestoreRunning, Resumes: []core.Resume{{Harness: "claude"}}}}}
-	if b := restoreSteps(sf, kept, 60, true)[0]; !slices.Equal(b.must, []string{mustSkip}) {
+	if b := restoreSteps(sf, session.Session{}, kept, 60, true)[0]; !slices.Equal(b.must, []string{mustSkip}) {
 		t.Errorf("an agent gone from an open workspace: must %q, want it counted", b.must)
 	}
 }
@@ -245,5 +245,31 @@ func TestANarrowStartDialogTitleKeepsTheTime(t *testing.T) {
 	m.screen, *m.resume = m.resume, resumeScreen{at: at, unclean: true}
 	if got := m.resume.when(m.surface()); got != "revier ended without a shutdown; last changed 16:01." {
 		t.Errorf("title = %q, want the long form where it fits", got)
+	}
+}
+
+// The names of a running restore's plan stand in a column measured over the
+// whole session: a longer name that a later step brings moves no reason.
+func TestTheColumnsOfARunningRestoreStandStill(t *testing.T) {
+	th := theme.Default()
+	sf := surface{theme: th, spun: th}
+	step := func(project revier.ProjectName, target revier.TargetName) core.RestoreResult {
+		return core.RestoreResult{RestoreStep: core.RestoreStep{Project: project, Target: target, Action: core.RestoreRefused}}
+	}
+	held := func(name revier.ProjectName, target revier.TargetName) session.Project {
+		return session.Project{Name: name, Targets: []session.Target{{Name: target}}}
+	}
+	s := session.Session{Projects: []session.Project{held("shop", "home"), held("docs", "documentation-site")}}
+	steps := core.Restored{step("shop", "home"), step("docs", "documentation-site")}
+	reason := func(steps core.Restored) int {
+		row := strings.Split(ansi.Strip(restoreSteps(sf, s, steps, 80, false)[0].rows), "\n")[1]
+		at := strings.Index(row, "refused")
+		if at < 0 {
+			t.Fatalf("row = %q, want the reason on it", row)
+		}
+		return at
+	}
+	if first, last := reason(steps[:1]), reason(steps); first != last {
+		t.Errorf("the reason stands at column %d after the first step and at %d after the last, want it to stand still", first, last)
 	}
 }
