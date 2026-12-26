@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/theme"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // The pause confirm shows what a pause would do to each agent of its scope,
@@ -145,7 +147,7 @@ func (p *pauseScreen) enter(sf surface) (outcome, tea.Cmd) {
 		res.then = goes{to: p.back, said: "no agent to ask"}
 		return res, nil
 	}
-	p.asking = true
+	p.asking, res.spins = true, true
 	ctx, cancel := context.WithTimeout(sf.life, pauseWait)
 	c, r, s := sf.core, sf.report, p.scope
 	return res, func() tea.Msg {
@@ -269,12 +271,15 @@ func (p *pauseScreen) summary(sf surface) string {
 // choices is the body: the summary, and the choices under it. A pause that
 // asks no agent is drawn dim, and the cursor cannot reach it. With no pane
 // beside the list, the plan and the message the pane would show go under
-// them.
+// them, and the plan stays while the pause runs.
 func (p *pauseScreen) choices(sf surface) string {
 	th, w := sf.theme, sf.list
 	out := sayIn(th.Meta, p.summary(sf), w)
 	if p.asking {
 		p.list = choiceList{}
+		if sf.pane <= 0 {
+			out += "\n\n" + p.planRows(sf)
+		}
 		return out
 	}
 	off := -1
@@ -291,7 +296,7 @@ func (p *pauseScreen) choices(sf surface) string {
 // detail is the pane: the plan, a block per project, then the message
 // the pause types.
 func (p *pauseScreen) detail(sf surface) string {
-	th, w := sf.theme, sf.pane
+	th, w := sf.spun, sf.pane
 	var b strings.Builder
 	b.WriteString(paneHeading(th, "Pause plan", w))
 	tail := heading(th, "Message", w) + hang("", core.StopPrompt, w, th.Meta) + "\n"
@@ -308,7 +313,12 @@ func (p *pauseScreen) planRows(sf surface) string {
 	if len(p.rows) == 0 {
 		return sayIn(sf.theme.Meta, p.none(sf), sf.list)
 	}
-	return fitPlan(sf.theme, p.blocks(sf.theme, sf.list), 0, sf.list, false)
+	return fitPlan(sf.spun, p.blocks(sf.spun, sf.list), 0, sf.list, false)
+}
+
+// works reports a plan with an agent in a turn.
+func (p *pauseScreen) works() bool {
+	return slices.ContainsFunc(p.rows, func(r core.PauseRow) bool { return r.Status == revier.StatusWorking })
 }
 
 // none says why a plan holds no agent.

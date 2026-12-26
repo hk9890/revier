@@ -1774,11 +1774,12 @@ func (m Model) goTargetPressed(p core.Project, name revier.TargetName, errands i
 // which every row that counts one draws, and so does the pane, a program at
 // work, which the pane draws on its row among the Programs, or a close
 // walk that runs, whose pane draws it on the step it runs or waits for, or a
-// save from the sessions screen, whose footer and empty list draw it.
+// save from the sessions screen, whose footer and empty list draw it, or a pause
+// that runs, whose plan keeps the agents it asks as they were.
 // A walk ends no survey, so without it a walk where no agent works stood on
 // one frame from its first step to its last.
 func (m Model) anySpins() bool {
-	if m.shut.running || m.sessions.saving {
+	if m.shut.running || m.ending() {
 		return true
 	}
 	for _, v := range m.views {
@@ -1807,12 +1808,22 @@ func working(v revier.ProjectView) bool {
 
 // redrawSpin redraws what a spinner frame changes, and nothing else: the
 // rows while one on the screen has a working agent or program, the pane
-// while its project has one, and the shutdown pane alone while a close walk
-// runs. A frame comes eight times a second, and a working agent behind the
-// filter or a dialog would otherwise rebuild the whole surface for no glyph.
+// while its project has one, the shutdown pane alone while a close walk runs,
+// and the plan of a pause or a close that holds a working agent. A frame comes
+// eight times a second, and a working agent behind the filter or a dialog would
+// otherwise rebuild the whole surface for no glyph.
 func (m *Model) redrawSpin() {
 	if m.shut.running && m.screen == m.shut {
 		m.syncDetail()
+		return
+	}
+	if m.screen == m.pause && m.pause.works() || m.screen == m.shut && m.shut.works() {
+		// The plan is in the pane, or under the choices where there is none.
+		if m.paneCols() > 0 {
+			m.syncDetail()
+		} else {
+			m.syncBody()
+		}
 		return
 	}
 	// Every working agent on the agent list is a row with the spinner, and

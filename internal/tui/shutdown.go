@@ -484,6 +484,13 @@ func (s *shutdown) refresh(c *core.Core, r core.Report, asked time.Time, project
 	}
 }
 
+// works reports a confirm whose plan in view ends an agent in a turn.
+func (s *shutdown) works() bool {
+	return s.step == shutConfirm && slices.ContainsFunc(s.plan, func(step core.CloseStep) bool {
+		return slices.ContainsFunc(step.Agents, func(a revier.AgentView) bool { return a.State.Status == revier.StatusWorking })
+	})
+}
+
 // busyAgents are the agents a plan ends in a turn, each by its panel.
 func busyAgents(plan []core.CloseStep) map[stepKey]bool {
 	busy := map[stepKey]bool{}
@@ -842,7 +849,7 @@ func (s *shutdown) text(sf surface) (string, int) {
 		// With no pane beside the list, the plan the pane would show goes
 		// under the choices, a line a project.
 		if sf.pane <= 0 {
-			ask += "\n\n" + shortPlan(th, s.plan, w)
+			ask += "\n\n" + shortPlan(sf.spun, s.plan, w)
 		}
 		return ask, at
 	case shutDone:
