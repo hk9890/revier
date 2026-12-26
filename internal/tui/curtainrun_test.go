@@ -835,6 +835,8 @@ type loop struct {
 
 func loopOf(t *testing.T, m tui.Model, cmd tea.Cmd) *loop {
 	t.Helper()
+	// The end of the test waits for the refresh tick that is out.
+	m = m.WithRefresh(100 * time.Millisecond).WithSpinner()
 	l := &loop{t: t, m: m, msgs: make(chan tea.Msg), done: make(chan struct{})}
 	// A command still running when the test ends, such as a survey that
 	// appends to the state record under the test's root, ends before that

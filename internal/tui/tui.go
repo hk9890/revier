@@ -91,6 +91,7 @@ type Model struct {
 	now        func() time.Time     // the clock the double-click window and a launch's claim are measured on; a test sets it
 	closeWait  time.Duration        // how long a shutdown waits for what it closed to go; a test shortens it
 	mirrorGap  time.Duration        // how often the mirror reads the panel with the focus; a test shortens it
+	spinGap    time.Duration        // how long the spinner shows one frame; a test shortens it
 	quits      bool                 // the user quit while a pause or a save runs: the surface goes once it has ended (quitOnceDone)
 	theme      *theme.Theme         // the palette and glyphs, held by pointer as the large screens are
 	profile    colorprofile.Profile // the colours the terminal shows, which the theme is drawn in
@@ -258,7 +259,7 @@ type Model struct {
 func New(c *core.Core, projects []core.Project, stateRoot, configRoot string, cfg *config.Config, refresh time.Duration, th theme.Theme, start revier.ProjectName) Model {
 	m := Model{
 		core: c, stateRoot: stateRoot, configRoot: configRoot,
-		life: context.Background(), sched: newSchedule(refresh), now: time.Now, closeWait: core.CloseWait, mirrorGap: mirrorInterval, curtainLift: curtainLift, quitWait: quitAfterShutdown,
+		life: context.Background(), sched: newSchedule(refresh), now: time.Now, closeWait: core.CloseWait, mirrorGap: mirrorInterval, spinGap: spinInterval, curtainLift: curtainLift, quitWait: quitAfterShutdown,
 		theme: &th, width: 80, height: 24,
 		plist:    newProjectList(th),
 		visit:    &visit{},
@@ -485,10 +486,11 @@ type tickMsg struct{ chain int }
 // the survey's is seconds long and a spinner that fast does not read as one.
 type spinMsg struct{}
 
+// spinInterval is how long the spinner shows one frame.
 const spinInterval = 120 * time.Millisecond
 
-func spin() tea.Cmd {
-	return tea.Tick(spinInterval, func(time.Time) tea.Msg { return spinMsg{} })
+func (m Model) spin() tea.Cmd {
+	return tea.Tick(m.spinGap, func(time.Time) tea.Msg { return spinMsg{} })
 }
 
 // actedMsg follows a press that brought a target or an agent to the front, or
@@ -1168,7 +1170,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.frame++
-		return m, spin()
+		return m, m.spin()
 	case tickMsg:
 		if !m.sched.ticked(msg.chain, m.claiming()) {
 			return m, nil
@@ -2055,7 +2057,7 @@ func (m *Model) startSpin() tea.Cmd {
 		return nil
 	}
 	m.spinning = true
-	return spin()
+	return m.spin()
 }
 
 // spun is the theme with the working glyph at the current spinner frame, for

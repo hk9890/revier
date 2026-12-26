@@ -29,7 +29,7 @@ func TestTheNewScreenNamesConfigTomlWhenItMakesNoProject(t *testing.T) {
 	m, file, _ := projectSurfaceOver(t, home, demoProject+"  [target.command]\n  run = [\"x\"]\n"+agent, hosttest.NewRuntime("rt"))
 	m = step(resize(m, 100, 30), "alt+n")
 	for _, typed := range []string{filepath.Join(t.TempDir(), "zz"), "zz", "https://example.com/owner/zz.git"} {
-		m = typeInto(clearField(m), typed)
+		m = pathInto(clearField(m), typed)
 		for range 2 {
 			s := oneLine(m)
 			if !strings.Contains(s, `config.toml's target "home" lists the tab "agent", which config.toml does not declare`) ||
@@ -63,7 +63,7 @@ func TestTheNewScreenPromisesOnlyWhatEnterDoes(t *testing.T) {
 		file + "/sub": "not a directory",
 		"/":           `project name "/" contains`,
 	} {
-		m := typeInto(newScreen(t, 1, 100), typed)
+		m := pathInto(newScreen(t, 1, 100), typed)
 		if s := oneLine(m); !strings.Contains(s, reason) || !strings.Contains(s, "Enter writes nothing until the field changes") {
 			t.Errorf("%s: the screen does not refuse it with %q:\n%s", typed, reason, screen(m))
 		}
@@ -76,7 +76,7 @@ func TestTheNewScreenPromisesOnlyWhatEnterDoes(t *testing.T) {
 		}
 	}
 	for _, typed := range []string{t.TempDir(), filepath.Join(t.TempDir(), "new")} {
-		m := typeInto(newScreen(t, 1, 100), typed)
+		m := pathInto(newScreen(t, 1, 100), typed)
 		if s := screen(m); !strings.Contains(s, "Enter writes") || strings.Contains(s, "nothing") || !strings.Contains(footer(m), "enter") {
 			t.Errorf("%s: the screen does not promise its file:\n%s", typed, s)
 		}
@@ -95,7 +95,7 @@ func newScreenAt(t *testing.T, typed string, width, height int, paths ...string)
 	}
 	inFiles(projects)
 	m := resize(refreshed(t, c, projects, emptyState(t)), width, height)
-	return typeInto(step(m, "alt+n"), typed)
+	return pathInto(step(m, "alt+n"), typed)
 }
 
 // folderStep is that screen on its folder step for name, with a project in
@@ -260,7 +260,7 @@ func TestTheNewScreenRefusesForTheURLOnlyWhatHasNone(t *testing.T) {
 		t.TempDir():                          false,
 		filepath.Join(t.TempDir(), "absent"): true,
 	} {
-		m = typeInto(clearField(m), typed)
+		m = pathInto(clearField(m), typed)
 		s := oneLine(m)
 		if got := strings.Contains(s, "Enter writes nothing until the field changes") && strings.Contains(s, "{{.GitURL}}"); got != refused {
 			t.Errorf("%s: refused = %v, want %v:\n%s", typed, got, refused, screen(m))
@@ -339,7 +339,7 @@ func TestEnterOnTheNewScreenReadsConfigTomlAgain(t *testing.T) {
 	broken, _, _ := strings.Cut(sharedTargets, "\n[[target]]\nname = \"editor\"")
 	m, file, _ := projectSurfaceOver(t, broken, demoProject, hosttest.NewRuntime("rt"))
 	dir := filepath.Join(t.TempDir(), "zz")
-	m = typeInto(step(resize(m, 100, 30), "alt+n"), dir)
+	m = pathInto(step(resize(m, 100, 30), "alt+n"), dir)
 	if s := oneLine(m); !strings.Contains(s, "until config.toml changes") {
 		t.Fatalf("the screen does not refuse:\n%s", screen(m))
 	}
@@ -381,7 +381,7 @@ func TestAConfigTomlRefusalMovesNoFolder(t *testing.T) {
 	broken += "\n[[target]]\nname = \"agent\"\nkey = 5\n"
 	m, _, _ := projectSurfaceOver(t, broken, strings.Replace(demoProject, "/tmp/demo", base, 1), hosttest.NewRuntime("rt"))
 	for _, width := range []int{60, 80, 100} {
-		m := typeInto(step(resize(m, width, 30), "alt+n"), base+"/")
+		m := pathInto(step(resize(m, width, 30), "alt+n"), base+"/")
 		_, want := cellOf(t, m, "/one")
 		m, _ = press(m, "down")
 		if _, got := cellOf(t, m, "/one"); got != want {
@@ -400,7 +400,7 @@ func TestEnterTakesEveryChangeOfConfigToml(t *testing.T) {
 	if err := os.WriteFile(cfg, []byte(sharedTargets+late), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	m = step(typeInto(step(m, "alt+n"), t.TempDir()), "enter")
+	m = step(pathInto(step(m, "alt+n"), t.TempDir()), "enter")
 	if strings.Contains(barLine(m), "Add a project") {
 		t.Fatalf("the folder is not added:\n%s", screen(m))
 	}
@@ -411,7 +411,7 @@ func TestEnterTakesEveryChangeOfConfigToml(t *testing.T) {
 	reviewed := strings.Replace(sharedTargets, "command = [\"claude\"]", "agent = \"review\"", 1)
 	m, file, _ = projectSurfaceOver(t, reviewed, demoProject, hosttest.NewRuntime("rt"))
 	cfg = filepath.Join(filepath.Dir(filepath.Dir(file)), "config.toml")
-	m = typeInto(step(m, "alt+n"), filepath.Join(t.TempDir(), "zz"))
+	m = pathInto(step(m, "alt+n"), filepath.Join(t.TempDir(), "zz"))
 	if !strings.Contains(oneLine(m), "until config.toml changes") {
 		t.Fatalf("the screen takes a panel of an agent nobody declares:\n%s", screen(m))
 	}

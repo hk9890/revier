@@ -25,6 +25,8 @@ import (
 	"testing"
 	"time"
 	"unicode"
+
+	"github.com/hk9890/revier/internal/fsutil"
 )
 
 // noHosts is the scratch configuration: it names no host, so a test that
@@ -42,7 +44,8 @@ const noHosts = "[hosts]\nview = [\"none\"]\nwindow = [\"none\"]\n"
 // would change a tracked file; a test that wrote the panel extension under
 // the user's own data directory would add a button to the user's top bar. A test sets its own with t.Setenv, which wins. One that
 // forgets writes into the scratch directory, and Run fails the binary and
-// names what was written.
+// names what was written. Run also leaves the flush to disk out of every
+// write (fsutil.SkipFlush).
 func Run(m *testing.M) int {
 	dir, err := os.MkdirTemp("", "revier-test-")
 	if err != nil {
@@ -61,6 +64,7 @@ func Run(m *testing.M) int {
 	_ = os.Setenv("XDG_DATA_HOME", filepath.Join(dir, "xdg-data"))
 	_ = os.Setenv("HC_SOCKET", filepath.Join(dir, "hc.sock"))
 
+	fsutil.SkipFlush()
 	code := m.Run()
 	if written := writtenSince(dir, config); len(written) > 0 {
 		fmt.Fprintf(os.Stderr, "FAIL: a test wrote outside its own roots; give it a t.Setenv of REVIER_CONFIG_HOME, REVIER_STATE_HOME, REVIER_SSH_CONFIG, KITTY_CONFIG_DIRECTORY, XDG_CONFIG_HOME, XDG_DATA_HOME or HC_SOCKET:\n\t%s\n", strings.Join(written, "\n\t"))
