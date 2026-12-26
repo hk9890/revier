@@ -207,7 +207,11 @@ func (m Model) saved(msg savedMsg) (tea.Model, tea.Cmd) {
 	if msg.err == nil {
 		m.uncleanOffer = nil
 		m.said = "saved as session " + msg.stored.ID
+		return m, m.ended()
 	}
+	// A quit that waited for the save is taken back: the session is not
+	// written, and the footer says why.
+	m.quits = false
 	return m, nil
 }
 

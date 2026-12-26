@@ -479,6 +479,19 @@ func run(m tui.Model, cmd tea.Cmd) tui.Model {
 	return m
 }
 
+// quits reports a quit among what cmd answers.
+func quits(cmd tea.Cmd) bool {
+	quit := false
+	each(cmd, func(msg tea.Msg) {
+		if _, ok := msg.(tea.QuitMsg); ok {
+			quit = true
+		}
+	})
+	return quit
+}
+
+var ctrlC = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
+
 // runAll runs a command for what it does to the world; its messages are
 // dropped.
 func runAll(cmd tea.Cmd) {

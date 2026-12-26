@@ -118,7 +118,7 @@ tags: to select by tags, use the filter.
 | alt+del, alt+d | Delete the project file, or the target's entry in it. When nothing of it is open, it asks `y`; when something is open, it offers to close it and then delete. A project's windows, such as its editor, stay open: the delete closes what runs in the terminal, as del does. An agent is in no file. |
 | alt+space | Switch between the project list and the [agent list](#the-agent-list); in the popup, press the trigger key instead |
 | Esc | Turn the top line back to its first page. Then clear the query. Then, from the Targets or the Agents, go back to the project list. Then quit, or hide the popup. In the agent list, Esc with no query quits or hides at once. |
-| ctrl+c | Quit. While a shutdown, a close or a restore runs: cancel it; a second ctrl+c quits. |
+| ctrl+c | Quit. While a shutdown, a close or a restore runs: cancel it; a second ctrl+c quits. While a session is saved or a pause asks the agents: quit once that is done; a second ctrl+c quits at once. When the save fails, the TUI stays open and shows the error. Esc, where it quits, waits in the same way. |
 
 While a shutdown, a close or a restore runs, the TUI shows each step as it
 runs and what came of it. No key other

@@ -62,8 +62,6 @@ func readReports(t *testing.T, m tui.Model, wait tea.Cmd, n int) tui.Model {
 	return m
 }
 
-var ctrlC = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
-
 // A shutdown names the step it closes while it closes it. While it runs the
 // surface takes no key and no click, and no error hides its footer; ctrl+c
 // cancels it rather than quitting, the close that runs finishes, and the

@@ -674,7 +674,8 @@ func (m Model) agentsKey(msg keyPress) (tea.Model, tea.Cmd) {
 	res, cmd := m.agents.key(m.surface(), msg)
 	switch {
 	case res.leave:
-		return m, m.leave()
+		cmd := m.leave()
+		return m, cmd
 	case res.close != nil:
 		return m.planClose(agentClose(*res.close, false))
 	case !res.rest:

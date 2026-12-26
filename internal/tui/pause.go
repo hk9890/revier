@@ -36,7 +36,6 @@ type pauseScreen struct {
 	rows   []core.PauseRow
 	row    int
 	asking bool
-	quits  bool // the user quit, or the popup could not hide, while it asks: the surface goes once it has ended
 	back   screen
 }
 
@@ -106,19 +105,8 @@ func (p *pauseScreen) offered(sf surface) bool {
 	return !sf.settled.Surveyed || pauseAsks(p.rows) > 0
 }
 
-// quitPause is a quit while the pause runs. It waits for the pause: the surface's
-// end would leave the message typed and unsent in an agent that has not shown it
-// yet. A second one does not wait.
-func (m Model) quitPause() (tea.Model, tea.Cmd) {
-	if m.pause.quits {
-		return m, tea.Quit
-	}
-	m.pause.quits = true
-	return m, nil
-}
-
 // key is every press on the confirm. While the pause runs none is taken but a
-// quit, which the root holds back (quitPause). The page keys scroll a body
+// quit, which the root holds back (quitOnceDone). The page keys scroll a body
 // longer than the screen, as the plan under the choices is on a terminal with
 // no pane.
 func (p *pauseScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
@@ -170,8 +158,8 @@ func (p *pauseScreen) enter(sf surface) (outcome, tea.Cmd) {
 // confirm was opened from.
 func (m Model) pausedAnswer(msg pausedMsg) (tea.Model, tea.Cmd) {
 	m.pause.asking = false
-	if m.pause.quits {
-		return m, tea.Quit
+	if cmd := m.ended(); cmd != nil {
+		return m, cmd
 	}
 	if m.under() == m.pause {
 		m.setUnder(m.pause.back)
@@ -247,11 +235,7 @@ func (p *pauseScreen) mouse(sf surface, at pointing) (outcome, tea.Cmd) {
 func (p *pauseScreen) summary(sf surface) string {
 	switch {
 	case p.asking:
-		text := fmt.Sprintf("asking %s to stop", core.Count(pauseAsks(p.rows), "agent"))
-		if p.quits {
-			text += ", then quitting; ctrl+c quits now"
-		}
-		return text
+		return fmt.Sprintf("asking %s to stop", core.Count(pauseAsks(p.rows), "agent"))
 	case !sf.settled.Surveyed:
 		return "surveying"
 	}
