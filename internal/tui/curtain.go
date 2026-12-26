@@ -34,6 +34,12 @@ const (
 // blank, the button, one blank and the hint.
 const curtainButtonLines = 5
 
+// The columns and the rows a curtain leaves free at each edge of its monitor.
+const (
+	curtainMarginCols = 2
+	curtainMarginRows = 1
+)
+
 // A curtain's window opens with CurtainCols by CurtainRows cells, and only then
 // is made to cover its monitor. The window host says that it does before the
 // terminal says how large it is, so a state can come first.
@@ -221,12 +227,13 @@ func (m curtainModel) layout() curtainScreen {
 			blockWidth = max(blockWidth, lipgloss.Width(l))
 		}
 	}
+	blockWidth = min(blockWidth, m.columns())
 	top, left := max(0, (m.height-len(lines))/2), max(0, (m.width-blockWidth)/2)
 	pad := strings.Repeat(" ", left)
 	var b strings.Builder
 	b.WriteString(strings.Repeat("\n", top))
 	for _, l := range lines {
-		b.WriteString(pad + m.clip(l, m.width-left) + "\n")
+		b.WriteString(pad + m.clip(l, m.width-curtainMarginCols-left) + "\n")
 	}
 	screen := curtainScreen{text: b.String(), button: curtainButton{row: -1}}
 	if buttonAt >= 0 {
@@ -234,6 +241,9 @@ func (m curtainModel) layout() curtainScreen {
 	}
 	return screen
 }
+
+// columns is the most columns a line can take between the margins.
+func (m curtainModel) columns() int { return m.width - 2*curtainMarginCols }
 
 // walkWidth is the width the block is centred on while the walk runs, and at
 // its end unless the summary is wider. The line that says what runs does not
@@ -294,13 +304,13 @@ func (m curtainModel) lines() (lines []string, label string, hints []keyHint) {
 }
 
 // summary is the walk's summary: whole where room holds it, else one line that
-// the monitor cuts.
+// the margin cuts.
 func (m curtainModel) summary(room int) []string {
 	style := m.th.Meta
 	if m.state.End.OK {
 		style = m.th.Running
 	}
-	whole := strings.Split(hang("", m.state.End.Summary, m.width, style), "\n")
+	whole := strings.Split(hang("", m.state.End.Summary, m.columns(), style), "\n")
 	if len(whole) <= room {
 		return whole
 	}
@@ -320,7 +330,7 @@ func (m curtainModel) problems(room int) []string {
 		for _, r := range m.state.Rows {
 			if r.State == state && (state != curtain.RowDone || r.Note != "") {
 				icon, step := m.icon(mark)+" ", r.Project+" "+r.Label+": "+r.Note
-				whole = append(whole, strings.Split(hang(icon, step, m.width, style), "\n")...)
+				whole = append(whole, strings.Split(hang(icon, step, m.columns(), style), "\n")...)
 				heads = append(heads, icon+style.Render(inline(step)))
 			}
 		}
@@ -344,12 +354,13 @@ func (m curtainModel) runs() string {
 }
 
 // room is how many rows fit between the fixed lines above them and the
-// button under them; on a monitor not yet sized, any number.
+// button under them, between the margins; on a monitor not yet sized, any
+// number.
 func (m curtainModel) room(fixed int) int {
 	if m.height <= 0 {
 		return math.MaxInt
 	}
-	return max(0, m.height-fixed-curtainButtonLines)
+	return max(0, m.height-fixed-curtainButtonLines-2*curtainMarginRows)
 }
 
 // fit is as many rows as room holds, in their order, and a last line that
@@ -470,8 +481,9 @@ func (m curtainModel) icon(s curtain.RowState) string {
 }
 
 // projectRows is one row per project, in the order of the walk: its state, its
-// name and each step's state and label. first marks a project whose step runs
-// or failed.
+// name and each step's state and label. A name wider than maxNameWidth is cut,
+// so that one long name does not move the steps of the others away from their
+// names. first marks a project whose step runs or failed.
 func (m curtainModel) projectRows() (rows []string, first []bool) {
 	var order []string
 	steps := map[string][]curtain.Row{}
@@ -484,6 +496,8 @@ func (m curtainModel) projectRows() (rows []string, first []bool) {
 		steps[r.Project] = append(steps[r.Project], r)
 	}
 	th := m.th
+	nameWidth = min(nameWidth, maxNameWidth)
+	names := cutApart(order, maxNameWidth)
 	for _, project := range order {
 		var parts []string
 		for _, r := range steps[project] {
@@ -494,7 +508,7 @@ func (m curtainModel) projectRows() (rows []string, first []bool) {
 		if state == curtain.RowWaiting || state == curtain.RowSkipped {
 			name = th.NameDim
 		}
-		rows = append(rows, m.icon(state)+"  "+name.Render(pad(project, nameWidth))+
+		rows = append(rows, m.icon(state)+"  "+name.Render(pad(names[project], nameWidth))+
 			"   "+strings.Join(parts, "  "))
 		first = append(first, state == curtain.RowRunning || state == curtain.RowFailed)
 	}
