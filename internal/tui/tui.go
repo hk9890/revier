@@ -104,31 +104,32 @@ type Model struct {
 	// activation ran into, and it stays until the next key: a refusal that
 	// the next refresh wiped would be on screen for under a second.
 	// surveyErr is the last refresh's, worded for the footer, and the next
-	// refresh replaces it. hushed is the text of one a key press has hidden: it
-	// stays hidden while each refresh fails in the same way.
-	err       error
-	errAt     time.Time // when err was set: the logs screen opens on the newest line this process wrote at or before it
-	surveyErr error
-	hushed    string
-	focus     focus
-	tcursor   int                // the target row the pane's cursor is on
-	tlines    []int              // the pane line each target row is on, for the cursor and a click
-	acursor   int                // the agent row the pane's cursor is on
-	aorderAt  time.Time          // the moment the pane last ordered its agent rows at: a press acts on the rows as drawn, not as a cache gone cold since reorders them
-	afilter   string             // the query over the agent rows
-	ainput    textinput.Model    // the agent query, with its own cursor
-	alines    []lineSpan         // the pane lines each agent row takes, for the cursor and a click
-	afield    int                // the pane line the agent query is on, -1 with no Agents section
-	actionsAt int                // the agent list's pane line its Actions stand on, -1 with none
-	copyAt    []copySpot         // the copy buttons of the agent list's pane
-	tagspan   lineSpan           // the pane lines of the tags row while a click on it opens or closes it, empty otherwise
-	tagsOpen  bool               // the tags row shows every tag, one to a line
-	before    revier.ProjectName // the project the cursor was on when the query began, for when it is cleared
-	confirm   revier.ProjectName // the project a delete is waiting on an answer for
-	ctarget   revier.TargetName  // the target of confirm whose entry the delete removes, empty for the file
-	screen    screen             // the dialog standing over the surface; nil is the surface itself, where it is nearly always
-	width     int
-	height    int
+	// refresh replaces it. A key press hides it, and it stays hidden while each
+	// refresh fails in the same way.
+	err         error
+	errAt       time.Time // when err was set: the logs screen opens on the newest line this process wrote at or before it
+	surveyErr   error
+	surveyErrAt time.Time         // when surveyErr was first said: the logs screen opens on its line
+	hushed      map[string]string // by host, the failure a key press hid (failureKind), until the host answers
+	focus       focus
+	tcursor     int                // the target row the pane's cursor is on
+	tlines      []int              // the pane line each target row is on, for the cursor and a click
+	acursor     int                // the agent row the pane's cursor is on
+	aorderAt    time.Time          // the moment the pane last ordered its agent rows at: a press acts on the rows as drawn, not as a cache gone cold since reorders them
+	afilter     string             // the query over the agent rows
+	ainput      textinput.Model    // the agent query, with its own cursor
+	alines      []lineSpan         // the pane lines each agent row takes, for the cursor and a click
+	afield      int                // the pane line the agent query is on, -1 with no Agents section
+	actionsAt   int                // the agent list's pane line its Actions stand on, -1 with none
+	copyAt      []copySpot         // the copy buttons of the agent list's pane
+	tagspan     lineSpan           // the pane lines of the tags row while a click on it opens or closes it, empty otherwise
+	tagsOpen    bool               // the tags row shows every tag, one to a line
+	before      revier.ProjectName // the project the cursor was on when the query began, for when it is cleared
+	confirm     revier.ProjectName // the project a delete is waiting on an answer for
+	ctarget     revier.TargetName  // the target of confirm whose entry the delete removes, empty for the file
+	screen      screen             // the dialog standing over the surface; nil is the surface itself, where it is nearly always
+	width       int
+	height      int
 
 	// The project list. Cursor, paging and filtering are the component's;
 	// the order of the rows a query leaves is ranked's, and what a row looks
@@ -157,7 +158,8 @@ type Model struct {
 	pick         popupPick                         // what `revier popup` asked the popup to open on, until it shows it (popuppick.go)
 	raisedOver   revier.ProjectName                // the project of the window the key that raises the hidden popup was pressed over, until the raise opens on it
 	raisedOn     revier.ProjectName                // the project the last raise opened on, listed whatever the filter says until a raise opens on another or the filter changes
-	grown        int                               // the lines the body gained by resizes since rows were last drawn, below zero for lines lost
+	resized      resizedView                       // the list's view as a run of resizes began, and as the last one left it
+	resizing     bool                              // the terminal took another size since the rows were drawn
 	shifted      bool                              // a reload moved the cursor's row; the next body sync places the list around it if the row left the view
 	endHung      func()                            // ends the host command of a step that hangs, as the second ctrl+c quits; nil to leave it
 	curtain      curtainArgv                       // the launch of a curtain a full shutdown or a restore runs under; nil for none
@@ -574,7 +576,7 @@ func (m Model) takesHide() bool {
 // stays, to be read: a go may fail once its window took the focus and the
 // desktop hid the popup.
 func (m *Model) clearForRaise() {
-	m.copied, m.said, m.closeNote, m.hushed = 0, "", heldNote{}, ""
+	m.copied, m.said, m.closeNote, m.hushed = 0, "", heldNote{}, nil
 	if m.afilter != "" {
 		m.query(focusAgents, "")
 	}
@@ -761,15 +763,37 @@ func (m Model) Survey() tea.Cmd {
 	}
 }
 
-// takeSurveyFailure holds what the last survey failed over for the footer, and
-// nothing where a key press has hidden the same failure already: hc that is not
+// takeSurveyFailure holds for the footer what the survey failed over, without
+// the hosts whose failure a key press has hidden already: hc that is not
 // installed fails every refresh, and would take the keys away after each.
-func (m *Model) takeSurveyFailure(err error) {
-	if err != nil && err.Error() == m.hushed {
-		m.surveyErr = nil
+func (m *Model) takeSurveyFailure(r core.Report) {
+	hushed, news := map[string]string{}, map[string]error{}
+	for host, err := range r.Failed {
+		if kind := failureKind(err); m.hushed[host] == kind {
+			hushed[host] = kind
+		} else {
+			news[host] = err
+		}
+	}
+	was := m.surveyErr
+	m.hushed, m.surveyErr = hushed, surveyFailure(m.core, news)
+	if m.surveyErr != nil && (was == nil || was.Error() != m.surveyErr.Error()) {
+		m.surveyErrAt = m.now()
+	}
+}
+
+// hush hides the failed survey the footer shows, until a host of it answers and
+// fails again, or fails in another way. One it does not show, as under a
+// question or a screen, nobody has read.
+func (m *Model) hush() {
+	if _, shown := m.footerErr(); shown == nil || m.err != nil {
 		return
 	}
-	m.surveyErr, m.hushed = err, ""
+	hushed := map[string]string{}
+	for host, err := range m.report.Failed {
+		hushed[host] = failureKind(err)
+	}
+	m.hushed, m.surveyErr = hushed, nil
 }
 
 // show puts the last survey on the screen.
@@ -988,10 +1012,8 @@ func loggedAlready(msg tea.Msg) bool {
 func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		_, was := m.inner()
+		m.beginResize()
 		m.width, m.height = msg.Width, msg.Height
-		_, now := m.inner()
-		m.grown += now - was
 		// Another width splits the buttons into other pages.
 		m.barTurn = 0
 		m.layout()
@@ -1018,7 +1040,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.mirror.held = false
 		// A host that could not list degraded the survey rather than
 		// failing it: the view stands, and the footer says which host.
-		m.takeSurveyFailure(surveyFailure(m.core, msg.report))
+		m.takeSurveyFailure(msg.report)
 		// What the survey settles in state - prune, claim, expire - is
 		// the core's, on the state on disk: the launch may have been
 		// written by another process.
@@ -1284,8 +1306,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // keyIn is a press or a paste, which a drag in progress holds back.
 func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
 	m.copied, m.said, m.closeNote = 0, "", heldNote{}
-	if _, shown := m.footerErr(); shown != nil && m.err == nil {
-		m.surveyErr, m.hushed = nil, m.surveyErr.Error()
+	// The logs key opens the logs on what the footer shows, and hides it there.
+	if !key.Matches(msg, m.keys.Logs) {
+		m.hush()
 	}
 	if m.walking() {
 		return m.lockedKey(msg)

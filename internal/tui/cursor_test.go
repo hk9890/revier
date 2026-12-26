@@ -253,22 +253,48 @@ func TestAnExactNameWinsOverALongerOne(t *testing.T) {
 	}
 }
 
-// A terminal that grows shows as much more above the cursor as it gained, and
-// no other row moves: the rows above a cursor far from the top come back after a
-// small terminal, and one line more does not jump the list.
-func TestAGrowingTerminalShowsOnlyWhatItGained(t *testing.T) {
+// A terminal that grows shows the rows it gained above the ones it had, and
+// hides none: in one step or line by line, as under a mouse drag, and at the end
+// of the list. Back at a size it had, it shows the rows it showed there, however
+// often it changes.
+func TestAGrowingTerminalKeepsTheRowsItHad(t *testing.T) {
 	_, m, _ := openWorld(t, 90)
-	m = downs(resize(m, 140, 40), 13)
-	first := rows(m)[0]
-	if got := rows(resize(resize(m, 40, 12), 140, 40))[0]; got != first {
-		t.Errorf("first row = %q after the terminal shrank and grew, want %q", got, first)
-	}
-	m = downs(m, 40)
-	for range 15 {
+	m = downs(resize(m, 140, 40), 60)
+	for range 14 {
 		m, _ = press(m, "up")
 	}
 	was := listedOrderOf(m)
-	if got := listedOrderOf(resize(m, 140, 42)); !slices.Equal(got[1:], was) {
+	ended := func(got []string) bool { return len(got) >= len(was) && slices.Equal(got[len(got)-len(was):], was) }
+
+	if got := listedOrderOf(resize(m, 140, 42)); len(got) != len(was)+1 || !ended(got) {
 		t.Errorf("rows = %q after two lines more, want one row more over %q", got, was)
+	}
+	dragged := m
+	for h := 41; h <= 60; h++ {
+		dragged = resize(dragged, 140, h)
+	}
+	if got := listedOrderOf(dragged); len(got) != len(was)+10 || !ended(got) {
+		t.Errorf("rows = %q after a drag of 20 lines, want ten rows more over %q", got, was)
+	}
+	cycled := m
+	for range 5 {
+		cycled = resize(resize(resize(cycled, 140, 30), 140, 12), 140, 40)
+	}
+	if got := listedOrderOf(cycled); !slices.Equal(got, was) {
+		t.Errorf("rows = %q back at the first size, want %q", got, was)
+	}
+	logs, _ := press(m, "alt+l")
+	logs, _ = press(resize(logs, 140, 60), "esc")
+	if got := selectedRow(t, logs); !strings.Contains(got, strings.Fields(selectedRow(t, m))[3]) {
+		t.Errorf("cursor on %q after a resize under the logs, want it kept", got)
+	}
+
+	m, _ = press(m, "end")
+	for range 14 {
+		m, _ = press(m, "up")
+	}
+	last := listedOrderOf(m)
+	if got := listedOrderOf(resize(m, 140, 50)); len(got) != len(last)+5 || got[len(got)-1] != last[len(last)-1] {
+		t.Errorf("rows = %q at the end of the list with ten lines more, want five rows more over %q", got, last)
 	}
 }

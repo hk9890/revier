@@ -190,8 +190,13 @@ func coreRestarts(ctx context.Context, socket string) bool {
 		if !strings.HasPrefix(f.Name(), prefix) || !strings.HasSuffix(f.Name(), "sock") {
 			continue
 		}
-		if conn, err := d.DialContext(ctx, "unix", filepath.Join(dir, f.Name())); err == nil {
+		conn, err := d.DialContext(ctx, "unix", filepath.Join(dir, f.Name()))
+		if err == nil {
 			_ = conn.Close()
+		}
+		// Only a file that nobody listens on is a holder that is gone: one too
+		// busy to take the connection is there.
+		if !errors.Is(err, os.ErrNotExist) && !errors.Is(err, syscall.ECONNREFUSED) {
 			return true
 		}
 	}

@@ -104,8 +104,8 @@ func TestTheTargetsFooterSaysTabGoesBackToTheProjects(t *testing.T) {
 func TestTheFooterSaysThatEnterClones(t *testing.T) {
 	testenv.NoTools(t)
 	rt := hosttest.NewRuntime("rt")
-	projects, _ := onDisk(t, []string{"cloneable", "present", "stuck"}, map[string]string{"cloneable": "/nowhere/a", "stuck": "/nowhere/b"},
-		map[string]string{"cloneable": "/srv/git/a.git", "present": "/srv/git/b.git"})
+	projects, _ := onDisk(t, []string{"alsogone", "cloneable", "present", "stuck"}, map[string]string{"alsogone": "/nowhere/c", "cloneable": "/nowhere/a", "stuck": "/nowhere/b"},
+		map[string]string{"alsogone": "/srv/git/c.git", "cloneable": "/srv/git/a.git", "present": "/srv/git/b.git"})
 	for _, width := range []int{100, 140} {
 		m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), width, 30)
 		for name, want := range map[string]string{"cloneable": "enter clone and open ", "present": "enter open ", "stuck": "enter open "} {
@@ -113,8 +113,16 @@ func TestTheFooterSaysThatEnterClones(t *testing.T) {
 				t.Errorf("at %d columns footer = %q on %s, want it to start with %q", width, got, name, want)
 			}
 		}
-		m, _ = m.Cloned(projects[0], &checkout.CloneError{Project: "cloneable", URL: "/srv/git/a.git", Reason: "no route to host"})
-		m, _ = press(m, "home")
+		running, _ := press(typeInto(m, "cloneable"), "enter")
+		running = typeInto(running, "alsogone")
+		if got := footer(running); strings.Contains(got, "enter") {
+			t.Errorf("at %d columns footer = %q on a second project to clone, want no Enter while a clone runs", width, got)
+		}
+		if body := pane(running); width == 140 && !strings.Contains(body, "Enter clones it once the clone of cloneable is") {
+			t.Errorf("pane = %q, want the running clone said to come first", body)
+		}
+		m, _ = m.Cloned(projects[1], &checkout.CloneError{Project: "cloneable", URL: "/srv/git/a.git", Reason: "no route to host"})
+		m = typeInto(m, "cloneable")
 		if got := strings.TrimSpace(footer(m)); !strings.HasPrefix(got, "enter clone again ") {
 			t.Errorf("at %d columns footer = %q after a clone that failed, want the clone offered again", width, got)
 		}
@@ -211,6 +219,7 @@ func TestTheFooterOffersEditOnlyWhereTheFileReads(t *testing.T) {
 	for body, edit := range map[string]bool{
 		"path = \"/tmp/demo\"\n[[target\nname = \"x\"\n": false,
 		"path = \"not/absolute\"\n":                      true,
+		"git_url = \"https://example.com/demo.git\"\n":   true,
 	} {
 		m, _, _ := projectSurface(t, body, hosttest.NewRuntime("rt"))
 		got := footer(resize(m, 200, 30))
@@ -310,7 +319,11 @@ func TestACutRefusalNamesTheLogsKey(t *testing.T) {
 			t.Errorf("at %d columns footer = %q, want the cut marked and the logs key", width, got)
 		}
 	}
-	m := resize(refreshed(t, c, projects, emptyState(t)), 160, 30).WithErr(refusal)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 24, 30).WithErr(refusal)
+	if got := footer(m); strings.Contains(got, "alt+l") || !strings.HasPrefix(strings.TrimSpace(got), `target "diff"`) || !strings.HasSuffix(got, "…") {
+		t.Errorf("footer = %q at 24 columns, want the words of the refusal and no key", got)
+	}
+	m = resize(refreshed(t, c, projects, emptyState(t)), 160, 30).WithErr(refusal)
 	if got := footer(m); strings.Contains(got, "alt+l") || !strings.Contains(got, "find it again") {
 		t.Errorf("footer = %q with room for the refusal, want it whole and no key", got)
 	}
@@ -339,7 +352,12 @@ func TestAFailedSurveyIsHiddenOnlyOnceItWasShown(t *testing.T) {
 		t.Fatalf("footer = %q after a key press, want the keys", got)
 	}
 	wm.SetInstancesErr(errors.New("wctl: timed out"))
-	if got := footer(survey(m)); !strings.Contains(got, "wm does not answer; which windows are open is not known; rt") {
-		t.Errorf("footer = %q, want the window host said beside the runtime", got)
+	m = survey(m)
+	if got := strings.TrimSpace(footer(m)); got != "wm does not answer; which windows are open is not known (alt+l for details)" {
+		t.Errorf("footer = %q, want the window host said, and not the runtime again", got)
+	}
+	wm.SetInstancesErr(nil)
+	if got := footer(survey(m)); strings.Contains(got, "installed") {
+		t.Errorf("footer = %q once the window host answers, want the runtime left hidden", got)
 	}
 }

@@ -76,7 +76,7 @@ func TestPressOnAWindowOnlyTargetWithoutAWindowHostNamesTargetProjectAndHost(t *
 	if !errors.Is(err, core.ErrNoHost) {
 		t.Fatalf("err = %v, want ErrNoHost", err)
 	}
-	want := `editor of revier: no window host on this machine`
+	want := `editor of revier: no window host can open it`
 	if err.Error() != want {
 		t.Errorf("err = %q\nwant  %q", err, want)
 	}

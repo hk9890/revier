@@ -556,8 +556,8 @@ func (m Model) footerPrompt() (string, bool) {
 }
 
 // footerErr is the error the footer shows, and when it was set: a key's or
-// an activation's, else on the two lists the last survey's, which has no time,
-// since its host's line is logged once for a run of failures. A screen shows no
+// an activation's, else on the two lists the last survey's, which is as old as
+// the first of a run of failures, when its host's line was logged. A screen shows no
 // failed survey: it says itself what it cannot know, and its keys say how to
 // leave it. None while a prompt stands in the footer.
 func (m Model) footerErr() (time.Time, error) {
@@ -570,7 +570,7 @@ func (m Model) footerErr() (time.Time, error) {
 	if m.screen != nil {
 		return time.Time{}, nil
 	}
-	return time.Time{}, m.surveyErr
+	return m.surveyErrAt, m.surveyErr
 }
 
 // bodyScrolls reports a text in the body longer than the body shows: only
@@ -601,8 +601,9 @@ func (m Model) footer() string {
 		// hover.
 		room := m.help.Width() - 1
 		// A refusal too long for the line loses its end, where the reason can
-		// stand: the logs screen shows it whole.
-		if m.screen != m.logs && lipgloss.Width(text) > room {
+		// stand: the logs screen shows it whole. The line keeps the text where
+		// it has no room for both.
+		if m.screen != m.logs && lipgloss.Width(text) > room && room >= lipgloss.Width(" ("+logsKey+" for details)")+minTitleName {
 			key = logsKey
 		}
 		if key != "" {
@@ -657,10 +658,11 @@ func (m Model) footer() string {
 	row := m.focus != focusAgents || len(m.agentRows()) > 0
 	step := m.focus == focusTargets || len(v.Agents) > 0
 	// Nothing of a project opens, and its file stays, while its clone runs
-	// (stillCloning).
+	// (stillCloning), and no second clone starts beside it.
 	cloning := m.cloning == v.Project.Name
+	waits := m.cloning != "" && m.focus == focusList && m.enterClones(v) != ""
 	enter := ""
-	if row && !cloning {
+	if row && !cloning && !waits {
 		enter = m.enterDoes(v)
 	}
 	var keys []key.Binding
@@ -694,7 +696,7 @@ func (m Model) footer() string {
 		keys = append(keys, m.pauseShutdownHelp(row)...)
 	}
 	if p, _ := m.project(v.Project.Name); p.File != "" {
-		if !unparsed(p) {
+		if !p.Unparsed {
 			keys = append(keys, m.keys.Edit)
 		}
 		if !cloning && m.focus != focusAgents {
@@ -702,12 +704,6 @@ func (m Model) footer() string {
 		}
 	}
 	return m.listKeys(append(keys, m.keys.Filter, m.keys.Quit))
-}
-
-// unparsed reports a project whose file did not parse: it has nothing but its
-// name, where a file that only breaks a rule has its path or its targets.
-func unparsed(p core.Project) bool {
-	return p.Invalid != nil && p.Path == "" && len(p.Targets) == 0
 }
 
 // enterDoes is what Enter does on the project's row or on a row of its pane,

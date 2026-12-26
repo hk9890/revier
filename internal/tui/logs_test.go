@@ -321,7 +321,7 @@ func TestARefusedGoSaysWhyInTheFooter(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("enter on the editor ran nothing")
 	}
-	if f := footer(run(m, cmd)); !strings.Contains(f, "editor of project-00: no window host on this machine") || strings.Contains(f, "failed") {
+	if f := footer(run(m, cmd)); !strings.Contains(f, "editor of project-00: no window host can open it") || strings.Contains(f, "failed") {
 		t.Errorf("footer = %q, want the refusal's own words", f)
 	}
 }
@@ -486,5 +486,21 @@ func TestThePointerLightsLogsAndTheFootersError(t *testing.T) {
 		if before := drawn(m); drawn(motion(m, x, y)) == before {
 			t.Errorf("the surface is unchanged with the pointer on %q", text)
 		}
+	}
+}
+
+// The key and the click on a failed survey open the logs on the line of the
+// first survey that failed so, though other lines came since.
+func TestAFailedSurveyOpensTheLogsOnItsLine(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	m, now := clocked(resize(refreshed(t, c, projects, emptyState(t)), 120, 30))
+	m = silence(m, rt)
+	at := m.FooterErrAt()
+	if at.IsZero() {
+		t.Fatal("the failed survey has no time, want the time it was first said")
+	}
+	*now = now.Add(time.Hour)
+	if got := silence(m, rt).FooterErrAt(); !got.Equal(at) {
+		t.Errorf("time = %v after another failed survey, want the first one's, %v", got, at)
 	}
 }

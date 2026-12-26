@@ -27,7 +27,7 @@ var (
 	// It is a normal outcome, not a failure: a window-only target on a machine
 	// with no WindowController reports this rather than erroring at the
 	// keystroke.
-	ErrNoHost = errors.New("no host on this machine for this target")
+	ErrNoHost = errors.New("no host can open this target")
 
 	// ErrNoTarget is returned for a name the project does not declare.
 	ErrNoTarget = errors.New("no such target")
@@ -189,11 +189,11 @@ func (e noHost) Unwrap() error { return ErrNoHost }
 func noHostReason(t revier.Target) string {
 	switch {
 	case t.Window != nil && t.Runtime != nil:
-		return "no window host and no runtime on this machine"
+		return "no window host and no runtime can open it"
 	case t.Window != nil:
-		return "no window host on this machine"
+		return "no window host can open it"
 	case t.Runtime != nil:
-		return "no runtime on this machine"
+		return "no runtime can open it"
 	}
 	return "declares no realization"
 }

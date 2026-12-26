@@ -201,6 +201,7 @@ func (c logsClosed) apply(m *Model) tea.Cmd {
 // too, for Esc to go back to.
 func (m Model) openLogs() (tea.Model, tea.Cmd) {
 	at, _ := m.footerErr()
+	m.hush()
 	m.logs.from, m.logs.offset = m.screen, m.body.YOffset()
 	m.logs.open(m.surface(), m.now(), at)
 	m.err = nil

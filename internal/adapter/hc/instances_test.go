@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -310,6 +311,21 @@ func TestInstancesOfACoreThatRestartsAreUnknown(t *testing.T) {
 			t.Errorf("Instances with a dead holder's %s = %+v, %v; want none and no error", name, got, err)
 		}
 	}
+	// A holder too busy to take the connection is there.
+	busy, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(dir, "s.holder.5e6f7a8b.sock")
+	if err := errors.Join(syscall.Bind(busy, &syscall.SockaddrUnix{Name: name}), syscall.Listen(busy, 0)); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 4 {
+		if _, err := h.Instances(t.Context()); err == nil {
+			t.Errorf("listing %d with a holder that takes no connection = no error, want the core away", i+1)
+		}
+	}
+	_ = syscall.Close(busy)
 	// Without hc, nothing can start the core again: the listing says so first.
 	alone, err := net.Listen("unix", filepath.Join(dir, "s.holder.0a1b2c3d.sock"))
 	if err != nil {

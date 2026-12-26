@@ -366,6 +366,10 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 		// git_url that cannot be cloned is said before Enter is pressed.
 		last, cloneFailed := m.lastClone(v.Project)
 		enter := m.enterClones(v)
+		does := "Enter: " + enter
+		if enter != "" && m.cloning != "" {
+			does = "Enter clones it once the clone of " + string(m.cloning) + " is done"
+		}
 		var unclonable error
 		if v.Project.GitURL != "" {
 			unclonable = config.ValidateCloneURL(v.Project.GitURL)
@@ -378,12 +382,12 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 			b.WriteString(hang("", "Clone failed: "+last.why, w, th.PathMissing))
 			if enter != "" {
 				b.WriteString("\n")
-				b.WriteString(th.Meta.Render(clipTo("Enter: "+enter, w)))
+				b.WriteString(hang("", does, w, th.Meta))
 			}
 		case unclonable != nil:
 			b.WriteString(hang("", "git_url: "+unclonable.Error(), w, th.PathMissing))
 		case enter != "":
-			b.WriteString(th.Meta.Render(clipTo("Enter: "+enter, w)))
+			b.WriteString(hang("", does, w, th.Meta))
 		default:
 			b.WriteString(th.PathMissing.Render(clipTo("No git_url recorded to clone it from", w)))
 		}

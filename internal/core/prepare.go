@@ -28,6 +28,10 @@ type Project struct {
 	// takes with it the one place its reason could be read (decisions/0085).
 	Invalid error
 
+	// Unparsed is a file that could not be read or did not parse, so nothing
+	// but its name is known of the project. Invalid says why.
+	Unparsed bool
+
 	// Status is the [[status]] tables the project file writes itself, as
 	// written: StatusOf merges them with config.toml's. StatusRefused is
 	// why each table the file writes and a rule refused is left out, and,

@@ -214,7 +214,8 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 		// in the footer says so, and the INFO line "close: held open" names the
 		// holders in by.
 		slog.Info("close: held open", "project", msg.project, "by", holders)
-		m.said = msg.label + ": what is open of it stays open for " + strings.Join(holders, ", ")
+		rest := ": what is open of it stays open for " + strings.Join(holders, ", ")
+		m.said = elide(msg.label, max(m.help.Width()-1-lipgloss.Width(rest), minTitleName)) + rest
 		return m, nil
 	}
 	if len(msg.plan) == 0 && msg.windows > 0 {

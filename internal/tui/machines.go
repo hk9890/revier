@@ -505,7 +505,7 @@ func (s *machinesScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 func (s *machinesScreen) empty(th theme.Theme, w int) string {
 	out := sayIn(th.NameDim, "No machines on the list.", w)
 	if s.noAdd != nil {
-		for _, line := range wrap(s.noAdd.Error(), w-1) {
+		for _, line := range wrap(s.noAdd.Error(), w-2) {
 			out += "\n" + sayIn(th.Attention, line, w)
 		}
 		return out

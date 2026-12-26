@@ -226,3 +226,10 @@ func (m Model) Core() *core.Core { return m.core }
 
 // Projects is the projects the surface holds.
 func (m Model) Projects() []core.Project { return m.projects }
+
+// FooterErrAt is when the error in the footer was set, which the logs screen
+// opens on.
+func (m Model) FooterErrAt() time.Time {
+	at, _ := m.footerErr()
+	return at
+}
