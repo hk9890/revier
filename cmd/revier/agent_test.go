@@ -610,7 +610,7 @@ func TestAgentNewRefusesAnEmptyResumeAndItsEmptyDir(t *testing.T) {
 // wedgedCore points revier at an hc core that never answers: a socket that
 // accepts every connection and says nothing on it, so every call to
 // hc hangs. It stands in for a core that stopped
-// responding, which no host call times out on by itself.
+// responding, which a host call gives up on only after its wait for the hello.
 func wedgedCore(t *testing.T) {
 	t.Helper()
 	testenv.Tool(t, "herdr-core", "exit 1")

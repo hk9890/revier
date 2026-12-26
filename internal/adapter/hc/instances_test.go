@@ -5,6 +5,7 @@ package hc_test
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hk9890/revier/internal/adapter/hc"
 	"github.com/hk9890/revier/internal/testenv"
@@ -316,6 +318,36 @@ func TestInstancesOfACoreThatRestartsAreUnknown(t *testing.T) {
 	defer func() { _ = other.Close() }()
 	if got, err := h.Instances(t.Context()); err != nil || got != nil {
 		t.Errorf("Instances beside another session's holder = %+v, %v; want none and no error", got, err)
+	}
+}
+
+// A core that takes the connection and answers nothing, as a stopped process
+// does, fails the call long before the caller's own deadline.
+func TestACoreThatHangsFailsTheCallSoon(t *testing.T) {
+	hc.SetHelloWait(t, 50*time.Millisecond)
+	sock := socketFile(t)
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	_, err = (&hc.Host{Socket: sock}).Instances(ctx)
+	if err == nil || !strings.Contains(err.Error(), "hc hello: no answer in 50ms") || ctx.Err() != nil {
+		t.Errorf("Instances = %v, with the caller's context at %v; want no answer in 50ms", err, ctx.Err())
+	}
+}
+
+// The wait for the hello bounds the hello alone: a call after it takes as long
+// as the caller's context lets it.
+func TestACallSlowerThanTheHelloWaitIsAnswered(t *testing.T) {
+	c, sock := newCore(t)
+	c.add(&fakeTerminal{Address: "t1", State: "running", Labels: map[string]string{"revier.instance": "0123456789abcdef"}})
+	c.killDelay = 600 * time.Millisecond
+	hc.SetHelloWait(t, 300*time.Millisecond)
+	if err := (&hc.Host{Socket: sock}).Request(t.Context(), "terminal.kill", map[string]any{"terminal": "t1"}, nil); err != nil {
+		t.Errorf("a kill that takes 600ms = %v, want it answered", err)
 	}
 }
 

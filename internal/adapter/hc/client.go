@@ -101,11 +101,19 @@ type session struct {
 	framed bool
 }
 
+// helloWait is how long a core has to answer the hello of a connection. A core
+// that runs answers it at once; one that hangs, as a stopped process does,
+// accepts the connection and answers nothing. It is shorter than the 10 seconds
+// the TUI and revier summary give a survey, so what ends the call is always the
+// hello, with its reason. A variable, so a test need not wait this long.
+var helloWait = 8 * time.Second
+
 // dial connects to the core and says hello, framed or plain. With no core
 // running it is errNoServer. A core that speaks another generation, or lacks a
 // method or the feature this host needs, is Unusable. The end of ctx, by
-// deadline or by cancel, ends every exchange on the session: a core that
-// accepts and never answers must not hold the caller.
+// deadline or by cancel, ends every exchange on the session, and helloWait ends
+// the hello before it: a core that accepts and never answers must not hold the
+// caller.
 func (h *Host) dial(ctx context.Context, framed bool) (*session, error) {
 	conn, err := connect(ctx, h.socket())
 	if err != nil {
@@ -113,6 +121,7 @@ func (h *Host) dial(ctx context.Context, framed bool) (*session, error) {
 	}
 	uc := conn.(*net.UnixConn)
 	s := &session{conn: uc, r: bufio.NewReader(uc), ctx: ctx}
+	_ = uc.SetDeadline(time.Now().Add(helloWait))
 	s.stop = context.AfterFunc(ctx, func() { _ = uc.SetDeadline(time.Now()) })
 	if s.pid, err = proc.PeerPID(uc); err != nil {
 		s.close()
@@ -125,7 +134,17 @@ func (h *Host) dial(ctx context.Context, framed bool) (*session, error) {
 		if e, ok := errors.AsType[*apiError](err); ok {
 			return nil, &Unusable{Why: e.Error(), Fix: getItRunning}
 		}
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			return nil, fmt.Errorf("hc hello: no answer in %s", helloWait)
+		}
 		return nil, err
+	}
+	// The deadline goes before the look at ctx: an end of ctx that comes after
+	// the look sets its own.
+	_ = uc.SetDeadline(time.Time{})
+	if ctx.Err() != nil {
+		s.close()
+		return nil, s.fail("hello", ctx.Err())
 	}
 	if err := s.hello.supported(); err != nil {
 		s.close()
