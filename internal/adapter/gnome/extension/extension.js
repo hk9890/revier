@@ -1,8 +1,9 @@
 // The revier button in the top bar. Every 10 seconds it runs `revier summary
 // --json` and shows, for each agent state that has agents, its icon, its
 // count and its word, then the panel status, where a segment with a value
-// is a meter. It sits where the summary's position says, and moves there
-// when that changes. A click runs `revier popup`, as the popup's key does.
+// is a meter. Where the bar has no room for that, it gives up the words and
+// then the last segments. It sits where the summary's position says, and moves
+// there when that changes. A click runs `revier popup`, as the popup's key does.
 // Both run in a login shell, as the desktop keys do, so revier and the tools
 // it starts are found on the PATH a terminal has.
 //
@@ -92,6 +93,7 @@ export default class RevierExtension extends Extension {
         this._curtains = new Set();
         this._quiet = false;
         this._graceId = 0;
+        Main.layoutManager.connectObject('monitors-changed', () => this._fit(), this);
         global.display.connectObject('window-created', (_display, win) => this._watch(win), this);
         for (const actor of global.get_window_actors())
             this._watch(actor.meta_window);
@@ -154,6 +156,7 @@ export default class RevierExtension extends Extension {
     disable() {
         GLib.source_remove(this._timeoutId);
         this._timeoutId = 0;
+        Main.layoutManager.disconnectObject(this);
         global.display.disconnectObject(this);
         for (const actor of global.get_window_actors())
             actor.meta_window.disconnectObject(this);
@@ -161,7 +164,7 @@ export default class RevierExtension extends Extension {
         this._loud();
         this._end();
         this._button.destroy();
-        this._button = this._states = this._segments = this._position = null;
+        this._button = this._states = this._words = this._segments = this._position = null;
     }
 
     // _release is the end of a press: a click where the press was on the
@@ -240,6 +243,7 @@ export default class RevierExtension extends Extension {
         if (summary && Object.hasOwn(POSITIONS, summary.position))
             this._place(summary.position);
         this._states.destroy_all_children();
+        this._words = [];
         this._segments.destroy_all_children();
         const agents = summary?.error ? null : summary?.agents;
         if (!agents)
@@ -258,6 +262,7 @@ export default class RevierExtension extends Extension {
             const word = this._label(state.word, 'revier-word');
             word.opacity = WORD_OPACITY;
             item.add_child(word);
+            this._words.push(word);
             this._states.add_child(item);
         }
         // With every count at 0 the button would be empty, and a click
@@ -288,6 +293,37 @@ export default class RevierExtension extends Extension {
             meter.add_child(track);
             this._segments.add_child(meter);
         }
+        this._fit();
+    }
+
+    // _fit gives the button the form the bar has room for. The words go
+    // first, all together, since a row with some of them is hard to read, and
+    // then the segments from the last one.
+    _fit() {
+        const segments = [...this._segments];
+        for (const actor of [...this._words, ...segments])
+            actor.show();
+        if (this._fits())
+            return;
+        this._words.forEach(word => word.hide());
+        while (segments.length > 0 && !this._fits())
+            segments.pop().hide();
+    }
+
+    // _fits reports whether the boxes of the top bar keep apart. The shell
+    // centres the clock's box in the work area and gives the sides what is
+    // left of it: a side box that needs more draws over the clock.
+    _fits() {
+        const {_leftBox: left, _centerBox: center, _rightBox: right} = Main.panel;
+        const width = actor => actor.get_preferred_width(-1)[1];
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (!monitor)
+            return true;
+        const area = Main.layoutManager.getWorkAreaForMonitor(monitor.index);
+        const aside = Math.abs(2 * (area.x - monitor.x) + area.width - monitor.width);
+        const side = (monitor.width - width(center) - aside) / 2;
+        const boxes = center.contains(this._button) ? [left, right] : [this._button.container.get_parent()];
+        return boxes.every(box => width(box) <= side);
     }
 
     _label(text, styleClass) {

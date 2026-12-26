@@ -84,6 +84,10 @@ The button shows, from left to right:
   greyed while the last run failed. A segment with a `value` is a meter: its
   text, then a bar in the level's colour.
 
+Where the bar has no room for all of this, as on a small screen with a large
+display scale, the button leaves out the words of all states together, and then
+the last segments.
+
 The button sits on the right, before the indicators of the system menu. To
 move it, set
 `panel_position` in [`[ui]`](../configuration.md#ui):
