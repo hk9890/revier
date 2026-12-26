@@ -862,8 +862,7 @@ func (sc *sessionsScreen) detail(sf surface) string {
 			sc.plan = sf.core.RestorePreview(s, core.Report{Views: sf.views}, sf.projects)
 		}
 		blocks := restoreSteps(sf, s, sc.plan, w, true)
-		tail := hang("", "\nEnter: restore", w, th.Meta) + "\n"
-		b.WriteString(fitPlan(th, blocks, planRoom(sf, b.String(), tail), w, false) + tail)
+		b.WriteString(fitPlan(th, blocks, planRoom(sf, b.String(), ""), w, false))
 	}
 	return b.String()
 }

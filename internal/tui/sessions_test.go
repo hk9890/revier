@@ -652,7 +652,7 @@ func TestTheNameStepPaneNamesWhatEnterSaves(t *testing.T) {
 			t.Errorf("pane = %q, want %q", body, want)
 		}
 	}
-	for _, gone := range []string{"Restore plan", "Enter: restore", "project-00"} {
+	for _, gone := range []string{"Restore plan", "project-00"} {
 		if strings.Contains(body, gone) {
 			t.Errorf("pane = %q, want no %q", body, gone)
 		}
@@ -851,5 +851,23 @@ func TestANarrowRestoreConfirmHasACutNameWhole(t *testing.T) {
 				t.Errorf("at %dx11 after ↑: %q, want the choices back", w, s)
 			}
 		}
+	}
+}
+
+// On Cancel of the restore confirm, Enter goes back, and nothing on the screen
+// says that it restores. The footer says what Enter does on both screens.
+func TestTheRestoreConfirmOnCancelOffersNoRestore(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	root := emptyState(t)
+	saved(t, root, "work", 10, homeOf("project-00"))
+	m := resize(refreshed(t, c, projects, root), 150, 30)
+	m, _ = press(m, "alt+s")
+	if f := footer(m); !strings.Contains(f, "enter restore") {
+		t.Errorf("footer = %q on the sessions, want enter restore", f)
+	}
+	m, _ = press(m, "enter")
+	m, _ = press(m, "down")
+	if p, f := pane(m), footer(m); !strings.Contains(p, "Restore plan") || strings.Contains(p, "Enter: restore") || !strings.Contains(f, "enter back") {
+		t.Errorf("pane = %q, footer = %q; want the plan and Enter named in the footer alone", p, f)
 	}
 }
