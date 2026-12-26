@@ -18,6 +18,7 @@ import (
 	"github.com/hk9890/revier/internal/adapter/hc"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -354,6 +355,30 @@ func reboot(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+}
+
+// agentStatus makes the fake claude list every agent pane in the status, on
+// the filed conversation abc-123.
+func agentStatus(t *testing.T, status string) {
+	t.Helper()
+	fileConversation(t, "abc-123")
+	running(t, "work", "claude")
+	for _, pid := range agentPanes(t) {
+		body := `{"pid": ` + pid + `, "kind": "interactive", "sessionId": "abc-123", "status": "` + status + `"}`
+		if err := os.WriteFile(filepath.Join(sessionsDir, pid+".json"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// shutDownOnRecord is the full shutdown the state records, nil with none.
+func shutDownOnRecord(t *testing.T) *state.ShutDown {
+	t.Helper()
+	st, err := state.Load(filepath.Join(os.Getenv("REVIER_CONFIG_HOME"), "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st.ShutDown
 }
 
 // The home workspace lists the tab that holds the agent beside a shell; notes

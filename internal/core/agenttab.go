@@ -297,7 +297,8 @@ func (c *Core) AddressIn(w Workspace, panel revier.PanelID) string {
 
 // AgentWorkspace is the open instance of a project's target, for `revier
 // agent new -p`. A listed tab that holds panels names the workspace it is
-// inside: the tab is a part of that workspace's layout.
+// inside: the tab is a part of that workspace's layout. With ErrNotOpen the
+// Workspace holds only the project and the target that has no instance.
 func (c *Core) AgentWorkspace(ctx context.Context, p Project, name revier.TargetName) (Workspace, error) {
 	bound := c.state().Bound[p.Name]
 	i, err := p.lookup(name)
@@ -318,7 +319,7 @@ func (c *Core) AgentWorkspace(ctx context.Context, p Project, name revier.Target
 	}
 	inst, found := c.locate(snap, p, i, host, m, bound[name])
 	if !found {
-		return Workspace{}, fmt.Errorf("%s:%s: %w; revier go %s -p %s opens it", p.Name, name, ErrNotOpen, name, p.Name)
+		return Workspace{Project: p, Target: name}, fmt.Errorf("%s:%s: %w; revier go %s -p %s opens it", p.Name, name, ErrNotOpen, name, p.Name)
 	}
 	return Workspace{Project: p, Target: name, Ref: inst.Ref, snap: snap, failed: failed}, nil
 }
@@ -535,24 +536,13 @@ func (c *Core) newAgent(ctx context.Context, w Workspace, r Resume, focus bool) 
 }
 
 func (c *Core) openAgent(ctx context.Context, w Workspace, r Resume, focus bool) (revier.PanelID, AgentOutcome, error) {
-	if _, ok := w.Project.namedAgent(r.Agent); r.Agent != "" && !ok {
-		return "", AgentNotAdded, w.Project.unknownAgent(r.Agent)
-	}
 	t, err := c.tabRuntime(w)
 	if err != nil {
 		return "", AgentNotAdded, err
 	}
-	tab, outcome := c.agentTab(w.Project, t.layout, r)
-	if outcome == AgentDropped {
-		return "", AgentNotAdded, fmt.Errorf("%s:%s: %w", w.Project.Name, w.Target, ErrNoAgent)
-	}
-	if r.Session != "" {
-		if outcome != AgentResumed {
-			return "", AgentNotAdded, fmt.Errorf("%s cannot be resumed, so no tab opened: %s", r.Session, outcome)
-		}
-		if err := c.notRunning(ctx, r); err != nil {
-			return "", AgentNotAdded, err
-		}
+	tab, outcome, err := c.newAgentTab(ctx, w.Project, w.Target, t.layout, r)
+	if err != nil {
+		return "", AgentNotAdded, err
 	}
 	open := func() (revier.PanelID, error) { return t.opener.OpenTab(ctx, w.Ref, tab, agentVars(r)) }
 	panel, err := c.openPanels(ctx, w, t, tab, open, "agent tab", focus)
@@ -560,6 +550,25 @@ func (c *Core) openAgent(ctx context.Context, w Workspace, r Resume, focus bool)
 		return "", AgentNotAdded, err
 	}
 	return panel, outcome, err
+}
+
+// newAgentTab is the tab of the agent r asks for in p's target, over the layout
+// of that target, or why no such agent can start. It opens nothing.
+func (c *Core) newAgentTab(ctx context.Context, p Project, target revier.TargetName, layout []revier.PanelSpec, r Resume) (revier.Realization, AgentOutcome, error) {
+	if _, ok := p.namedAgent(r.Agent); r.Agent != "" && !ok {
+		return revier.Realization{}, AgentNotAdded, p.unknownAgent(r.Agent)
+	}
+	tab, outcome := c.agentTab(p, layout, r)
+	if outcome == AgentDropped {
+		return revier.Realization{}, AgentNotAdded, fmt.Errorf("%s:%s: %w", p.Name, target, ErrNoAgent)
+	}
+	if r.Session == "" {
+		return tab, outcome, nil
+	}
+	if outcome != AgentResumed {
+		return revier.Realization{}, AgentNotAdded, fmt.Errorf("%s cannot be resumed, so no tab opened: %s", r.Session, outcome)
+	}
+	return tab, outcome, c.notRunning(ctx, r)
 }
 
 // notRunning refuses a conversation an agent on this machine already holds: a
@@ -695,7 +704,7 @@ func (c *Core) openPanels(ctx context.Context, w Workspace, t tabRuntime, tab re
 		}
 		return "", errors.Join(fmt.Errorf("%s: focus the %s: %w", host.Name(), what, err), c.endOpened(ctx, w.Ref, panel, tab))
 	}
-	c.update(func(st *state.State) { st.Current = w.Project.Name })
+	c.update(func(st *state.State) { st.Entered(w.Project.Name) })
 	return panel, c.raise(ctx, osw, w.Target)
 }
 

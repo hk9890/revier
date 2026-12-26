@@ -120,6 +120,10 @@ const (
 	// longer declares, or it has no name and no agent of its project runs its
 	// harness. Another program in its place is not that agent.
 	AgentUnknown
+	// AgentNotResumed held a conversation that no agent holds now, and its
+	// target ran already: an agent's start runs a workspace with none of its
+	// conversations (decisions/0234). The session keeps it.
+	AgentNotResumed
 )
 
 var agentNames = map[AgentOutcome]string{
@@ -133,13 +137,14 @@ var agentNames = map[AgentOutcome]string{
 
 	AgentConversationGone: "conversation gone",
 	AgentUnknown:          "no such agent",
+	AgentNotResumed:       "not resumed",
 }
 
 func (o AgentOutcome) String() string { return agentNames[o] }
 
 // Skips reports a recorded agent that a restore does not start.
 func (o AgentOutcome) Skips() bool {
-	return o == AgentDropped || o == AgentNotAdded || o == AgentUnknown
+	return o == AgentDropped || o == AgentNotAdded || o == AgentUnknown || o == AgentNotResumed
 }
 
 // MarshalText names the outcome in the log, where a slice of them would

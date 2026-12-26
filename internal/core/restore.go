@@ -40,6 +40,8 @@ func (r RestoreResult) Planned() bool { return r.dry }
 // what its launch did, or would do, with the agents it recorded.
 func (r RestoreResult) Note() string {
 	switch {
+	case r.Action == RestoreRunning:
+		return AgentsNote(r.Action.String(), r.Agents, r.Resumes, nil)
 	case r.Action != RestoreLaunch:
 		return r.Action.String()
 	case r.dry:
@@ -112,6 +114,9 @@ func (c *Core) RestorePreview(s session.Session, r Report, projects []Project) R
 	var out Restored
 	for _, step := range c.RestorePlan(s, r) {
 		res := RestoreResult{RestoreStep: step, dry: true}
+		if step.Action == RestoreRunning {
+			res.Agents = notResumed(step, r)
+		}
 		if step.Action == RestoreLaunch {
 			if p, ok := ProjectNamed(projects, step.Project); ok {
 				res.Agents, res.As = c.wouldResume(p, step.Target, step.Resumes)
@@ -122,6 +127,26 @@ func (c *Core) RestorePreview(s session.Session, r Report, projects []Project) R
 		out = append(out, res)
 	}
 	return out
+}
+
+// notResumed marks each recorded agent of a step whose target runs already
+// that held a conversation no agent of the survey r holds: the restore leaves
+// the target as it is, and does not resume it. An unfiled one never got a
+// prompt, so nothing is lost with it. Every other agent has no outcome.
+func notResumed(step RestoreStep, r Report) []AgentOutcome {
+	held := map[revier.SessionID]bool{}
+	for _, v := range r.Views {
+		for _, a := range v.Agents {
+			held[a.State.Session] = true
+		}
+	}
+	outcomes := make([]AgentOutcome, len(step.Resumes))
+	for i, a := range step.Resumes {
+		if a.Session != "" && !a.Unfiled && !held[a.Session] {
+			outcomes[i] = AgentNotResumed
+		}
+	}
+	return outcomes
 }
 
 // Restore opens what a saved session recorded, and ends on the project the
@@ -145,7 +170,7 @@ func (c *Core) Restore(ctx context.Context, s session.Session, r Report, project
 	// A restore logs "session restore" with id, name, saved_at and dry_run,
 	// then "restore step" per step with project, target, action and dry_run,
 	// written before the launch, and "restore agent" per recorded agent of a
-	// launch with project, target, dry_run, harness, agent, as, session, dir and
+	// launch, and per agent not resumed because its target runs, with project, target, dry_run, harness, agent, as, session, dir and
 	// outcome. as is RestoreResult.As, empty for every other agent. The state
 	// record's "restore step" line carries the same as for each of its agents.
 	// It ends with "session restored" with id and the counts opened, pending
@@ -174,12 +199,22 @@ func (c *Core) Restore(ctx context.Context, s session.Session, r Report, project
 		// the last one the log names.
 		logStep(res.RestoreStep, false)
 		opts.report(Progress{Phase: PhaseLaunch, N: i + 1, Of: len(plan), Label: string(step.Target), Restored: res})
+		now := r
 		if res.Action == RestoreLaunch {
 			res = c.restoreLaunch(walking, p, step, false)
-			logAgents(res)
-			c.note(stepLine(res))
+			if res.Action == RestoreLaunch {
+				logAgents(res)
+				c.note(stepLine(res))
+			} else {
+				// r is older than this workspace, so it holds none of its agents.
+				surveying, stop := context.WithTimeout(walking, BindWait)
+				now = c.Survey(surveying, projects)
+				stop()
+			}
 		}
 		if res.Action == RestoreRunning {
+			res.Agents = notResumed(step, now)
+			logAgents(res)
 			c.showRunning(walking, p, step.Target)
 		}
 		out = append(out, res)
@@ -309,11 +344,15 @@ func (o RestoreOpts) report(p Progress) {
 // whether a window it binds or a terminal window it opens is raised: only the
 // return home raises, so the desktop does not flip through every window a
 // restore opens. A terminal a step opens is still focused,
-// because that focus picks its current tab.
+// because that focus picks its current tab. A target something else opened
+// since the plan was made is raised as it stands, and the result says it runs.
 func (c *Core) restoreLaunch(ctx context.Context, p Project, step RestoreStep, raise bool) RestoreResult {
 	ctx, cancel := context.WithTimeout(ctx, 2*BindWait)
 	defer cancel()
 	ref, res, err := c.activateWaiting(ctx, p, step.Target, step.Resumes, raise)
+	if err == nil && !res.Launched && !res.ComingUp {
+		step.Action = RestoreRunning
+	}
 	return RestoreResult{RestoreStep: step, Ref: ref, Agents: res.Agents, As: res.As, AgentErr: res.AgentErr, Err: err}
 }
 
@@ -392,12 +431,12 @@ func logStep(step RestoreStep, dry bool) {
 }
 
 // logAgents is LogRestore's agent lines. A step stepped over launches nothing,
-// so its agents have no outcome worth a line.
+// so of its agents only one not resumed has an outcome worth a line.
 func logAgents(r RestoreResult) {
-	if r.Action != RestoreLaunch {
-		return
-	}
 	for i, a := range r.Resumes {
+		if r.Action != RestoreLaunch && (i >= len(r.Agents) || r.Agents[i] != AgentNotResumed) {
+			continue
+		}
 		slog.Info("restore agent", "project", r.Project, "target", r.Target, "dry_run", r.dry,
 			"harness", a.Harness, "agent", a.Agent, "as", r.as(i), "session", a.Session, "dir", a.Dir, "outcome", r.outcome(i))
 	}
@@ -408,12 +447,13 @@ func logAgents(r RestoreResult) {
 // the directory they worked in is gone or their conversation cannot be resumed
 // here, and how many cannot be started at all, with tabErr for the ones whose
 // tab failed to open, the name of each named agent the project no longer
-// declares, and each harness that no agent of the project runs. resumes is
+// declares, and each harness that no agent of the project runs. It names each
+// conversation not resumed because the target ran already. resumes is
 // what was recorded, parallel to agents. An agent recorded with no
 // conversation starts empty as it always would, and is not worth a word.
 func AgentsNote(verb string, agents []AgentOutcome, resumes []Resume, tabErr error) string {
 	n := map[AgentOutcome]int{}
-	var unknown, harnesses []string
+	var unknown, harnesses, left []string
 	unrun := 0
 	for i, o := range agents {
 		if o == AgentUnknown && i < len(resumes) && resumes[i].Agent == "" {
@@ -424,6 +464,9 @@ func AgentsNote(verb string, agents []AgentOutcome, resumes []Resume, tabErr err
 			continue
 		}
 		n[o]++
+		if o == AgentNotResumed {
+			left = append(left, string(resumes[i].Session))
+		}
 		if o == AgentUnknown && i < len(resumes) && !slices.Contains(unknown, strconv.Quote(resumes[i].Agent)) {
 			unknown = append(unknown, strconv.Quote(resumes[i].Agent))
 		}
@@ -431,6 +474,9 @@ func AgentsNote(verb string, agents []AgentOutcome, resumes []Resume, tabErr err
 	note := verb
 	if n[AgentResumed] > 0 {
 		note += fmt.Sprintf(", %s resumed", Count(n[AgentResumed], "agent"))
+	}
+	if len(left) > 0 {
+		note += fmt.Sprintf(", %s not resumed: %s", Count(len(left), "conversation"), strings.Join(left, ", "))
 	}
 	if n[AgentDirGone] > 0 {
 		note += fmt.Sprintf(", %s empty: directory gone", Count(n[AgentDirGone], "agent"))

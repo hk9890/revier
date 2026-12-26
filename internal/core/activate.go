@@ -81,6 +81,9 @@ func (c *Core) holdingPress(ctx context.Context, p Project, press func(st *state
 	case !res.Ref.IsZero():
 		c.update(func(st *state.State) {
 			c.besideTheDesktop(st, p.Name, res, st.Reached)
+			if c.onRuntime(res.Ref) {
+				st.Entered(p.Name)
+			}
 		})
 	}
 	return res, err

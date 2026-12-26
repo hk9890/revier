@@ -1,0 +1,75 @@
+package core
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/hk9890/revier/internal/record"
+	"github.com/hk9890/revier/internal/state"
+)
+
+// openUnshown runs the workspace w, which is not open, for the agent tab req
+// asks for in it, and reports whether this call started it: a call that waited
+// for another's press lock finds it open. It is the launch of a press on a core
+// with no view and no window host, so no window opens and nothing takes the
+// focus. What refuses the tab refuses it here, before anything starts.
+//
+// Only the binding is written: the current project and the shutdown on record
+// are the person's (decisions/0234). The launch writes the "go" line of
+// goToResuming, and one that failed is an "agent new" of the state record.
+func (c *Core) openUnshown(ctx context.Context, w Workspace, req TabRequest) (started bool, err error) {
+	p, r := w.Project, req.Resume
+	r.Dir = req.Dir
+	if err := c.unshownRefusal(ctx, w, r); err != nil {
+		return false, err
+	}
+	if c.Ledger != nil {
+		release, _, err := c.Ledger.HoldPress(ctx, p.Name)
+		if err != nil {
+			return false, err
+		}
+		defer release()
+	}
+	unshown := c.WithLedger(c.Ledger)
+	unshown.View, unshown.Window = nil, nil
+	res, err := unshown.goToResuming(ctx, p, w.Target, c.state().Bound[p.Name], nil, true)
+	if !res.Ref.IsZero() {
+		c.update(func(st *state.State) { unshown.besideTheDesktop(st, p.Name, res, st.Bind) })
+	}
+	if err != nil {
+		c.note(record.Line{Kind: record.KindAgentNew, Project: p.Name, Target: w.Target, Harness: r.Harness, Agent: r.Agent, Dir: r.Dir}.Failed(err))
+	}
+	return res.Launched, err
+}
+
+// unshownRefusal is why the workspace w cannot start for the agent r asks for,
+// or nil.
+func (c *Core) unshownRefusal(ctx context.Context, w Workspace, r Resume) error {
+	t, err := c.tabRuntime(w)
+	if err != nil {
+		return fmt.Errorf("%s:%s: %w", w.Project.Name, w.Target, err)
+	}
+	if err := missingCheckout(w.Project); err != nil {
+		return err
+	}
+	if r.Dir != "" && !dirExists(r.Dir) {
+		return notADirectory(r.Dir)
+	}
+	_, _, err = c.newAgentTab(ctx, w.Project, w.Target, t.layout, r)
+	return err
+}
+
+// missingCheckout refuses a project whose directory is not here: its workspace
+// would start in whatever directory the runtime falls back to.
+func missingCheckout(p Project) error {
+	switch {
+	case dirExists(p.Path):
+		return nil
+	case p.GitURL == "":
+		return fmt.Errorf("%s: its checkout %s is missing, and the project file records no git_url to clone it from", p.Name, p.Path)
+	}
+	return fmt.Errorf("%s: its checkout %s is missing; revier open %s clones it", p.Name, p.Path, p.Name)
+}
+
+// notADirectory refuses the directory --dir names.
+func notADirectory(dir string) error { return fmt.Errorf("--dir %s: not a directory", dir) }

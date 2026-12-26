@@ -39,7 +39,7 @@ func (c *Core) GoAgent(ctx context.Context, project revier.ProjectName, a revier
 func (c *Core) FocusAgent(ctx context.Context, project revier.ProjectName, a revier.AgentView) error {
 	err := c.focusAgent(ctx, a.Ref, a.Panel)
 	if err == nil {
-		c.update(func(st *state.State) { st.Current = project })
+		c.update(func(st *state.State) { st.Entered(project) })
 		c.record(revier.Event{Kind: revier.EventGoAgent, Project: project, Agent: a.State.Harness, Session: a.State.Session})
 	}
 	c.note(record.Line{
