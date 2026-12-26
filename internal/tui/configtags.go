@@ -133,12 +133,15 @@ func (cs *configScreen) setFilter(typed string) error {
 // filterProblemNote is why typed does not parse, said as the row names it:
 // its place in what was typed, and the parser's reason. Nil where it parses.
 func filterProblemNote(typed string) error {
-	_, err := core.ParseFilter(typed)
-	if fe, ok := errors.AsType[*core.FilterError](err); ok {
-		return fmt.Errorf("at %d: %s", fe.Column, fe.Msg)
+	if _, err := core.ParseFilter(typed); err != nil {
+		return errors.New(core.FilterProblem(err))
 	}
-	return err
+	return nil
 }
+
+// undescribed is what a tag with no description shows before its count, which
+// a bare none reads as a count of.
+const undescribed = "no description"
 
 // tagsScreen is the Tags section, drawn with row as the screen's other
 // sections are. under draws lines that belong to the row before them, and
@@ -193,13 +196,13 @@ func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, heading, unde
 		at := cs.filterRow(sf) + 1 + i
 		// The description is cut and not the count: a row's count is what
 		// tells it from the next, and a cut description says it goes on.
-		// The none of a row with no description is cut to the same room.
+		// The words of a row with no description are cut to the same room.
 		count := core.Count(r.count, "project")
 		room := w - valueAt - lipgloss.Width(count) - 2
 		described := ellipsis(plain.Line(r.description), room)
 		if r.description == "" {
 			style := rowStyle(th, cs.row == at && !cs.tform.open, at == hover)
-			described = style(th.NameDim).Render(ellipsis(unset, room))
+			described = style(th.NameDim).Render(ellipsis(undescribed, room))
 		}
 		value, note := typed(at, described, count)
 		row(at, pad(labels[i], column), value, note, false)

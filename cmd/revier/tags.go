@@ -86,7 +86,7 @@ func (s selection) filter(root string, cfg *config.Config) (core.Filter, string,
 	}
 	def, err := core.ParseFilter(cfg.Filter.Default)
 	if err != nil {
-		return core.Filter{}, "", fmt.Errorf("--default-filter: [filter] default in %s does not parse: %w", config.File(root), err)
+		return core.Filter{}, "", fmt.Errorf("--default-filter: [filter] default in %s does not parse: %s", config.File(root), core.FilterProblem(err))
 	}
 	if def.Empty() {
 		return core.Filter{}, "", fmt.Errorf("--default-filter: %s sets no [filter] default", config.File(root))

@@ -29,7 +29,7 @@ func TestAltCOpensTheConfigScreen(t *testing.T) {
 	if head := barLine(m); !strings.Contains(head, "Configuration") {
 		t.Fatalf("top line = %q, want the config screen", head)
 	}
-	for _, want := range []string{"catppuccin-mocha", "nerd", "alt-space", "wm", "detected at start"} {
+	for _, want := range []string{"catppuccin-mocha", "nerd", "alt+space", "wm", "detected at start"} {
 		if !strings.Contains(screen(m), want) {
 			t.Errorf("config screen does not say %q:\n%s", want, screen(m))
 		}
@@ -259,8 +259,68 @@ func TestTheConfigScreenWritesTheTriggerKey(t *testing.T) {
 	if got, want := fileText(t, config.File(root)), "[ui]\ntrigger_key = \"alt-j\"\n"; got != want {
 		t.Errorf("config.toml = %q, want %q", got, want)
 	}
-	if !strings.Contains(screen(m), "alt-j") {
-		t.Errorf("config screen does not show the new key:\n%s", screen(m))
+	if row := selectedRow(t, m); !strings.Contains(row, "alt+j") {
+		t.Errorf("Trigger key row = %q, want the new key as every key is spelled", row)
+	}
+	m, _ = press(m, "enter")
+	if row := selectedRow(t, m); !strings.Contains(row, "alt-j") {
+		t.Errorf("Trigger key field = %q, want the text of the file", row)
+	}
+}
+
+// An empty trigger key is the default, which the empty field shows.
+func TestAnEmptyTriggerKeyIsTheDefault(t *testing.T) {
+	root := configRoot(t, "[ui]\ntrigger_key = \"alt-j\"\n")
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
+
+	m, _ = press(m, "alt+c")
+	m = configOn(t, m, "Trigger key")
+	m, _ = press(m, "enter")
+	m, _ = press(clearField(m), "enter")
+	if row := selectedRow(t, m); !strings.Contains(row, "alt+space") {
+		t.Errorf("Trigger key row = %q, want the default key", row)
+	}
+	if f := footer(m); !strings.Contains(f, "enter edit") {
+		t.Errorf("footer = %q, want the field closed with no error", f)
+	}
+	cfg, err := config.Read(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Problems) > 0 {
+		t.Errorf("config.toml = %q has the problems %v, want none", fileText(t, config.File(root)), cfg.Problems)
+	}
+}
+
+// A trigger key that is no key is shown as it is written.
+func TestATriggerKeyThatIsNoKeyIsShownAsWritten(t *testing.T) {
+	configRoot(t, "[ui]\ntrigger_key = \"alt-foo-bar\"\n")
+	_, _, c, projects := world(t, 1)
+	m, _ := press(resize(refreshed(t, c, projects, emptyState(t)), 120, 20), "alt+c")
+	if row := selectedRow(t, configOn(t, m, "Trigger key")); !strings.Contains(row, "alt-foo-bar") {
+		t.Errorf("Trigger key row = %q, want the text of the file", row)
+	}
+}
+
+// A window host that [hosts] names was not detected: the note says which file
+// set it, as config.toml was when revier started.
+func TestTheWindowHostSaysWhereItComesFrom(t *testing.T) {
+	root := configRoot(t, "")
+	_, _, c, projects := world(t, 1)
+	c.Window = nil
+	cfg := &config.Config{Hosts: config.Hosts{Window: []string{"none"}}}
+	m := resize(tui.NewWithoutWaits(c, projects, emptyState(t), root, cfg, time.Second, theme.Default(), ""), 120, 20)
+	m, _ = press(m, "alt+c")
+	if s := oneLine(m); !strings.Contains(s, "Window none from [hosts] in config.toml") || strings.Contains(s, "detected at start") {
+		t.Errorf("config screen does not say that config.toml sets the window host:\n%s", screen(m))
+	}
+	if s := screen(resize(m, 40, 20)); !strings.Contains(s, "from [hosts] in c…") {
+		t.Errorf("the note is cut with no mark at 40 columns:\n%s", s)
+	}
+	there, _ := press(resize(tui.NewWithoutWaits(c, projects, emptyState(t), root, cfg, time.Second, theme.Default(), "").WithDesktop("buildbox", func() {}), 120, 20), "alt+c")
+	if s := oneLine(there); strings.Contains(s, "from [hosts]") {
+		t.Errorf("on another machine's desktop, which reads no [hosts], the screen names it:\n%s", screen(there))
 	}
 }
 
@@ -310,7 +370,7 @@ func TestTheConfigScreenKeepsTheTypedKeyWhenTheWriteFails(t *testing.T) {
 // typed, as everywhere on the surface.
 func TestTheNextKeyEndsARefusalOnTheConfigScreen(t *testing.T) {
 	for _, tc := range []struct{ row, typed, refusal string }{
-		{"Trigger key", "", "empty key"},
+		{"Trigger key", "frob-q", "frob"},
 		{"Filter", "type=work and", "default filter: at 14"},
 	} {
 		m, _ := targetsSurface(t)
@@ -429,7 +489,7 @@ func TestTheConfigScreenReadsTheUISettingsAgainAtTheFocus(t *testing.T) {
 	m, _ = press(m, "alt+c")
 	now := fmt.Sprintf(text, "catppuccin-latte", "ascii", "alt-r")
 	m = rewritten(t, m, root, now)
-	for _, want := range []string{"catppuccin-latte", "ascii", "alt-r"} {
+	for _, want := range []string{"catppuccin-latte", "ascii", "alt+r"} {
 		if !strings.Contains(screen(m), want) {
 			t.Errorf("config screen does not show %q, which config.toml holds now:\n%s", want, screen(m))
 		}
@@ -514,7 +574,7 @@ func TestTheConfigScreenShowsALongTagValueWhole(t *testing.T) {
 	_, section, _ := strings.Cut(screen(m), " Tags ")
 	var starts []int
 	for _, l := range strings.Split(section, "\n") {
-		if at := max(column(l, "none  "), column(l, "Keeps it up.")); at >= 0 {
+		if at := max(column(l, "none  "), column(l, "no description  "), column(l, "Keeps it up.")); at >= 0 {
 			starts = append(starts, at)
 		}
 	}
@@ -533,7 +593,7 @@ func TestTheConfigScreenCutsATagValueOnANarrowLine(t *testing.T) {
 	fits(t, m, 60)
 	seen := map[string]bool{}
 	for _, l := range lines(m) {
-		if strings.Contains(l, "…") && strings.Contains(l, "none  1 project") {
+		if strings.Contains(l, "…") && strings.Contains(l, "no description  1 project") {
 			seen[strings.Fields(l)[0]] = true
 		}
 	}
@@ -737,5 +797,22 @@ func TestThePopupNamesTheTriggerKeyOfTheFile(t *testing.T) {
 	m = rewritten(t, m, root, fmt.Sprintf(text, "j"))
 	if bar := barLine(m); !strings.Contains(bar, "agents super+j") {
 		t.Errorf("bar = %q, want the key of the file", bar)
+	}
+}
+
+// A tag that tags.md does not describe says so in words that do not read as a
+// count of none, and keeps its count where the words are cut.
+func TestATagWithNoDescriptionSaysSo(t *testing.T) {
+	m, _ := taggedWorld(t, "")
+	m, _ = press(resize(m, 120, 60), "alt+c")
+	if row := selectedRow(t, configOn(t, m, "Filter")); !strings.Contains(row, "none") {
+		t.Errorf("Filter row = %q, want none for no filter", row)
+	}
+	if row := selectedRow(t, configOn(t, m, "rust")); !strings.Contains(row, "no description  1 project") {
+		t.Errorf("row = %q, want it to say that rust has no description", row)
+	}
+	m = resize(m, 40, 60)
+	if row := selectedRow(t, configOn(t, m, "rust")); !strings.Contains(row, "…  1 project") {
+		t.Errorf("row = %q at 40 columns, want the words cut and the count whole", row)
 	}
 }

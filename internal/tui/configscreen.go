@@ -37,13 +37,14 @@ const (
 // open, and the keys of config.toml it changes itself.
 type configScreen struct {
 	root      string          // the configuration root config.toml and tags.md are under
+	windowSet bool            // config.toml named the window host when revier started, the one time [hosts] is read
 	ui        config.UI       // [ui] as config.toml holds it, read with problems: an unknown theme or glyph set is empty
 	problems  []error         // what config.toml declares that nothing can use, read at the open, after each write and with the files
 	refused   []error         // why each shared target cannot be used, parallel to them and read with them (config.SharedRefusals)
 	row       int             // the row the cursor is on
 	chord     textinput.Model // the trigger key, while it is typed
 	tform     targetForm      // the shared target being added or changed, while its form is up
-	drop      *revier.Target  // the shared target the delete question waits on a y for, nil for none
+	drop      *dropQuestion   // the shared target the delete question waits on a y for, nil for none
 	filter    string          // [filter] default as config.toml holds it
 	text      textinput.Model // the default filter or a tag's description, while it is typed
 	opened    string          // what chord or text held as it opened, which Enter does not write: the file can hold another value by then
@@ -54,7 +55,7 @@ type configScreen struct {
 func newConfigScreen(th theme.Theme, cfg *config.Config, root string) configScreen {
 	text := newFieldInput(th)
 	text.CharLimit = 0
-	return configScreen{root: root, ui: cfg.UI, chord: newChordInput(th), filter: cfg.Filter.Default, text: text}
+	return configScreen{root: root, windowSet: len(cfg.Hosts.Window) > 0, ui: cfg.UI, chord: newChordInput(th), filter: cfg.Filter.Default, text: text}
 }
 
 // configWritten is a change the screen wrote to config.toml or to tags.md,
@@ -174,8 +175,7 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		}
 		return res, cmd
 	case onTarget && key.Matches(msg, sf.keys.Delete):
-		target := sf.targets[t]
-		cs.drop = &target
+		cs.drop = &dropQuestion{name: sf.targets[t].Name, place: placeOf(sf.shared, t)}
 	case onTarget && key.Matches(msg, sf.keys.Enter), cs.row == cs.addTargetRow(sf) && key.Matches(msg, sf.keys.Enter):
 		return res, cs.openTargetForm(sf, cs.row-int(configRows))
 	case configRow(cs.row) == rowTrigger && key.Matches(msg, sf.keys.Enter):
@@ -191,8 +191,8 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	return res, nil
 }
 
-// chordKey is a press while the trigger key is typed. Enter writes it, Esc
-// leaves it as it was.
+// chordKey is a press while the trigger key is typed. Enter writes it, an empty
+// one for the default that the empty field shows; Esc leaves it as it was.
 func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	var res outcome
 	switch {
@@ -203,13 +203,15 @@ func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		return res, nil
 	case key.Matches(msg, sf.keys.Enter):
 		raw := strings.TrimSpace(cs.chord.Value())
-		if raw != "" && raw == cs.opened {
+		if raw == cs.opened {
 			// The file can hold another key by now, which nobody asked to lose.
 			cs.chord.Blur()
 			return res, nil
 		}
-		if _, res.err = core.ParseChord(raw); res.err != nil {
-			return res, nil
+		if raw != "" {
+			if _, res.err = core.ParseChord(raw); res.err != nil {
+				return res, nil
+			}
 		}
 		if res.err = cs.set("ui", "trigger_key", raw); res.err != nil {
 			return res, nil
@@ -284,23 +286,29 @@ func (cs *configScreen) write(write func(root string) error) error {
 	return nil
 }
 
+// dropQuestion is the shared target the delete question is about.
+type dropQuestion struct {
+	name  revier.TargetName
+	place sharedPlace
+}
+
 // configPlace is what the cursor is on: the rows under it can be more or fewer
 // once the files are read again.
 type configPlace struct {
-	row    int            // its index
-	filter int            // the index of the default filter's row then
-	target *revier.Target // the shared target of the row, nil for none
-	nth    int            // how many targets of its name stand over it
-	twin   bool           // another target reads the same
-	tag    *catalogRow    // its tag, nil for none
+	row    int               // its index
+	filter int               // the index of the default filter's row then
+	target *sharedPlace      // the shared target of the row, nil for none
+	name   revier.TargetName // its name
+	nth    int               // how many targets of its name stand over it
+	tag    *catalogRow       // its tag, nil for none
 }
 
 func (cs *configScreen) place(sf surface) configPlace {
 	p := configPlace{row: cs.row, filter: cs.filterRow(sf)}
 	if i, ok := cs.targetRow(sf); ok {
-		p.target = &sf.targets[i]
-		p.nth = len(sameName(sf.targets[:i], p.target.Name))
-		p.twin = readTwice(sf.targets, *p.target)
+		target := placeOf(sf.shared, i)
+		p.target, p.name = &target, sf.targets[i].Name
+		p.nth = len(sameName(sf.targets[:i], p.name))
 	}
 	if tag, ok := cs.tagRow(sf); ok {
 		p.tag = &tag
@@ -330,11 +338,11 @@ func (cs *configScreen) follow(sf surface, was configPlace) {
 	case was.target != nil:
 		// config.toml can hold a name twice, which revier refuses on the second:
 		// a target that changed is then the one in its place among them.
-		if i := targetIndex(sf.targets, *was.target); i >= 0 && !was.twin && !readTwice(sf.targets, *was.target) {
+		if i, ok := was.target.in(sf.shared); ok {
 			cs.row = int(configRows) + i
 			return
 		}
-		if same := sameName(sf.targets, was.target.Name); len(same) > 0 {
+		if same := sameName(sf.targets, was.name); len(same) > 0 {
 			cs.row = int(configRows) + same[min(was.nth, len(same)-1)]
 			return
 		}
@@ -344,12 +352,6 @@ func (cs *configScreen) follow(sf surface, was configPlace) {
 		return
 	}
 	cs.row = min(max(cs.filterRow(sf)+was.row-was.filter, cs.addTargetRow(sf)), last)
-}
-
-// readTwice reports whether two of targets are the same as t.
-func readTwice(targets []revier.Target, t revier.Target) bool {
-	i := targetIndex(targets, t)
-	return i >= 0 && targetIndex(targets[i+1:], t) >= 0
 }
 
 // sameName is the indices of the targets called name.
@@ -485,7 +487,7 @@ func (cs *configScreen) header(sf surface) header {
 		unruled:  true,
 	}
 	if cs.drop != nil {
-		h.asks = dropLine(sf.theme, "delete target ", string(cs.drop.Name), " from every project?", sf.foot)
+		h.asks = dropLine(sf.theme, string(cs.drop.name), sf.foot, "delete target %q from every project?", "delete %q from every project?", "delete %q everywhere?", "delete %q?")
 	}
 	return h
 }
@@ -576,7 +578,7 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	}
 	info := func(label, value, note string) {
 		line := th.Path.Render("  ") + th.Label.Render(pad(label, configLabelWidth)) + th.NameDim.Render(value) + th.Path.Render("  "+note)
-		b.WriteString(clipTo(line, w) + "\n")
+		b.WriteString(ellipsis(line, w) + "\n")
 	}
 
 	// The problems stand over the rows: a theme the file names and the
@@ -594,14 +596,18 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	heading(first)
 	row(int(rowTheme), "Theme", cs.stepped(rowTheme), "", false)
 	row(int(rowGlyphs), "Glyphs", cs.stepped(rowGlyphs), "", false)
-	trigger, triggerNote := cmp.Or(cs.ui.TriggerKey, config.DefaultTriggerKey), "the desktop key that opens revier"
+	trigger, triggerNote := keyLabel(cmp.Or(cs.ui.TriggerKey, config.DefaultTriggerKey)), "the desktop key that opens revier"
 	if cs.chord.Focused() {
 		trigger, triggerNote = typedSetting(th, cs.chord, triggerNote, w)
 	}
 	row(int(rowTrigger), "Trigger key", trigger, triggerNote, false)
 
 	heading(screenHeading(th, "Hosts", w))
-	info("Window", hostName(sf.core.Window), "detected at start")
+	windowNote := "detected at start"
+	if cs.windowSet {
+		windowNote = "from [hosts] in config.toml"
+	}
+	info("Window", hostName(sf.core.Window), windowNote)
 
 	heading(screenHeading(th, "Targets", w))
 	// Where a form stands is found only while one is open: each render
@@ -609,13 +615,14 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	// there.
 	tat := -1
 	if cs.tform.open {
-		tat, _ = cs.tform.sharedAt(sf.targets)
+		tat, _ = cs.tform.sharedAt(sf.shared)
 	}
 	notes, noteStyles := make([]string, len(sf.targets)), make([]lipgloss.Style, len(sf.targets))
 	for i, t := range sf.targets {
 		notes[i], noteStyles[i] = targetNote(th, t, cs.refused[i], describeTarget(t))
 	}
-	names, marks := targetNames(th, sf.targets, notes, w)
+	const addNote = "every project has it"
+	names, marks, add := targetNames(th, sf.targets, notes, addNote, w)
 	keys := keyColumn(sf.targets, w)
 	for i, t := range sf.targets {
 		marked(int(configRows)+i, keyCell(keyLabel(t.Key), keys), names[i], marks[i], notes[i], noteStyles[i], true)
@@ -623,7 +630,7 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 			tform()
 		}
 	}
-	row(cs.addTargetRow(sf), keyCell("+", keys), "add a target", "every project has it", true)
+	row(cs.addTargetRow(sf), keyCell("+", keys), add, addNote, true)
 	if tat == len(sf.targets) {
 		tform()
 	}
@@ -646,19 +653,23 @@ func (cs *configScreen) rowAt(line int) (int, bool) {
 	return r, ok
 }
 
-// dropLine is a delete question in the footer that y answers, w columns
-// wide: the question, with the name it asks about quoted and cut to fit,
-// and its answers. The answers are never cut, as the y is the one key that
-// acts; a footer with no room for the name says them short.
-func dropLine(th theme.Theme, before, name, after string, w int) string {
+// dropLine is a delete question in the footer that y answers, w columns wide,
+// and its answers. asks is the question in its forms, the longest first, each
+// with a %q for the name it asks about. The answers are never cut, as the y is
+// the one key that acts. Where the name has no room, the answers are said short,
+// then the question takes a shorter form, and only the shortest cuts the name.
+func dropLine(th theme.Theme, name string, w int, asks ...string) string {
 	hints := []keyHint{{"y", "delete"}, {"any other key", "keep"}}
 	room := func() int { return w - 3 - lipgloss.Width(keyHints(th, hints...)) }
-	quoted := func(name string) string { return before + fmt.Sprintf("%q", name) + after }
-	if lipgloss.Width(quoted(name)) > room() {
+	fits := func(ask string) bool { return lipgloss.Width(fmt.Sprintf(ask, name)) <= room() }
+	if !fits(asks[0]) {
 		hints = []keyHint{{"y", "delete"}, {"other", "keep"}}
 	}
-	fixed := lipgloss.Width(quoted(""))
-	question := ellipsis(quoted(ellipsis(name, max(room()-fixed, 1))), room())
+	for len(asks) > 1 && !fits(asks[0]) {
+		asks = asks[1:]
+	}
+	fixed := lipgloss.Width(fmt.Sprintf(asks[0], ""))
+	question := ellipsis(fmt.Sprintf(asks[0], ellipsis(name, max(room()-fixed, 1))), room())
 	return th.Attention.Render(" "+question+"  ") + keyHints(th, hints...)
 }
 

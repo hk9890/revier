@@ -251,7 +251,7 @@ func TestTheProjectScreensTargetNotesLineUp(t *testing.T) {
 }
 
 // A tag with no description keeps its count whole as a described one does:
-// its none is cut to the room a description has.
+// the words that say so are cut to the room a description has.
 func TestAnUndescribedTagRowKeepsItsCount(t *testing.T) {
 	for _, width := range []int{30, 40, 60, 80, 120} {
 		m, _ := taggedWorld(t, "")
