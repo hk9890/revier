@@ -501,7 +501,7 @@ func TestEscFromTheNewProjectScreenDropsItsError(t *testing.T) {
 	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+n")
-	m = pathInto(m, "/p/project-00")
+	m = typeInto(m, "/p/project-00")
 	m, _ = press(m, "enter")
 	if f := footer(m); !strings.Contains(f, "already") {
 		t.Fatalf("footer = %q, want the project refused", f)
