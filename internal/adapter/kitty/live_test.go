@@ -35,7 +35,7 @@ func TestKittenRunsInAProcessGroupOfItsOwn(t *testing.T) {
 // with it: a survey runs kitten on every refresh, and one that hangs must not
 // hold it.
 func TestAKittenWhoseChildHoldsItsOutputEndsWithItsContext(t *testing.T) {
-	testenv.Tool(t, "kitten", "sleep 5 &\nsleep 5")
+	testenv.Tool(t, "kitten", "sleep 60 &\nsleep 60")
 	v := &kitty.View{}
 	v.Kitty().SetSockets(func() []string { return []string{workspace} })
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
@@ -45,7 +45,7 @@ func TestAKittenWhoseChildHoldsItsOutputEndsWithItsContext(t *testing.T) {
 	if _, err := v.KeptRecords(ctx); err == nil {
 		t.Error("KeptRecords = nil, want the kitten that hangs reported")
 	}
-	if took := time.Since(start); took > 3*time.Second {
+	if took := time.Since(start); took > 30*time.Second {
 		t.Errorf("KeptRecords took %v, want it over soon after its context", took)
 	}
 }

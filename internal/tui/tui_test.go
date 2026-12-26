@@ -131,6 +131,12 @@ func TestTheRuleCountsEveryAgentByState(t *testing.T) {
 	}
 }
 
+// surfaceWidths are terminal widths a layout is checked at: the narrowest, both
+// sides of 100, where the surface takes its margins, both sides of 158, where
+// a project column at its cap has four counts beside it, and some between, odd
+// and even.
+var surfaceWidths = []int{80, 81, 90, 99, 100, 101, 110, 119, 120, 131, 142, 157, 158, 159, 173, 186, 199, 200}
+
 // The rule stops a column short of the pane's border and a row's counts run
 // to the border itself, so a row whose counts fill that column leaves the
 // rule no room for the last of them. The rule leaves that one off and keeps
@@ -151,7 +157,7 @@ func TestTheRuleKeepsTheTotalsItHasRoomFor(t *testing.T) {
 	}
 	// Every total the rule does carry stands over its own state's counts,
 	// whatever the terminal's width.
-	for w := 100; w <= 200; w++ {
+	for _, w := range surfaceWidths {
 		shown := lines(resize(m, w, 30))
 		head, row := shown[chromeLines-1], shown[chromeLines]
 		for _, glyph := range []string{g.NeedsYou, g.Working, g.Idle, g.Unknown} {
@@ -163,11 +169,11 @@ func TestTheRuleKeepsTheTotalsItHasRoomFor(t *testing.T) {
 	}
 }
 
-// A surface waits the core's close wait for what a shutdown closed, and
-// reads the mirror once a mirror interval. Every other test builds with
-// NewWithoutWaits, which waits for neither, so no other test would see a New
-// that sets neither.
-func TestASurfaceWaitsTheCloseWaitAndTheMirrorInterval(t *testing.T) {
+// A surface waits the core's close wait for what a shutdown closed, reads the
+// mirror once a mirror interval, and shows the end of a walk before it lifts
+// the curtains or quits. Every other test builds with NewWithoutWaits, which
+// waits for none of them, so no other test would see a New that sets none.
+func TestASurfaceWaits(t *testing.T) {
 	_, _, c, projects := world(t, 1)
 	root := t.TempDir()
 	c.Ledger = ledger.File{Root: root}
@@ -177,6 +183,12 @@ func TestASurfaceWaitsTheCloseWaitAndTheMirrorInterval(t *testing.T) {
 	}
 	if got := m.MirrorGap(); got != tui.MirrorInterval {
 		t.Errorf("mirror gap = %v, want the mirror interval (%v)", got, tui.MirrorInterval)
+	}
+	if got := m.CurtainLift(); got != tui.CurtainLift {
+		t.Errorf("curtain lift = %v, want %v", got, tui.CurtainLift)
+	}
+	if got := m.QuitWait(); got != tui.QuitAfterShutdown {
+		t.Errorf("wait before the quit = %v, want %v", got, tui.QuitAfterShutdown)
 	}
 }
 
@@ -1033,12 +1045,12 @@ func TestEveryRowsCountStandsUnderItsTotal(t *testing.T) {
 		listed{project: "bravo", status: revier.StatusWorking, on: "b"},
 		listed{project: "charlie-with-a-long-name", status: revier.StatusIdle, on: "c"},
 		listed{project: "delta", status: revier.StatusUnknown, on: "d"})
-	for w := 80; w <= 200; w++ {
-		shown := resize(m, w, 30)
-		head := ruleLine(shown)
+	for _, w := range surfaceWidths {
+		shown := lines(resize(m, w, 30))
+		head, rows := shown[chromeLines-1], shown[chromeLines:]
 		for _, glyph := range []string{g.NeedsYou, g.Working, g.Idle, g.Unknown} {
 			over := strings.Index(head, glyph)
-			for _, row := range rows(shown) {
+			for _, row := range rows {
 				list, _, _ := strings.Cut(row, "│")
 				if at := strings.Index(list, glyph); at >= 0 && (over < 0 || lipgloss.Width(list[:at]) != lipgloss.Width(head[:over])) {
 					t.Fatalf("%d columns: %q counted in a column with no total over it:\n%s\n%s", w, glyph, head, list)

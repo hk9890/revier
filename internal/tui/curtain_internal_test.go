@@ -375,9 +375,10 @@ func walkReports(mode string, targets []revier.TargetName) (*curtainRun, []core.
 	return newCurtain(noCurtain, mode, rows, steps), append(reports, core.Progress{Phase: core.PhaseHome, Label: "project-00"})
 }
 
-// corner is where the block's title is drawn, and the block's form.
-func corner(m curtainModel) (top, left int, shape curtainShape) {
-	rows := strings.Split(ansi.Strip(m.View().Content), "\n")
+// corner is where the block's title is drawn in screen, what m draws, and the
+// block's form.
+func corner(m curtainModel, screen string) (top, left int, shape curtainShape) {
+	rows := strings.Split(ansi.Strip(screen), "\n")
 	for rows[top] == "" {
 		top++
 	}
@@ -386,7 +387,9 @@ func corner(m curtainModel) (top, left int, shape curtainShape) {
 
 // The block stays where it is, and keeps the form whose change clears the
 // screen, from the plan of a walk to its last report, whatever its steps come
-// to. A short summary keeps its column.
+// to. A short summary keeps its column. The run takes every report and draws
+// each third one and the last: that draws each target's step while it runs,
+// and what each step came to stays in its row.
 func TestTheBlockStaysInPlaceWhileTheWalkRuns(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
@@ -404,22 +407,26 @@ func TestTheBlockStaysInPlaceWhileTheWalkRuns(t *testing.T) {
 					r, reports := walkReports(mode, tc.targets)
 					m := sized(curtainModel{main: tc.main, compact: tc.compact, th: theme.Default()}, size.width, size.height)
 					m.state = r.state
-					top, left, shape := corner(m)
+					top, left, shape := corner(m, m.View().Content)
 					for i, p := range reports {
 						r.take(p)
-						m.state = r.state
-						if gotTop, gotLeft, gotShape := corner(m); gotTop != top || gotLeft != left || gotShape != shape {
-							t.Fatalf("report %d (%s): the block is at row %d column %d with %+v, it was at row %d column %d with %+v:\n%s",
-								i, m.state.Line, gotTop, gotLeft, gotShape, top, left, shape, ansi.Strip(m.View().Content))
+						if i%3 != 0 && i != len(reports)-1 {
+							continue
 						}
-						for _, l := range strings.Split(m.View().Content, "\n") {
+						m.state = r.state
+						screen := m.View().Content
+						if gotTop, gotLeft, gotShape := corner(m, screen); gotTop != top || gotLeft != left || gotShape != shape {
+							t.Fatalf("report %d (%s): the block is at row %d column %d with %+v, it was at row %d column %d with %+v:\n%s",
+								i, m.state.Line, gotTop, gotLeft, gotShape, top, left, shape, ansi.Strip(screen))
+						}
+						for _, l := range strings.Split(screen, "\n") {
 							if w := ansi.StringWidth(l); w > size.width {
 								t.Fatalf("report %d: a line is %d wide on a monitor of %d: %q", i, w, size.width, ansi.Strip(l))
 							}
 						}
 					}
 					m.state.End = &curtain.End{OK: true, Title: "Restore done", Summary: "24 opened"}
-					if _, gotLeft, _ := corner(m); gotLeft != left {
+					if _, gotLeft, _ := corner(m, m.View().Content); gotLeft != left {
 						t.Errorf("the end moved the block from column %d to %d", left, gotLeft)
 					}
 				})

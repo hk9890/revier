@@ -65,14 +65,44 @@ set -- $(cat /proc/$$/stat); [ "$6" = "$$" ] || { echo "session $6" >&2; exit 1;
 	}
 }
 
+// expiring is a context whose deadline passes when expired closes.
+type expiring struct {
+	context.Context
+	expired chan struct{}
+}
+
+func (e expiring) Done() <-chan struct{} { return e.expired }
+
+func (e expiring) Err() error {
+	select {
+	case <-e.expired:
+		return context.DeadlineExceeded
+	default:
+		return nil
+	}
+}
+
+// deadlineOnce is a context whose deadline passes once a command has written
+// file, however long the machine takes to start it.
+func deadlineOnce(t *testing.T, file string) context.Context {
+	ctx := expiring{Context: t.Context(), expired: make(chan struct{})}
+	go func() {
+		defer close(ctx.expired)
+		for give := time.Now().Add(20 * time.Second); time.Now().Before(give); time.Sleep(10 * time.Millisecond) {
+			if info, err := os.Stat(file); err == nil && info.Size() > 0 {
+				return
+			}
+		}
+	}()
+	return ctx
+}
+
 // The end of the context kills the command alone: a child it detached lives
 // on, as a browser it started must.
 func TestTheDeadlineKillsTheCommandAndNotItsChild(t *testing.T) {
 	pidFile := filepath.Join(t.TempDir(), "child")
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
-	defer cancel()
 
-	err := runTargetCommand(ctx, sh(`sleep 30 >/dev/null 2>&1 & echo $! > "$1"; sleep 30`, pidFile), t.TempDir())
+	err := runTargetCommand(deadlineOnce(t, pidFile), sh(`sleep 60 >/dev/null 2>&1 & echo $! > "$1"; sleep 60`, pidFile), t.TempDir())
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("run = %v, want the deadline", err)
 	}
@@ -84,10 +114,9 @@ func TestTheDeadlineKillsTheCommandAndNotItsChild(t *testing.T) {
 // A run the deadline ends reports the last line it wrote to stderr after
 // the deadline.
 func TestTheDeadlineNamesTheLastLine(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
-	defer cancel()
+	said := filepath.Join(t.TempDir(), "said")
 
-	err := runTargetCommand(ctx, sh(`echo 'waiting for a lock' >&2; exec sleep 30`), t.TempDir())
+	err := runTargetCommand(deadlineOnce(t, said), sh(`echo 'waiting for a lock' >&2; echo > "$1"; exec sleep 60`, said), t.TempDir())
 	if !errors.Is(err, context.DeadlineExceeded) || err.Error() != "context deadline exceeded: waiting for a lock" {
 		t.Errorf("run = %v, want the deadline and the last line", err)
 	}
@@ -95,20 +124,20 @@ func TestTheDeadlineNamesTheLastLine(t *testing.T) {
 
 // A child that holds stderr open does not hold the run, and it lives on
 // through a write to stderr after the run ended, as a browser that logs
-// must.
+// must. The child waits for the end of the run before it writes.
 func TestAChildHoldingStderrDoesNotHoldTheRun(t *testing.T) {
 	dir := t.TempDir()
-	pidFile, wrote := filepath.Join(dir, "child"), filepath.Join(dir, "wrote")
-	start := time.Now()
+	pidFile, ran, wrote := filepath.Join(dir, "child"), filepath.Join(dir, "ran"), filepath.Join(dir, "wrote")
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
 
-	err := runTargetCommand(context.Background(), sh(`(sleep 1.2; echo late >&2; touch "$2"; exec sleep 30) & echo $! > "$1"; exit 0`, pidFile, wrote), t.TempDir())
-	took := time.Since(start)
+	err := runTargetCommand(ctx, sh(`(until [ -e "$2" ]; do sleep 0.05; done; echo late >&2; touch "$3"; exec sleep 60) & echo $! > "$1"; exit 0`, pidFile, ran, wrote), t.TempDir())
 	pid := childOf(t, pidFile)
-	if err != nil {
-		t.Errorf("run = %v, want success", err)
+	if err != nil || ctx.Err() != nil {
+		t.Errorf("run = %v, context %v; want it to end with the command", err, ctx.Err())
 	}
-	if took >= time.Second {
-		t.Errorf("run took %s, want it to end with the command", took)
+	if err := os.WriteFile(ran, nil, 0o644); err != nil {
+		t.Fatal(err)
 	}
 	testenv.Eventually(t, "the child's write after the run", func() bool {
 		_, err := os.Stat(wrote)

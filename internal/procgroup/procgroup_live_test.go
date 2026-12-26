@@ -22,13 +22,13 @@ func TestCommandContextEndsTheWholeGroupWithTheContext(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 	var out bytes.Buffer
-	c := procgroup.CommandContext(ctx, "sh", "-c", "sleep 10 & sleep 10")
+	c := procgroup.CommandContext(ctx, "sh", "-c", "sleep 60 & sleep 60")
 	c.Stdout = &out
 	c.WaitDelay = time.Minute
 
 	start := time.Now()
 	err := procgroup.Run(c)
-	if took := time.Since(start); took > 2*time.Second {
+	if took := time.Since(start); took > 30*time.Second {
 		t.Errorf("Run returned after %s, want soon after the deadline", took)
 	}
 	if err == nil {

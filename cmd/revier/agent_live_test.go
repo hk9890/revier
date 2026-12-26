@@ -37,6 +37,11 @@ func TestAgentWaitEndsOnTheStatusOrTimesOut(t *testing.T) {
 // that turn end.
 func TestAgentPromptReachesTheAgentAndReturnsOnceItWorks(t *testing.T) {
 	got := agents(t)
+	// The turn lasts until the test has read it, however slow the machine.
+	long := strings.TrimSuffix(got, ".got") + ".long"
+	if err := os.WriteFile(long, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	text := `-x "quoted" \back`
 	capture(t, "agent", "prompt", "agents:home", "--", text)
 
@@ -47,8 +52,11 @@ func TestAgentPromptReachesTheAgentAndReturnsOnceItWorks(t *testing.T) {
 	if string(read) != text {
 		t.Errorf("agent read %q, want %q", read, text)
 	}
-	if out := capture(t, "agent", "wait", "agents:home", "--until", "working", "--timeout", "0.1"); strings.TrimSpace(out) != "working" {
-		t.Errorf("after prompt the agent is %q, want working: prompt returns once it has left idle", out)
+	if out := capture(t, "list", "--agents"); !strings.Contains(out, "working") {
+		t.Errorf("after prompt the agents are\n%s\nwant the one of home working: prompt returns once it has left idle", out)
+	}
+	if err := os.Remove(long); err != nil {
+		t.Fatal(err)
 	}
 	capture(t, "agent", "wait", "agents:home", "--until", "idle", "--timeout", "10")
 }

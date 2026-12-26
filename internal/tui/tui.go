@@ -156,6 +156,7 @@ type Model struct {
 	endHung      func()                            // ends the host command of a step that hangs, as the second ctrl+c quits; nil to leave it
 	curtain      curtainArgv                       // the launch of a curtain a full shutdown or a restore runs under; nil for none
 	curtainLift  time.Duration                     // how long the curtains show a walk that went well; a test shortens it
+	quitWait     time.Duration                     // how long the result of a full shutdown stays before the surface quits; a test shortens it
 	errands      int                               // the raises, presses, pastes, clicks and wheel turns so far; a go hides the popup only when none came since its own press
 	raisedAt     int                               // errands at the last press of the popup's key, a raise or a switch; a go pressed before it brings the popup back when it lands
 	raises       int                               // the times the popup was raised; a close a del planned before the last raise asks nothing
@@ -235,7 +236,7 @@ type Model struct {
 func New(c *core.Core, projects []core.Project, stateRoot, configRoot string, cfg *config.Config, refresh time.Duration, th theme.Theme, start revier.ProjectName) Model {
 	m := Model{
 		core: c, stateRoot: stateRoot, configRoot: configRoot,
-		life: context.Background(), sched: newSchedule(refresh), now: time.Now, closeWait: core.CloseWait, mirrorGap: mirrorInterval, curtainLift: curtainLift,
+		life: context.Background(), sched: newSchedule(refresh), now: time.Now, closeWait: core.CloseWait, mirrorGap: mirrorInterval, curtainLift: curtainLift, quitWait: quitAfterShutdown,
 		theme: &th, width: 80, height: 24,
 		plist:    newProjectList(th),
 		visit:    &visit{},

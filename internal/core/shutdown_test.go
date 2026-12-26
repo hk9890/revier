@@ -286,7 +286,7 @@ func TestShutdownEndsTheWaitWhenTheCallerCancels(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Shutdown: %v", err)
 	}
-	if lag := time.Since(time.Unix(0, cancelledAt.Load())); lag > 4*core.ClosePoll {
+	if lag := time.Since(time.Unix(0, cancelledAt.Load())); lag > core.CloseListBudget/2 {
 		t.Errorf("shutdown returned %v after the cancel; want it at once", lag)
 	}
 	if closed, open, _ := out.Counts(); closed != 0 || open != 3 {
