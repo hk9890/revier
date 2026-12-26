@@ -190,7 +190,7 @@ func (cs *configScreen) openTargetForm(sf surface, i int) tea.Cmd {
 	}
 	cs.tform = newTargetForm(sf.theme, t)
 	cs.placeForm = true
-	return cs.tform.fields[tfName].Focus()
+	return cs.tform.focus()
 }
 
 // sharedAt is where the shared target the form changes is in targets now:
@@ -424,9 +424,7 @@ func (f *targetForm) key(sf surface, msg keyPress) (formResult, tea.Cmd) {
 		res.save = &config.TargetEdit{Target: t, PanelFrom: from}
 	case row.kind == rowHome && (msg.bare(tea.KeyLeft) || msg.bare(tea.KeyRight) || msg.space()):
 		f.home = !f.home
-	case row.kind == rowField && row.field == tfName && f.shared != nil:
-		// A shared target is found by its name; renamed, it would be another.
-	case row.kind == rowField && !altRune(msg):
+	case row.kind == rowField && !f.locked(row) && !altRune(msg):
 		in, cmd := f.fields[row.field].Update(msg.input())
 		f.fields[row.field] = in
 		return res, cmd
@@ -441,10 +439,23 @@ func (f *targetForm) move(step int) tea.Cmd {
 		f.fields[r.field].Blur()
 	}
 	f.cursor = min(max(f.cursor+step, 0), len(rows)-1)
-	if r := rows[f.cursor]; r.kind == rowField {
-		return f.fields[r.field].Focus()
+	return f.focus()
+}
+
+// focus puts the text cursor in the field the form's cursor is on, where it
+// is on one that can be typed in.
+func (f *targetForm) focus() tea.Cmd {
+	r := f.rows()[f.cursor]
+	if r.kind != rowField || f.locked(r) {
+		return nil
 	}
-	return nil
+	return f.fields[r.field].Focus()
+}
+
+// locked reports a row that cannot be changed: the name of a shared target,
+// which is found by it. Renamed, it would be another.
+func (f targetForm) locked(row formRow) bool {
+	return f.shared != nil && row.kind == rowField && row.field == tfName
 }
 
 // helpKind is what the form's cursor is on, which decides the footer.
@@ -839,7 +850,7 @@ func (f targetForm) note(row formRow) string {
 		return ""
 	}
 	switch {
-	case row.kind == rowField && row.field == tfName:
+	case f.locked(row):
 		return "config.toml's; a shared target keeps its name"
 	case value == "" && (!same || row.kind == rowField && f.fields[row.field].Focused()):
 		return "config.toml: none"

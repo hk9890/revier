@@ -478,7 +478,7 @@ func (ps *projectScreen) openTargetForm(th theme.Theme, i int) tea.Cmd {
 		}
 	}
 	ps.tform, ps.formAt, ps.placeForm = f, i, true
-	return ps.tform.fields[tfName].Focus()
+	return ps.tform.focus()
 }
 
 // saveTarget writes the form's target to the project file.

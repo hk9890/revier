@@ -697,3 +697,40 @@ func TestAnEmptyFieldOfASharedTargetSaysNone(t *testing.T) {
 		t.Errorf("the field emptied again does not say none:\n%s", s)
 	}
 }
+
+// The name of a shared target cannot be typed over: the form opens with the
+// reason beside it at 80 columns, and nothing typed reaches it. The next row
+// takes typing, and so does the name of a target of the project's own.
+func TestASharedTargetsNameSaysWhyItIsFixed(t *testing.T) {
+	const own = "\n[[target]]\nname = \"diff\"\n  [target.command]\n  run = [\"meld\"]\n"
+	m, _, _ := projectSurface(t, demoProject+own, hosttest.NewRuntime("rt"))
+	m, _ = press(resize(m, 80, 24), "alt+e")
+	m = configOn(t, m, "home")
+	m, blinks := press(m, "enter")
+	const want = "name          home  config.toml's; a shared target keeps its name"
+	if line := cursorOn(m); !strings.Contains(line, want) {
+		t.Errorf("the form opens on %q, want %q", line, want)
+	}
+	if blinks != nil {
+		t.Error("the form opens with a text cursor in a name that cannot be typed")
+	}
+	m = typeInto(m, "abc")
+	if line := cursorOn(m); !strings.Contains(line, want) {
+		t.Errorf("the name after typing = %q, want it as it was, with its reason", line)
+	}
+	m, _ = press(m, "down")
+	m, _ = press(m, "up")
+	if line := cursorOn(m); !strings.Contains(line, want) {
+		t.Errorf("back on the name = %q, want its reason", line)
+	}
+	m = typeInto(downs(m, 1), "ctrl-shift-h")
+	if line := cursorOn(m); !strings.Contains(line, "ctrl-shift-h") {
+		t.Errorf("the key field = %q, want it typed in", line)
+	}
+	m, _ = press(m, "esc")
+	m = configOn(t, m, "diff")
+	m, _ = press(m, "enter")
+	if line := cursorOn(typeInto(m, "s")); !strings.Contains(line, "diffs") {
+		t.Errorf("a target of the project's own = %q, want its name typed in", line)
+	}
+}
