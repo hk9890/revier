@@ -322,19 +322,20 @@ func (p *pauseScreen) blocks(th theme.Theme, w int) []planBlock {
 		name := agentName(r)
 		state := statusStyle(th, r.Status).Render(statusLabel(th, r.Status))
 		var op, rows string
+		var must []string
 		switch r.Verb {
 		case core.PauseAsk:
 			op = startOp(th, "running")
 			rows = planRow(op, th.ProjectName.Render(name), state, r.Harness, th.Path, w)
 		case core.PauseSkip:
-			op = skipOp(th, "skip")
+			op, must = skipOp(th, "skip"), []string{mustSkip}
 			rows = planRow(op, th.ProjectName.Render(name), state, r.Harness, th.Path, w) + "\n" +
 				hang(strings.Repeat(" ", planRestIndent), r.Reason, w, th.NameDim)
 		default:
 			op = keepOp(th, "paused")
 			rows = planRow(op, th.ProjectName.Render(name), state, r.Harness, th.Path, w)
 		}
-		blocks.add(r.Project, name, op, rows, r.Verb != core.PauseSkip)
+		blocks.add(r.Project, name, op, rows, r.Verb != core.PauseSkip, must...)
 	}
 	return blocks.done()
 }

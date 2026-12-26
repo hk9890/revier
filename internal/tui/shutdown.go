@@ -822,27 +822,24 @@ func styledWords(st lipgloss.Style, text string) string {
 // busyLine counts the agents a close would end, as "3 working · 1 needs you":
 // an agent blocked on an answer is one that needs you, as the top bar says.
 func busyLine(steps []core.CloseStep) string {
-	working, waiting := 0, 0
+	var words []string
 	for _, s := range steps {
-		for _, a := range s.BusyAgents() {
-			if a.State.Status == revier.StatusWorking {
-				working++
-			} else {
-				waiting++
-			}
+		words = append(words, busyWords(s)...)
+	}
+	return countWords(words)
+}
+
+// busyWords is a word for each agent a step ends in a turn.
+func busyWords(s core.CloseStep) []string {
+	var words []string
+	for _, a := range s.BusyAgents() {
+		word := mustAnswer
+		if a.State.Status == revier.StatusWorking {
+			word = mustWorking
 		}
+		words = append(words, word)
 	}
-	var says []string
-	if working > 0 {
-		says = append(says, fmt.Sprintf("%d working", working))
-	}
-	switch {
-	case waiting == 1:
-		says = append(says, "1 needs you")
-	case waiting > 1:
-		says = append(says, fmt.Sprintf("%d need you", waiting))
-	}
-	return strings.Join(says, " · ")
+	return words
 }
 
 // detail is the pane: the plan to confirm, or what the shutdown came
@@ -853,9 +850,9 @@ func (s *shutdown) detail(sf surface) string {
 	th, w := sf.spun, sf.pane
 	var b strings.Builder
 	// fit writes the projects in the lines the pane has left over tail.
-	fit := func(blocks *stepBlocks, tail string, fromEnd bool) {
+	fit := func(blocks []planBlock, tail string, fromEnd bool) {
 		room := sf.rows - lineCount(b.String()) - lineCount(tail)
-		b.WriteString(fitPlan(th, blocks.done(), room, w, fromEnd))
+		b.WriteString(fitPlan(th, blocks, room, w, fromEnd))
 		b.WriteString(tail)
 	}
 	// Until the wait after the closes has confirmed them, a step the walk
@@ -863,13 +860,16 @@ func (s *shutdown) detail(sf surface) string {
 	closedRows := func(blocks *stepBlocks, closed core.Closed, confirmed bool) {
 		for _, r := range closed {
 			op, rest := doneOp(th, "closed"), ""
+			var must []string
 			switch {
-			case r.Err != nil || r.Open || r.Action.Leaves():
-				op, rest = skipOp(th, "open"), r.Note()
+			case r.Err != nil:
+				op, rest, must = skipOp(th, "open"), r.Note(), []string{mustFailed}
+			case r.Open || r.Action.Leaves():
+				op, rest, must = skipOp(th, "open"), r.Note(), []string{mustOpen}
 			case !confirmed:
 				op = runOp(th, "waiting")
 			}
-			blocks.add(r.Project, r.Name(), op, planRow(op, th.ProjectName.Render(r.Name()), "", rest, th.PathMissing, w), rest == "")
+			blocks.add(r.Project, r.Name(), op, planRow(op, th.ProjectName.Render(r.Name()), "", rest, th.PathMissing, w), rest == "", must...)
 		}
 	}
 	switch {
@@ -884,7 +884,7 @@ func (s *shutdown) detail(sf surface) string {
 		p := s.walk.last
 		if p.Phase == core.PhaseClose && !p.Done {
 			op := runOp(th, "closing")
-			blocks.add(p.Closed.Project, p.Label, op, planRow(op, th.ProjectName.Render(p.Label), "", "", th.Path, w), false)
+			blocks.add(p.Closed.Project, p.Label, op, planRow(op, th.ProjectName.Render(p.Label), "", "", th.Path, w), false, mustRunning)
 			left--
 		}
 		tail := ""
@@ -894,7 +894,7 @@ func (s *shutdown) detail(sf surface) string {
 		case left > 0:
 			tail = hang("", "\n"+core.Count(left, "step")+" to go", w, th.Meta) + "\n"
 		}
-		fit(blocks, tail, true)
+		fit(blocks.done(), tail, true)
 	case s.step == shutDone:
 		b.WriteString(paneHeading(th, "Closed", w))
 		blocks := newStepBlocks(th, w)
@@ -902,10 +902,10 @@ func (s *shutdown) detail(sf surface) string {
 		if s.walk.cancelled {
 			for _, step := range s.unreached() {
 				op := skipOp(th, "open")
-				blocks.add(step.Project, step.Name(), op, planRow(op, th.ProjectName.Render(step.Name()), "", "not reached", th.PathMissing, w), false)
+				blocks.add(step.Project, step.Name()+" not reached", op, planRow(op, th.ProjectName.Render(step.Name()), "", "not reached", th.PathMissing, w), true)
 			}
 		}
-		fit(blocks, "", false)
+		fit(blocks.done(), "", false)
 	case s.step == shutConfirm && s.planned:
 		header := "Shutdown plan"
 		if s.one {
@@ -914,24 +914,6 @@ func (s *shutdown) detail(sf surface) string {
 		b.WriteString(paneHeading(th, header, w))
 		if len(s.plan) == 0 {
 			b.WriteString(hang("", "nothing to close", w, th.Meta) + "\n")
-		}
-		blocks := newStepBlocks(th, w)
-		for _, step := range s.plan {
-			op := planOp(th, "close")
-			state := func(a revier.AgentView) string {
-				return statusStyle(th, a.State.Status).Render(statusLabel(th, a.State.Status))
-			}
-			// A step that closes one agent's own panel is that agent: its
-			// state goes on the step's row, which named it once already.
-			if own := ownAgent(step); own != nil {
-				blocks.add(step.Project, step.Name(), op, planRow(op, th.ProjectName.Render(step.Name()), state(*own), own.State.Activity, th.Path, w), false)
-				continue
-			}
-			rows := planRow(op, th.ProjectName.Render(step.Name()), "", "", th.PathMissing, w)
-			for _, a := range step.Agents {
-				rows += "\n" + planRow("", th.ProjectName.Render(a.State.Harness), state(a), a.State.Activity, th.Path, w)
-			}
-			blocks.add(step.Project, step.Name(), op, rows, len(step.Agents) == 0)
 		}
 		// A path goes on lines of its own, broken after its slashes: inside
 		// the sentence it broke at a hyphen in a directory's name.
@@ -946,16 +928,49 @@ func (s *shutdown) detail(sf surface) string {
 			verb, file := dropNote(sf.projects, s.project, s.pick.Target)
 			tail = note("then "+verb, file)
 		}
-		fit(blocks, tail, false)
+		fit(s.planBlocks(th, w), tail, false)
 	default:
 		b.WriteString(hang("", "Saves the session when it changed, then closes what the plan names.", w, th.Meta) + "\n")
 	}
 	return b.String()
 }
 
+// planBlocks is the plan to confirm, a block a project: each step, and each
+// agent it ends with its state. An agent at rest needs no reading, and one the
+// close ends in a turn must be read.
+func (s *shutdown) planBlocks(th theme.Theme, w int) []planBlock {
+	blocks := newStepBlocks(th, w)
+	for _, step := range s.plan {
+		op := planOp(th, "close")
+		state := func(a revier.AgentView) string {
+			return statusStyle(th, a.State.Status).Render(statusLabel(th, a.State.Status))
+		}
+		atRest := !slices.ContainsFunc(step.Agents, func(a revier.AgentView) bool {
+			switch a.State.Status {
+			case revier.StatusIdle, revier.StatusDone, revier.StatusUnknown:
+				return false
+			}
+			return true
+		})
+		var rows string
+		// A step that closes one agent's own panel is that agent: its state
+		// goes on the step's row, which named it once already.
+		if own := ownAgent(step); own != nil {
+			rows = planRow(op, th.ProjectName.Render(step.Name()), state(*own), own.State.Activity, th.Path, w)
+		} else {
+			rows = planRow(op, th.ProjectName.Render(step.Name()), "", "", th.PathMissing, w)
+			for _, a := range step.Agents {
+				rows += "\n" + planRow("", th.ProjectName.Render(a.State.Harness), state(a), a.State.Activity, th.Path, w)
+			}
+		}
+		blocks.add(step.Project, step.Name(), op, rows, atRest, busyWords(step)...)
+	}
+	return blocks.done()
+}
+
 // stepBlocks groups the rows of a close's steps into a block per project, for
 // fitPlan. A project whose steps all carry the same operation and nothing
-// more to read, such as an agent's state or why a step stayed open, folds to
+// more to read, such as a busy agent or why a step stayed open, folds to
 // one line: its operation, its name and the names of its steps.
 type stepBlocks struct {
 	th      theme.Theme
@@ -966,6 +981,7 @@ type stepBlocks struct {
 	op      string
 	names   []string
 	plain   bool
+	must    []string
 }
 
 func newStepBlocks(th theme.Theme, w int) *stepBlocks {
@@ -973,8 +989,9 @@ func newStepBlocks(th theme.Theme, w int) *stepBlocks {
 }
 
 // add writes a step's rows under its project's name. plain is a step with
-// nothing to read past its operation and its name.
-func (s *stepBlocks) add(project revier.ProjectName, name, op, rows string, plain bool) {
+// nothing to read past its operation and its name, and must what the reader
+// must see of it (planBlock.must).
+func (s *stepBlocks) add(project revier.ProjectName, name, op, rows string, plain bool, must ...string) {
 	if project != s.project || len(s.names) == 0 {
 		s.end()
 		s.project, s.op, s.plain = project, op, true
@@ -982,6 +999,7 @@ func (s *stepBlocks) add(project revier.ProjectName, name, op, rows string, plai
 	}
 	s.rows.WriteString(rows + "\n")
 	s.names = append(s.names, name)
+	s.must = append(s.must, must...)
 	s.plain = s.plain && plain && op == s.op
 }
 
@@ -990,13 +1008,13 @@ func (s *stepBlocks) end() {
 	if len(s.names) == 0 {
 		return
 	}
-	p := planBlock{rows: s.rows.String()}
+	p := planBlock{rows: s.rows.String(), must: s.must}
 	if s.plain {
 		p.folded = foldedRow(s.th, s.op, s.project, strings.Join(s.names, ", "), s.w)
 	}
 	s.blocks = append(s.blocks, p)
 	s.rows.Reset()
-	s.project, s.names = "", nil
+	s.project, s.names, s.must = "", nil, nil
 }
 
 // done is every block, the last one closed.

@@ -187,8 +187,8 @@ func TestTheBusyAgentsAreCountedWholeOverTheChoices(t *testing.T) {
 }
 
 // A shutdown of more projects than the pane holds fits them as a restore
-// does: the plan folds and counts the projects past the cut and keeps its
-// note, the walk keeps the step that runs and the steps to go, and the result
+// does: the plan counts the projects past the cut and the agents that work in
+// them and keeps its note, the walk keeps the step that runs and the steps to go, and the result
 // names every project. On a 30-row terminal the pane cut the last projects
 // with no mark, and the plan lost its note.
 func TestAShutdownOfManyProjectsFitsThePane(t *testing.T) {
@@ -197,7 +197,7 @@ func TestAShutdownOfManyProjectsFitsThePane(t *testing.T) {
 		plan = append(plan, core.CloseStep{
 			Project: revier.ProjectName(fmt.Sprintf("project-%02d", i)), Target: "home",
 			Ref:    revier.TargetRef{Host: "rt", ID: fmt.Sprint(i)},
-			Agents: []revier.AgentView{{State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle}}},
+			Agents: []revier.AgentView{{State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking}}},
 		})
 	}
 	drawn := func(m Model) string {
@@ -206,7 +206,7 @@ func TestAShutdownOfManyProjectsFitsThePane(t *testing.T) {
 	}
 	m := shutdownOver(t, shutdown{step: shutConfirm, whole: true, planned: true, plan: plan}, 120, 30)
 	got := drawn(m)
-	if !regexp.MustCompile(`… \d+ more projects`).MatchString(got) || !strings.Contains(got, "the session is saved first") {
+	if !regexp.MustCompile(`… \d+ more projects · \d+ working`).MatchString(got) || !strings.Contains(got, "the session is saved first") {
 		t.Errorf("plan:\n%s\nwant the projects past the cut counted and the note kept", got)
 	}
 
