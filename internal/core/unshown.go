@@ -4,13 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/hk9890/revier/internal/record"
-	"github.com/hk9890/revier/internal/shell"
 	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -64,7 +62,10 @@ func (c *Core) unshownRefusal(ctx context.Context, w Workspace, r Resume) error 
 		return fmt.Errorf("%s:%s: %w", w.Project.Name, w.Target, err)
 	}
 	missing := c.missingCheckout(w.Project)
-	if _, ok := errors.AsType[MissingCheckout](missing); ok {
+	if missing != nil {
+		if _, ok := errors.AsType[MissingCheckout](missing); !ok {
+			return missing
+		}
 		if _, inside := projectAt([]Project{w.Project}, r.Dir); inside {
 			r.Dir = "" // only the clone can tell whether it is there
 		}
@@ -102,26 +103,20 @@ func (c *Core) notWhole(p Project) error {
 		return nil
 	case c.Ledger.Cloning(p.Path):
 		return MissingCheckout{Project: p, Filling: true}
-	case c.Ledger.Unfinished(p.Path) && neverCheckedOut(p.Path):
+	case c.Ledger.Unfinished(p.Path) && dirExists(filepath.Join(p.Path, ".git")):
 		return UnfinishedClone(p.Project)
 	}
 	return nil
 }
 
-// UnfinishedClone refuses what a clone that did not finish left at p's path.
+// UnfinishedClone refuses what a clone that did not finish left at p's path. It
+// is nil where the repository there has an index, which git writes last in a
+// clone: the files are all there, from git or by hand.
 func UnfinishedClone(p revier.Project) error {
-	return fmt.Errorf("project %q: the last clone into %s did not finish: look at what is there, and remove it to clone again, or complete it with git -C %s reset --hard", p.Name, p.Path, shell.Quote(p.Path))
-}
-
-// neverCheckedOut reports a git repository with no index. git writes the index
-// last in a clone, so a user who completed the checkout by hand, or put another
-// directory in its place, has one or no repository there.
-func neverCheckedOut(dir string) bool {
-	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
-		return false
+	if _, err := os.Stat(filepath.Join(p.Path, ".git", "index")); err == nil {
+		return nil
 	}
-	_, err := os.Stat(filepath.Join(dir, ".git", "index"))
-	return errors.Is(err, fs.ErrNotExist)
+	return fmt.Errorf("project %q: the last clone into %s did not finish: look at what is there, and remove it to clone again", p.Name, p.Path)
 }
 
 // missingCheckout refuses a project whose directory is not here, or not whole:

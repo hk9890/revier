@@ -90,7 +90,7 @@ func cloneAlone(ctx context.Context, ledger core.Ledger, p revier.Project, out i
 	}
 	cloned, err := checkout.Ensure(ctx, p, out)
 	if err == nil && !cloned && unfinished {
-		err = core.UnfinishedClone(p)
+		err = core.UnfinishedClone(p) // nil when git failed after the last file, as in a hook
 	}
 	// A failure that left no directory left nothing to refuse either.
 	_, statErr := os.Stat(p.Path)

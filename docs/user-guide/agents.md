@@ -208,7 +208,9 @@ with. Your next press on the project, or `revier open shop`, opens the window.
 
 A missing directory is cloned first. That can take minutes, so run the command in
 the background from a script. For a repository that needs a password, set up a
-credential helper or an ssh agent.
+credential helper or an ssh agent. A clone that fails late can leave a part of
+the checkout. Nothing starts there: remove the directory, then run the command
+again.
 
 ## End an agent
 

@@ -322,6 +322,12 @@ func TestNothingStartsInAHalfClonedCheckout(t *testing.T) {
 	for name, start := range map[string]func() error{
 		"a press":  func() error { _, err := press(t.Context(), c, projects[0], "home"); return err },
 		"an agent": func() error { _, err := c.PlaceTab(t.Context(), projects, unshown); return err },
+		"an agent in a directory the clone did not reach": func() error {
+			req := unshown
+			req.Dir = filepath.Join(dir, "not-yet-there")
+			_, err := c.PlaceTab(t.Context(), projects, req)
+			return err
+		},
 	} {
 		if err := start(); err == nil || !strings.Contains(err.Error(), "did not finish") {
 			t.Errorf("%s: err = %v, want the unfinished clone named", name, err)

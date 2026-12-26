@@ -89,7 +89,8 @@ When the project directory is missing and the project has a `git_url`, Enter
 clones it. To cancel the clone, press del on the project's row. git cannot ask
 for a password or a host key in the TUI: for a repository that needs one, use
 a credential helper or an ssh agent, or run `revier open <project>` in a
-terminal.
+terminal. A clone that fails late can leave a part of the checkout. Nothing
+starts there: remove the directory, then press Enter again.
 
 | Target state | Means |
 |---|---|

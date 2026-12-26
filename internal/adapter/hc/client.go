@@ -103,9 +103,10 @@ type session struct {
 
 // helloWait is how long a core has to answer the hello of a connection. A core
 // that runs answers it at once; one that hangs, as a stopped process does,
-// accepts the connection and answers nothing. A variable, so a test need not
-// wait this long.
-var helloWait = 10 * time.Second
+// accepts the connection and answers nothing. It is shorter than the 10 seconds
+// the TUI and revier summary give a survey, so what ends the call is always the
+// hello, with its reason. A variable, so a test need not wait this long.
+var helloWait = 8 * time.Second
 
 // dial connects to the core and says hello, framed or plain. With no core
 // running it is errNoServer. A core that speaks another generation, or lacks a
