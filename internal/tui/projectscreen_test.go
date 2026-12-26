@@ -752,15 +752,21 @@ func TestADoubleClickOnAScrolledSettingsScreenOpensItsRow(t *testing.T) {
 		},
 	} {
 		for _, height := range []int{12, 14, 16} {
+			scrolled := ""
 			for notches := range 12 {
 				m := resize(open(), 80, height)
 				for range notches {
 					m = wheel(m, 5, tea.MouseWheelDown)
 				}
-				if !strings.Contains(screen(m), "add a target") {
+				// A notch past the end leaves the screen as the last one did.
+				before := screen(m)
+				if before == scrolled {
+					break
+				}
+				scrolled = before
+				if !strings.Contains(before, "add a target") {
 					continue
 				}
-				before := screen(m)
 				x, y := cellOf(t, m, "add a target")
 				m = clickAt(m, x, y)
 				if _, now := cellOf(t, m, "add a target"); now != y {

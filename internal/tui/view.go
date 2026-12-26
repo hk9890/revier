@@ -172,8 +172,29 @@ func (m Model) draw() string {
 	b.WriteString("\n")
 	b.WriteString(clipTo(m.footer(), w))
 
-	mr, mc := m.margins()
-	return m.theme.Frame.Margin(mr, mc).Width(w).Render(b.String())
+	return m.framed(b.String(), w)
+}
+
+// framed is text in the surface's colour, each line filled to width, with the
+// margin around it. A line wider than width wraps. Style.Render does the same
+// with a margin and a width, but measures every line of the frame four times,
+// and the frame is drawn on every message.
+func (m Model) framed(text string, width int) string {
+	rows, cols := m.margins()
+	before, after, _ := strings.Cut(m.theme.Frame.Render("x"), "x")
+	side := strings.Repeat(" ", cols)
+	blank := strings.Repeat(" ", width+2*cols)
+	out := slices.Repeat([]string{blank}, rows)
+	for line := range strings.SplitSeq(text, "\n") {
+		wrapped := []string{line}
+		if lipgloss.Width(line) > width {
+			wrapped = strings.Split(lipgloss.Wrap(line, width, ""), "\n")
+		}
+		for _, l := range wrapped {
+			out = append(out, side+pad(before+l+after, width)+side)
+		}
+	}
+	return strings.Join(append(out, slices.Repeat([]string{blank}, rows)...), "\n")
 }
 
 // bodyView is the body as tall as the room it has: a list shown in whole

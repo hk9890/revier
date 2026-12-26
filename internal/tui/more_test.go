@@ -53,23 +53,30 @@ func TestTheCursorsRowIsInViewOverTheMark(t *testing.T) {
 		"config":  func() tui.Model { m, _ := taggedWorld(t, ""); m, _ = press(m, "alt+c"); return m },
 		"project": func() tui.Model { m, _ := press(manyTags(t), "alt+e"); return m },
 	} {
-		walk := func(m tui.Model, key string) (tui.Model, []string) {
-			out := []string{cursorOn(m)}
-			for range 60 {
-				m, _ = press(m, key)
-				out = append(out, cursorOn(m))
+		// The tall terminal shows every row, so one walk over it says where
+		// each press goes at every height: to the last row, and once past it.
+		tall := resize(open(), 80, 60)
+		if saysMore(tall) {
+			t.Fatalf("%s at 80x60 does not show every row:\n%s", name, screen(tall))
+		}
+		want := map[string][]string{}
+		for _, key := range []string{"down", "up"} {
+			want[key] = []string{cursorOn(tall)}
+			for last := ""; last != cursorOn(tall); {
+				last = cursorOn(tall)
+				tall, _ = press(tall, key)
+				want[key] = append(want[key], cursorOn(tall))
 			}
-			return m, out
 		}
 		for _, h := range []int{6, 7, 8, 9, 12, 24} {
-			tall, short := resize(open(), 80, 200), resize(open(), 80, h)
+			short := resize(open(), 80, h)
 			for _, key := range []string{"down", "up"} {
-				var want, got []string
-				tall, want = walk(tall, key)
-				short, got = walk(short, key)
-				for i := range want {
-					if got[i] != want[i] {
-						t.Errorf("%s at 80x%d, press %d of %s: the cursor's line is %q, want %q", name, h, i, key, got[i], want[i])
+				for i, line := range want[key] {
+					if i > 0 {
+						short, _ = press(short, key)
+					}
+					if got := cursorOn(short); got != line {
+						t.Errorf("%s at 80x%d, press %d of %s: the cursor's line is %q, want %q", name, h, i, key, got, line)
 						break
 					}
 				}

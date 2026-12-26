@@ -18,6 +18,17 @@ import (
 	"time"
 )
 
+// flush is the flush to disk of a file WriteFile wrote.
+var flush = (*os.File).Sync
+
+// SkipFlush leaves the flush to disk out of every later write of this process.
+// It is for a test binary (testenv.Run): a test reads its files back through
+// the kernel that wrote them, so no test sees the flush, and each one waits
+// for the disk.
+func SkipFlush() {
+	flush = func(*os.File) error { return nil }
+}
+
 // WriteFile writes data to path whole or not at all: it goes to a temporary
 // file beside path, is flushed to disk, and is renamed over it, so a crash or
 // a power loss mid-write leaves the old file, not half of the new one. mode
@@ -45,7 +56,7 @@ func WriteFileChecked(path string, data []byte, mode os.FileMode, check func(tmp
 		_ = tmp.Close()
 		return err
 	}
-	if err := tmp.Sync(); err != nil {
+	if err := flush(tmp); err != nil {
 		_ = tmp.Close()
 		return err
 	}
