@@ -108,6 +108,9 @@ type shutdown struct {
 	label string
 	drop  bool
 	agent bool
+	// window is a close of one application's window, which can ask about
+	// unsaved text and stay.
+	window bool
 }
 
 // parts reports a project's shutdown, whose rows are its parts.
@@ -458,6 +461,9 @@ func (s *shutdown) run(sf surface, confirmed bool) effect {
 	if s.whole {
 		rows, steps := closeRows(plan)
 		w.curtain = newCurtain(sf.curtain, "shutdown", rows, steps)
+	}
+	if s.window {
+		w.window, w.clock = plan[0].Name(), sf.now
 	}
 	s.walk = w
 	c, run, argv := sf.core, w.curtain, sf.curtain
