@@ -835,6 +835,31 @@ func TestTheEndOfAnAgentQueryKeepsTheAgentItLedTo(t *testing.T) {
 	}
 }
 
+// A query of a word leads to its agent, and each letter that Backspace takes off
+// it leaves the cursor there, though the shorter query holds more agents.
+func TestAnAgentQueryThatGetsShorterKeepsTheAgent(t *testing.T) {
+	m, rt := fourIdle(t)
+	m = typeInto(m, "omega")
+	silent := survey(ends["backspace"](silence(m, rt), "omega"))
+	if row := selectedRow(t, silent); !strings.Contains(row, "work of omega") {
+		t.Errorf("in a silence: selected %q, want the match", row)
+	}
+
+	m, _ = fourIdle(t)
+	m = typeInto(m, "omega")
+	for left := len("omega") - 1; left >= 0; left-- {
+		m = step(m, "backspace")
+		if row := selectedRow(t, m); !strings.Contains(row, "work of omega") {
+			t.Fatalf("selected %q with %d letters left, want the match", row, left)
+		}
+	}
+	m, _ = fourIdle(t)
+	m = step(typeInto(m, "az"), "backspace")
+	if row := selectedRow(t, m); !strings.Contains(row, "work of gamma") {
+		t.Errorf("selected %q once the letter that matched nothing went, want the agent the query began on", row)
+	}
+}
+
 // A query that no agent holds leads nowhere: its end goes back to the agent the
 // cursor was on as the query began, also where the runtime was silent meanwhile,
 // and to that agent's neighbour where it ended.

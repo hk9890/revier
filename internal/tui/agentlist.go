@@ -785,14 +785,15 @@ func (al *agentList) edit(msg keyPress) tea.Cmd {
 
 // setFilter is every change to the query, and selects the match most worth a
 // look: the matches keep the order's groups, so a working agent can stand
-// above the agent typed for. The end of the query, by Esc or by the delete of its
-// last letter, leaves the cursor on the agent the query led to, and where it led
-// to none on the agent it began on.
+// above the agent typed for. A query that loses its last letters, one or all of
+// them, leaves the cursor on the agent it led to, and where it led to none on the
+// agent it began on.
 func (al *agentList) setFilter(q string) {
 	on := al.onRow()
 	if al.filter == "" {
 		al.began = on
 	}
+	shorter := strings.HasPrefix(al.filter, q)
 	al.filter = q
 	if al.query.Value() != q {
 		al.query.SetValue(q)
@@ -800,6 +801,12 @@ func (al *agentList) setFilter(q string) {
 	if q != "" {
 		al.held = nil
 		al.list.SetFilterText(q)
+		if stay := cmp.Or(on, al.began); shorter && stay != nil {
+			al.held = on
+			if al.selectKey(stay.key) {
+				return
+			}
+		}
 		al.selectWorthALook()
 		return
 	}
