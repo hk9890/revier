@@ -520,3 +520,47 @@ func TestTheNoteOfACloneStandsInTheFooterOfAVisit(t *testing.T) {
 		}
 	}
 }
+
+// A runtime whose core is away says itself what brings it back, at 80 columns too:
+// it can stay away. One that hangs is said not to answer. A runtime that goes from
+// one to the other is said again, though a key press hid the first.
+func TestACoreThatIsAwayNamesTheCommandThatStartsIt(t *testing.T) {
+	rt, wm, c, projects := world(t, 2)
+	fix := "rt's core is away; if it stays away, run rt server start"
+	away := awayError(fix)
+	for _, width := range []int{80, 120} {
+		m := resize(refreshed(t, c, projects, emptyState(t)), width, 30)
+		rt.SetInstancesErr(away)
+		m = survey(m)
+		if got := strings.TrimSpace(footer(m)); got != fix {
+			t.Errorf("at %d columns footer = %q, want %q", width, got, fix)
+		}
+		m, _ = press(m, "down")
+		if got := footer(survey(m)); strings.Contains(got, "away") {
+			t.Errorf("footer = %q after a key press, want the keys", got)
+		}
+		if got := footer(silence(m, rt)); !strings.Contains(got, "rt does not answer; what is open is not known (alt+l for details)") {
+			t.Errorf("footer = %q once the core hangs, want that it does not answer", got)
+		}
+	}
+	rt.SetInstancesErr(away)
+	wm.SetInstancesErr(errors.New("wctl: timed out"))
+	m := refreshed(t, c, projects, emptyState(t))
+	if got := footer(resize(m, 80, 30)); !strings.Contains(got, fix) {
+		t.Errorf("footer = %q with both hosts silent at 80 columns, want the command", got)
+	}
+	m = resize(m, 120, 30)
+	if got := footer(m); !strings.Contains(got, fix+"; wm does not answer (alt+l for details)") {
+		t.Errorf("footer = %q, want both hosts said", got)
+	}
+	m, cmd := press(m, "delete")
+	if got := footer(run(m, cmd)); !strings.Contains(got, ": rt is away; nothing was closed") {
+		t.Errorf("footer = %q after del, want the runtime away", got)
+	}
+}
+
+// awayError is a runtime's word on a core that is away.
+type awayError string
+
+func (e awayError) Error() string { return string(e) }
+func (awayError) Unwrap() error   { return revier.ErrRuntimeAway }

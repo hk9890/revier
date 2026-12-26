@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -163,7 +164,7 @@ func (m Model) askDelete() (tea.Model, tea.Cmd) {
 	if m.looked(v.Project.Name) && m.openHere(v) {
 		// A close cannot reach what of the project runs unknown, so a delete
 		// that closes first is refused for it too.
-		if err := core.RefuseUnsettled(v, m.settled(), "deleting"); err != nil {
+		if err := cmp.Or(m.unanswered(string(v.Project.Name), true, v.Targets...), core.RefuseUnsettled(v, m.settled(), "deleting")); err != nil {
 			m.err = err
 			return m, nil
 		}
@@ -276,7 +277,7 @@ func (m Model) targetOpen(project revier.ProjectName, tv revier.TargetView) (boo
 	case holdable(tv) && !m.lookedFor(project, tv.Name):
 		return false, fmt.Errorf("no survey has looked for %s yet; wait for it before deleting it", tv.Name)
 	case tv.Unknown != "":
-		return false, fmt.Errorf("%s: %s; wait for the host before deleting it", tv.Name, tv.Unknown)
+		return false, m.unanswered(string(tv.Name), true, tv)
 	case m.pending.Pending(m.now()) && m.pending.Project == project && m.pending.Target == tv.Name:
 		return false, fmt.Errorf("%s is coming up; wait for its window before deleting it", tv.Name)
 	}
@@ -368,7 +369,7 @@ func (m Model) refuseDelete(v revier.ProjectView) error {
 	if err := stillCloning(m.cloning, v.Project.Name); err != nil {
 		return err
 	}
-	return m.core.RefuseDelete(v, settledFor(m.settled(), m.report, v))
+	return cmp.Or(m.unanswered(string(v.Project.Name), true, v.Targets...), m.core.RefuseDelete(v, settledFor(m.settled(), m.report, v)))
 }
 
 // settled is what the surface knows of what runs here beside its views.

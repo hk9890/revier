@@ -551,3 +551,20 @@ func joinRows(blocks []planBlock) string {
 	}
 	return b.String()
 }
+
+// A row with no age ends in a blank cell, as one with an age does, so a long
+// title does not run into the pane's divider. The band of a selected row fills it.
+func TestAnAgentRowWithNoAgeEndsInABlankCell(t *testing.T) {
+	it := newAgentItem(revier.AgentView{State: revier.AgentState{Harness: "codex", Activity: strings.Repeat("a long title ", 10)}},
+		revier.Project{Name: "demo"}, revier.AgentDetail{}, time.Now())
+	if it.age != "" {
+		t.Fatalf("age = %q, want an agent with none", it.age)
+	}
+	for _, inPane := range []bool{false, true} {
+		for _, line := range strings.Split(ansi.Strip(agentLines(theme.Default(), it, nil, 57, true, false, true, inPane)), "\n") {
+			if lipgloss.Width(line) != 57 || !strings.HasSuffix(line, " ") {
+				t.Errorf("in the pane %v: line = %q, want 57 cells and the last one blank", inPane, line)
+			}
+		}
+	}
+}

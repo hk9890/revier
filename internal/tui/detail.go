@@ -356,11 +356,11 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	// A file that did not load has no path to be missing and nothing to
 	// clone into: what is wrong with it is the reason printed above.
 	// git makes the directory as it starts, so a clone that runs is said
-	// also once a survey finds the directory there.
+	// also once a survey finds the directory there. All of it explains the path,
+	// and stands in the value column under it.
 	if m.cloning == v.Project.Name || !v.PathExists && !v.Held() && v.Invalid == "" {
 		if !v.PathExists {
-			b.WriteString(th.PathMissing.Render(clipTo("Directory is not on "+m.here(), w)))
-			b.WriteString("\n")
+			line("", "Directory is not on "+m.here(), th.PathMissing)
 		}
 		// What Enter does about it. After a clone that failed, why it failed
 		// is said in full, for the same reason as a file that did not load. A
@@ -378,21 +378,19 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 		switch {
 		// Enter is refused while the clone runs, so the pane offers none.
 		case m.cloning == v.Project.Name:
-			b.WriteString(hang("", "Cloning; it opens once the clone is done", w, th.Meta))
+			line("", "Cloning; it opens once the clone is done", th.Meta)
 		case cloneFailed:
-			b.WriteString(hang("", "Clone failed: "+last.why, w, th.PathMissing))
+			line("", "Clone failed: "+last.why, th.PathMissing)
 			if enter != "" {
-				b.WriteString("\n")
-				b.WriteString(hang("", does, w, th.Meta))
+				line("", does, th.Meta)
 			}
 		case unclonable != nil:
-			b.WriteString(hang("", "git_url: "+unclonable.Error(), w, th.PathMissing))
+			line("", "git_url: "+unclonable.Error(), th.PathMissing)
 		case enter != "":
-			b.WriteString(hang("", does, w, th.Meta))
+			line("", does, th.Meta)
 		default:
-			b.WriteString(th.PathMissing.Render(clipTo("No git_url recorded to clone it from", w)))
+			line("", "No git_url recorded to clone it from", th.PathMissing)
 		}
-		b.WriteString("\n")
 	}
 
 	// The rows the pane's cursor stands on: the targets, and the agents under
@@ -433,7 +431,7 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 		b.WriteString(m.fieldView(m.ainput, focusAgents) + "\n")
 		rows := m.agentRows()
 		if len(rows) == 0 {
-			b.WriteString(sayIn(m.theme.NameDim, fmt.Sprintf("No agent matches %q.", m.afilter), w) + "\n")
+			b.WriteString(hang("", fmt.Sprintf("No agent matches %q.", m.afilter), w, th.NameDim) + "\n")
 		}
 		for i, row := range rows {
 			start := lineNow()

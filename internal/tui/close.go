@@ -42,6 +42,7 @@ type closePlannedMsg struct {
 	hosts    string               // the hosts its survey waits for, as the footer names them
 	agent    bool                 // alt+q on an agent row: always asks
 	silent   string               // why the host of what was to close did not answer the survey, so an empty plan is not nothing open
+	why      error                // that host's own error, for the logs
 	pauses   *core.PauseScope     // what alt+p on the confirm pauses, nil for none
 }
 
@@ -67,8 +68,7 @@ func (m Model) askClose() (tea.Model, tea.Cmd) {
 		r := rows[m.tcursor]
 		// Whether it is open is not known: the host says,
 		// not a plan made without it.
-		if r.target.Unknown != "" {
-			m.err = fmt.Errorf("%s: %s; wait for the host before closing it", r.target.Name, r.target.Unknown)
+		if m.err = m.unanswered(string(r.target.Name), false, r.target); m.err != nil {
 			return m, nil
 		}
 		return m.closeRow(name, core.CloseRow{Target: r.target.Name}, string(r.target.Name), false)
@@ -141,7 +141,9 @@ func (m Model) planClose(asked closePlannedMsg) (tea.Model, tea.Cmd) {
 		ctx, cancel := context.WithTimeout(context.Background(), hostWait)
 		defer cancel()
 		r := c.Survey(ctx, projects)
-		asked.silent = closeSilent(c, r, asked)
+		if host := closeSilent(c, r, asked); host != "" {
+			asked.silent, asked.why = core.HostSilent(host, r.Failed[host]), r.Failed[host]
+		}
 		if whole {
 			asked.windows = c.WindowsLeft(r, project)
 			asked.shared = c.SharedWith(r, project)
@@ -203,15 +205,20 @@ func (m Model) nameBeside(name, rest string) string {
 	return elide(name, max(m.help.Width()-1-lipgloss.Width(rest), minTitleName))
 }
 
-// closeSilent is why the survey r cannot say whether what a close asked for is
-// open: the host of the target did not answer it, or, for a project and for an
+// closeSilent is the host that leaves unknown in the survey r whether what a close
+// asked for is open: the host of the target did not answer it, or, for a project and for an
 // agent, the runtime did not (silentOver). It is empty where the host answered.
 func closeSilent(c *core.Core, r core.Report, asked closePlannedMsg) string {
 	if asked.row.Target != "" {
-		tv, _ := targetView(r.Views, asked.project, asked.row.Target)
-		return tv.Unknown
+		if tv, _ := targetView(r.Views, asked.project, asked.row.Target); tv.Unknown != "" {
+			return tv.Host
+		}
+		return ""
 	}
-	return silentOver(c, r, asked.project)
+	if silentOver(c, r, asked.project) == "" {
+		return ""
+	}
+	return c.Runtime.Name()
 }
 
 // silentOver is runtimeSilent for a close of the project, or of every project
@@ -281,6 +288,13 @@ func (m Model) waitShown() bool {
 // dropped", with project and target.
 func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 	m.closeAsks = slices.DeleteFunc(slices.Clone(m.closeAsks), func(a closeAsk) bool { return a.acts == msg.acts })
+	silent := len(msg.plan) == 0 && msg.silent != ""
+	if silent {
+		// Logs "close: host did not answer" at Warn, also for a plan dropped below,
+		// with project, target, empty for a project and for an agent, and err, the
+		// host's own error.
+		slog.Warn("close: host did not answer", "project", msg.project, "target", msg.row.Target, "err", msg.why)
+	}
 	if msg.raises != m.raises || m.screen != nil || m.shut.running || m.confirm != "" || m.quits {
 		slog.Info("close: plan dropped", "project", msg.project, "target", msg.row.Target)
 		if msg.raises == m.raises {
@@ -288,13 +302,10 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	if len(msg.plan) == 0 && msg.silent != "" {
+	if silent {
 		// Nothing is known to be open, and nothing is known to be closed
-		// (decisions/0206): nothing closes and nothing is deleted. Logs
-		// "close: host did not answer" at Warn with project, target, empty for
-		// a project and for an agent, and err.
-		slog.Warn("close: host did not answer", "project", msg.project, "target", msg.row.Target, "err", msg.silent)
-		m.err = errors.New(m.nameBeside(msg.label, msg.silence()) + msg.silence())
+		// (decisions/0206): nothing closes and nothing is deleted.
+		m.err = m.nothingDone(msg)
 		return m, nil
 	}
 	if msg.acts != m.acts && (msg.drop || len(msg.plan) > 0 && confirms(msg)) {
@@ -356,6 +367,23 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 	return m.take(outcome{err: m.err, then: m.shut.run(m.surface(), false)}, nil)
 }
 
+// nothingDone refuses a close, or the delete after it, whose host did not answer.
+func (m Model) nothingDone(msg closePlannedMsg) error {
+	return errors.New(m.nameBeside(msg.label, msg.silence()) + msg.silence())
+}
+
+// unanswered is nothingDone where the host of one of the targets did not answer
+// the last survey, and nil where each did. drop is a delete of what label names.
+// The host's own error is in the log from that survey.
+func (m Model) unanswered(label string, drop bool, targets ...revier.TargetView) error {
+	for _, t := range targets {
+		if t.Unknown != "" {
+			return m.nothingDone(closePlannedMsg{label: label, drop: drop, silent: core.HostSilent(t.Host, m.report.Failed[t.Host])})
+		}
+	}
+	return nil
+}
+
 // deletable reports a project alt+del would delete at once: one in a file,
 // with nothing of it unsettled or possibly running.
 func (m Model) deletable(project revier.ProjectName) bool {
@@ -406,6 +434,7 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 	_, open, failed := msg.closed.Counts()
 	stays := one.window && (!one.walk.cancelled || one.walk.mayAsk()) && slices.ContainsFunc(msg.closed, func(r core.CloseResult) bool { return r.Err == nil && r.Open })
 	var rest string
+	logged := false // the log has the reason as a warning, so the footer names its key
 	switch {
 	case stays:
 		rest = "it may ask to save; enter shows it"
@@ -413,6 +442,7 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 		rest = one.notReached()
 	case failed > 0:
 		rest = core.Count(failed, "step") + " did not close"
+		logged = true
 	// A cancel that came after the last step was walked left no step
 	// unreached: it ended only the wait, so what was still listed open may
 	// yet close, and the next survey says.
@@ -422,7 +452,9 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 		rest = core.Count(open, "step") + " still open" + firstOpen(msg.closed)
 	case one.drop:
 		var err error
+		what := "delete"
 		if one.pick.Target != "" {
+			what += " " + string(one.pick.Target)
 			err = m.removeTarget(one.project, one.pick.Target)
 		} else {
 			err = m.removeProject(one.project)
@@ -434,14 +466,14 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 		if err != nil {
 			slog.Error("delete after the close", "project", one.project, "target", one.pick.Target, "err", err)
 		}
-		m.err = err
+		m.err = fail(what, one.project, err)
 		return m, nil
 	default:
 		// A clone that ended during the close said so: it stays said, after
 		// the close's own word. The word waits for a survey that started
 		// after the close, which is asked at once: said sooner, it stood
 		// under a row that still showed the project open.
-		said := m.closeSays(one, ": the close is complete")
+		said := m.closeSays(one, ": the close is complete", "")
 		if m.said != "" {
 			said += "; " + m.said
 		}
@@ -455,15 +487,20 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 	if stays {
 		link = " is still open: "
 	}
-	m.err = errors.New(m.closeSays(one, link+rest))
+	if logged {
+		m.err = failSaid(errors.New(m.closeSays(one, link+rest, logsHint)))
+		return m, nil
+	}
+	m.err = errors.New(m.closeSays(one, link+rest, ""))
 	return m, nil
 }
 
 // closeSays is what a close came to, after what it closed, for the footer.
 // The project's name gives way from its middle so that the sentence stays
-// whole: cut from its end, the line lost what the close came to.
-func (m Model) closeSays(one shutdown, rest string) string {
-	return one.titleIn(m.help.Width()-1-lipgloss.Width(rest)) + rest
+// whole: cut from its end, the line lost what the close came to. after is what the
+// footer puts behind the sentence.
+func (m Model) closeSays(one shutdown, rest, after string) string {
+	return one.titleIn(m.help.Width()-1-lipgloss.Width(rest+after)) + rest
 }
 
 // firstOpen is the first step a close left open and why it stayed, as ": home
