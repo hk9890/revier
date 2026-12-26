@@ -36,21 +36,21 @@ const (
 // configScreen is the config screen: where its cursor is, the forms it has
 // open, and the keys of config.toml it changes itself.
 type configScreen struct {
-	root      string                      // the configuration root config.toml and tags.md are under
-	ui        config.UI                   // [ui] as Load resolved it: an unknown theme or glyph set is empty
-	problems  []error                     // what config.toml declares that nothing can use, read at the open, after each write and with the files
-	refused   map[revier.TargetName]error // why the projects refuse a shared target (config.SharedRefusals), read with them
-	row       int                         // the row the cursor is on
-	chord     textinput.Model             // the trigger key, while it is typed
-	tform     targetForm                  // the shared target being added or changed, while its form is up
-	drop      *revier.Target              // the shared target the delete question waits on a y for, nil for none
-	filter    string                      // [filter] default as config.toml holds it
-	text      textinput.Model             // the default filter or a tag's description, while it is typed
-	described *catalogRow                 // the tag whose description text holds; nil for the default filter
-	lines     map[int]int                 // the row drawn on each body line, for a click and a page key
-	headings  map[int]bool                // the body lines a section's heading is drawn on
-	placeForm bool                        // a form was opened, and has not been drawn since
-	reading   bool                        // the wheel, or Up on the first row, scrolled the body: it stays where the user put it until the cursor moves
+	root      string          // the configuration root config.toml and tags.md are under
+	ui        config.UI       // [ui] as Load resolved it: an unknown theme or glyph set is empty
+	problems  []error         // what config.toml declares that nothing can use, read at the open, after each write and with the files
+	refused   []error         // why each shared target cannot be used, parallel to them and read with them (config.SharedRefusals)
+	row       int             // the row the cursor is on
+	chord     textinput.Model // the trigger key, while it is typed
+	tform     targetForm      // the shared target being added or changed, while its form is up
+	drop      *revier.Target  // the shared target the delete question waits on a y for, nil for none
+	filter    string          // [filter] default as config.toml holds it
+	text      textinput.Model // the default filter or a tag's description, while it is typed
+	described *catalogRow     // the tag whose description text holds; nil for the default filter
+	lines     map[int]int     // the row drawn on each body line, for a click and a page key
+	headings  map[int]bool    // the body lines a section's heading is drawn on
+	placeForm bool            // a form was opened, and has not been drawn since
+	reading   bool            // the wheel, or Up on the first row, scrolled the body: it stays where the user put it until the cursor moves
 }
 
 func newConfigScreen(th theme.Theme, cfg *config.Config, root string) configScreen {
@@ -74,7 +74,7 @@ func (w configWritten) apply(m *Model) tea.Cmd {
 		m.applyTheme(*w.theme)
 	case w.targets != nil:
 		m.setFiles(w.targets.Shared, m.named, w.targets.Projects)
-		m.config.refused = config.SharedRefusals(m.projects, m.usable)
+		m.config.refused = config.SharedRefusals(m.projects, m.shared, m.usable)
 	case w.tags:
 		m.tagDoc, m.tagDocErr = readTagDoc(m.configRoot)
 	}
@@ -93,7 +93,7 @@ func (m Model) openConfig() (tea.Model, tea.Cmd) {
 	m.err = nil
 	m.toList()
 	m.config.open()
-	m.config.refused = config.SharedRefusals(m.projects, m.usable)
+	m.config.refused = config.SharedRefusals(m.projects, m.shared, m.usable)
 	m.body.SetYOffset(0)
 	m.screen = m.config
 	return m, nil
@@ -280,6 +280,14 @@ func (cs *configScreen) write(write func(root string) error) error {
 	}
 	cs.readProblems()
 	return nil
+}
+
+// follow keeps the cursor on its row when the shared targets over it are read
+// again and are now more or fewer, as a value typed there is drawn on it.
+func (cs *configScreen) follow(was, now int) {
+	if cs.row >= int(configRows)+was {
+		cs.row += now - was
+	}
 }
 
 // readProblems takes the problems of config.toml as the file holds it now,
@@ -477,7 +485,7 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	}
 	notes, noteStyles := make([]string, len(sf.targets)), make([]lipgloss.Style, len(sf.targets))
 	for i, t := range sf.targets {
-		notes[i], noteStyles[i] = targetNote(th, t, cs.refused[t.Name], describeTarget(t))
+		notes[i], noteStyles[i] = targetNote(th, t, cs.refused[i], describeTarget(t))
 	}
 	names, marks := targetNames(th, sf.targets, notes, w)
 	for i, t := range sf.targets {

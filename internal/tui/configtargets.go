@@ -635,18 +635,22 @@ func (f *targetForm) panelKey(sf surface, msg keyPress) (formResult, tea.Cmd) {
 // widest, so the notes after them stand in one column. Where that pad would
 // cut the note of a shorter one, the pad stops at a third of what the label
 // column leaves: one long name padded every short one's note off a narrow
-// row, and a name wider than that puts its own note after it.
+// row, and a name wider than that puts its own note after it. The name of a
+// target that is refused is cut where the row would lose the word that says so.
 func targetNames(th theme.Theme, targets []revier.Target, notes []string, w int) (names, marks []string) {
 	names, marks = make([]string, len(targets)), make([]string, len(targets))
+	room := w - lipgloss.Width(cursor(th, false)) - configLabelWidth - 2
 	width := 0
 	for i, t := range targets {
 		names[i] = string(t.Name)
 		if r := t.Runtime; r != nil && r.Inside != "" {
 			marks[i] = " in " + string(r.Inside)
 		}
+		if strings.HasPrefix(notes[i], invalid) {
+			names[i] = ellipsis(names[i], max(room-lipgloss.Width(marks[i]+invalid+"…"), 1))
+		}
 		width = max(width, lipgloss.Width(names[i]+marks[i]))
 	}
-	room := w - lipgloss.Width(cursor(th, false)) - configLabelWidth - 2
 	for i := range targets {
 		if lipgloss.Width(names[i]+marks[i]) < width && width+lipgloss.Width(notes[i]) > room {
 			width = min(width, (w-configLabelWidth)/3)
@@ -659,16 +663,25 @@ func targetNames(th theme.Theme, targets []revier.Target, notes []string, w int)
 	return names, marks
 }
 
+// invalid starts the note of a target the configuration refuses.
+const invalid = "invalid"
+
 // targetNote is a target's row note, on either screen, and its style: note, or
 // for a target the configuration refuses the first reason, without the name in
-// front of it that the row has already.
+// front of it that the row has already, and without the place in a template
+// that its package puts in front of what the template reads.
 func targetNote(th theme.Theme, t revier.Target, refused error, note string) (string, lipgloss.Style) {
 	if refused == nil {
 		return note, th.Path
 	}
 	reason, _, _ := strings.Cut(refused.Error(), "\n")
 	reason = strings.TrimLeft(strings.TrimPrefix(reason, fmt.Sprintf("target %q", t.Name)), ": ")
-	return "invalid: " + reason, th.PathMissing
+	if where, rest, ok := strings.Cut(reason, "template: "); ok {
+		if _, read, ok := strings.Cut(rest, " at <"); ok {
+			reason = where + "<" + read
+		}
+	}
+	return invalid + ": " + reason, th.PathMissing
 }
 
 // describeTarget is where a target opens, for its row note. A

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"io/fs"
 	"strings"
 
 	"github.com/hk9890/revier/internal/core"
@@ -40,31 +41,36 @@ func failSaid(err error) error {
 	return &failed{err: err, said: true}
 }
 
-// unwritten is a refused write to files the screen names already. The footer's
-// line is too short for a file's path and the reason, so it shows the reason;
-// Error keeps the path, for the logs.
+// unwritten is a refused write to files. The footer's line is too short for a
+// file's path and the reason, so it shows the reason; Error keeps the path, for
+// the logs.
 type unwritten struct {
 	err   error
 	files []string
+	named string // stands in front of the reason, for a file the screen does not name
 }
 
 func (u *unwritten) Error() string { return u.err.Error() }
 func (u *unwritten) Unwrap() error { return u.err }
 
-// reason is the error's text without a file's path in front of the reason.
+// reason is the error's text without a file's path in front of the reason, and
+// for a file the system refused, the system's reason alone.
 func (u *unwritten) reason() string {
+	if failed, ok := errors.AsType[*fs.PathError](u.err); ok {
+		return u.named + "not written: " + failed.Err.Error()
+	}
 	text := u.err.Error()
 	for _, file := range u.files {
 		for _, lead := range []string{"", "not written: "} {
 			if rest, ok := strings.CutPrefix(text, lead+file+": "); ok {
-				return lead + rest
+				return u.named + lead + rest
 			}
 		}
 	}
 	return text
 }
 
-// notWritten is why a write to files was refused.
+// notWritten is why a write to files the screen names was refused.
 func notWritten(err error, files ...string) error { return &unwritten{err: err, files: files} }
 
 // refused reports an error that is a refusal and not a failure: a target with

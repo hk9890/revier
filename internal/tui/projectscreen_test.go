@@ -410,3 +410,53 @@ func TestTheProjectScreenMarksARefusedTarget(t *testing.T) {
 		t.Errorf("%d rows are invalid, want diff alone:\n%s", n, screen(m))
 	}
 }
+
+// A project file changed elsewhere is on its screen once the focus is back: a
+// target mended has no mark, Enter on a tag writes back what the file holds, and
+// the cursor stays on its row while others come in above it.
+func TestTheProjectScreenReadsItsFileAgainAtTheFocus(t *testing.T) {
+	const diff = "\n[[target]]\nname = \"diff\"\n  [target.runtime]\n  launch = []\n"
+	m, file, _ := projectSurface(t, demoProject+diff+"\n[tags]\ntype = \"private\"\n", hosttest.NewRuntime("rt"))
+	changed := func(m tui.Model, body string) tui.Model {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return rewritten(t, m, filepath.Dir(filepath.Dir(file)), sharedTargets)
+	}
+	m, _ = press(m, "alt+e")
+	m = configOn(t, m, "type")
+	m = changed(m, demoProject+"\n[tags]\nlang = \"go\"\ntype = \"work\"\n")
+	if s := screen(m); strings.Contains(s, "invalid") || !strings.Contains(selectedRow(t, m), "work") {
+		t.Errorf("the screen does not show the file as it is now, with the cursor on type:\n%s", s)
+	}
+	m, _ = press(m, "enter")
+	m, _ = press(m, "enter")
+	if got := fileText(t, file); !strings.Contains(got, `type = "work"`) {
+		t.Errorf("file =\n%s\nwant the tag as it was written elsewhere", got)
+	}
+
+	m, _ = press(m, "enter")
+	m = typeInto(clearField(m), "poc")
+	m = changed(m, demoProject+"\n[tags]\narea = \"x\"\ntype = \"work\"\n")
+	if row := selectedRow(t, m); !strings.Contains(row, "type") || !strings.Contains(row, "poc") {
+		t.Errorf("row = %q, want the value being typed kept on its tag", row)
+	}
+	m = changed(m, demoProject)
+	if f := footer(m); strings.Contains(f, "enter save") {
+		t.Errorf("footer = %q once the tag is gone, want its field closed", f)
+	}
+
+	window := func(name string) string {
+		return "\n[[target]]\nname = \"" + name + "\"\n  [target.window]\n  launch = [\"x\"]\n  match = { class = \"^x$\" }\n"
+	}
+	m = changed(m, demoProject+window("notes"))
+	m, _ = press(m, "home")
+	m = configOn(t, m, "notes")
+	m, _ = press(m, "enter")
+	m = changed(m, demoProject+window("zed")+window("notes"))
+	zed, notes := strings.Index(screen(m), "zed"), strings.Index(screen(m), "notes")
+	if form := strings.Index(screen(m), "match title"); zed < 0 || notes < zed || form < notes {
+		t.Errorf("the open form is not under its target notes, after zed:\n%s", screen(m))
+	}
+}

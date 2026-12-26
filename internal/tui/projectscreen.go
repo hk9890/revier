@@ -116,6 +116,65 @@ func (ps *projectScreen) open(p core.Project, usable config.Inherited) error {
 	return nil
 }
 
+// reread takes the project's file as it is now, for a file changed elsewhere
+// while the screen is up. The cursor and an open form stay on what they were
+// on, and a value typed stays as typed; a field or a delete question whose row
+// is gone closes. A file that does not read leaves the screen as it was.
+func (ps *projectScreen) reread(projects []core.Project, usable config.Inherited) {
+	p, ok := core.ProjectNamed(projects, ps.name)
+	if !ok {
+		return
+	}
+	text, err := config.ReadProject(p.File, usable)
+	if err != nil {
+		return
+	}
+	on, form := ps.rowID(ps.row), ""
+	if ps.tform.open {
+		form = ps.rowID(len(projectFields) + ps.formAt)
+	}
+	ps.text = text
+	if row, ok := ps.rowOf(on); ok {
+		ps.row = row
+	} else {
+		ps.row = min(ps.row, ps.addTagRow())
+		ps.edit.Blur()
+		ps.dropping = false
+	}
+	if ps.tform.open {
+		row, ok := ps.rowOf(form)
+		if !ok {
+			row = ps.addTargetRow()
+		}
+		ps.formAt = row - len(projectFields)
+	}
+}
+
+// rowID names what a row is about, whatever place the row has.
+func (ps *projectScreen) rowID(row int) string {
+	switch targets := row - len(projectFields); {
+	case targets < 0:
+		return fmt.Sprintf("field %d", row)
+	case row < ps.addTargetRow():
+		return "target " + string(ps.text.Targets[targets].Target.Name)
+	case row == ps.addTargetRow():
+		return "add a target"
+	case row == ps.addTagRow():
+		return "add a tag"
+	}
+	return "tag " + ps.tagKeys()[row-ps.addTargetRow()-1]
+}
+
+// rowOf is the row with that rowID, if there is one.
+func (ps *projectScreen) rowOf(id string) (int, bool) {
+	for row := range ps.addTagRow() + 1 {
+		if ps.rowID(row) == id {
+			return row, true
+		}
+	}
+	return 0, false
+}
+
 // targetRow is the target the cursor is on, if any.
 func (ps *projectScreen) targetRow() (int, bool) {
 	i := ps.row - len(projectFields)
@@ -392,7 +451,7 @@ func (ps *projectScreen) took(sf surface, p core.Project) outcome {
 	ps.name = p.Name
 	text, err := config.ReadProject(p.File, sf.usable)
 	if err != nil {
-		res.err = notWritten(err, p.File)
+		res.err = err
 		return res
 	}
 	ps.text = text

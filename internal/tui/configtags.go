@@ -72,8 +72,9 @@ func (cs *configScreen) textKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 			if r.isValue {
 				value = &r.value
 			}
-			_, res.err = config.DescribeTag(cs.root, r.key, value, typed)
-			if res.err == nil {
+			if _, err := config.DescribeTag(cs.root, r.key, value, typed); err != nil {
+				res.err = &unwritten{err: err, files: []string{config.TagDocFile(cs.root)}, named: "tags.md: "}
+			} else {
 				res.then = configWritten{tags: true}
 			}
 		} else {

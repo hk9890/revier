@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
@@ -188,9 +190,27 @@ func TestTheConfigScreenReadsTheDefaultFilterAgainAtTheFocus(t *testing.T) {
 	if row := selectedRow(t, m); !strings.Contains(row, "lang=go") {
 		t.Errorf("Filter row = %q, want the text being typed kept", row)
 	}
+	m = rewritten(t, m, root, "[filter]\ndefault = \"type=private\"\n"+sharedTargets)
+	if row := selectedRow(t, m); !strings.Contains(row, "lang=go") {
+		t.Errorf("selected row = %q once targets came in above, want the filter typed", row)
+	}
 	m, _ = press(m, "esc")
 	if row := selectedRow(t, m); !strings.Contains(row, "type=private") {
 		t.Errorf("Filter row = %q after Esc, want what the file holds now", row)
+	}
+
+	// The files as they were read before the screen wrote a filter.
+	m, _ = update(m, tea.BlurMsg{})
+	m, read := update(m, tea.FocusMsg{})
+	var late []tea.Msg
+	each(read, func(msg tea.Msg) { late = append(late, msg) })
+	m, _ = press(m, "enter")
+	m, _ = press(typeInto(clearField(m), "lang=rust"), "enter")
+	for _, msg := range late {
+		m, _ = update(m, msg)
+	}
+	if row := selectedRow(t, m); !strings.Contains(row, "lang=rust") {
+		t.Errorf("Filter row = %q after a read from before the write, want the filter written", row)
 	}
 }
 

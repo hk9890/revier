@@ -71,9 +71,17 @@ func ReadProject(file string, inh Inherited) (ProjectText, error) {
 	if err != nil {
 		return ProjectText{}, err
 	}
-	loaded := loadProject(file, data, Inherited{Targets: shared, Agents: inh.Agents})
+	loaded := toRun(loadProject(file, data, inh), file, data, inh)
 	for i, t := range merged.Targets {
-		pt := ProjectTarget{Target: t, Source: FromProject, Refused: loaded.TargetErr(i)}
+		pt := ProjectTarget{Target: t, Source: FromProject}
+		// Another machine's desktop can have other targets, and so other places.
+		at := i
+		if at >= len(loaded.Targets) || loaded.Targets[at].Name != t.Name {
+			at = findTarget(loaded.Targets, t.Name)
+		}
+		if at >= 0 {
+			pt.Refused = loaded.TargetErr(at)
+		}
 		if s := findTarget(sharedTargets, t.Name); s >= 0 {
 			pt.Shared = &sharedTargets[s]
 			pt.Source = FromShared

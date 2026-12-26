@@ -3,9 +3,14 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"io/fs"
+	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -44,6 +49,31 @@ func TestARefusedWriteLeavesTheFileToTheLogs(t *testing.T) {
 		if err.Error() != text {
 			t.Errorf("logged = %q, want %q", err.Error(), text)
 		}
+	}
+}
+
+// A file the system refuses is named by a path too, of the temporary file beside
+// it for a write: the footer says the system's reason alone.
+func TestAWriteTheSystemRefusesSaysItsReason(t *testing.T) {
+	err := &fs.PathError{Op: "open", Path: "/cfg/projects/.demo.toml.144", Err: fs.ErrPermission}
+	if got, _ := short(notWritten(err, "/cfg/projects/demo.toml"), true); got != "not written: permission denied" {
+		t.Errorf("footer = %q, want the reason with no path", got)
+	}
+}
+
+// A refused target's row says invalid at any width, and the reason that a
+// template gives without the template package's own words.
+func TestARefusedTargetsRowKeepsItsMark(t *testing.T) {
+	th := theme.Default()
+	target := revier.Target{Name: revier.TargetName(strings.Repeat("n", 60))}
+	refused := errors.New(`target "` + string(target.Name) + `": command run[1]: template: realization:1:7: executing "realization" at <.Vars.port>: map has no entry for key "port"`)
+	note, _ := targetNote(th, target, refused, "")
+	if want := `invalid: command run[1]: <.Vars.port>: map has no entry for key "port"`; note != want {
+		t.Errorf("note = %q, want %q", note, want)
+	}
+	names, marks := targetNames(th, []revier.Target{target}, []string{note}, 60)
+	if row := ansi.Strip(markedLine(th, false, false, "", names[0], marks[0], note, th.PathMissing, 60, true)); !strings.Contains(row, "invalid…") {
+		t.Errorf("row = %q, want it to say invalid", row)
 	}
 }
 

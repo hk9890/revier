@@ -514,6 +514,15 @@ func TestTheConfigScreenMarksARefusedSharedTarget(t *testing.T) {
 	}
 }
 
+// A shared target that config.toml's own rules refuse reaches no project, and is
+// marked too.
+func TestTheConfigScreenMarksASharedTargetOfTheWrongType(t *testing.T) {
+	m, _ := targetsSurfaceOver(t, sharedTargets+"\n[[target]]\nname = \"web\"\nhome = \"yes\"\n")
+	if row := selectedRow(t, onTargetRow(m, 3)); !strings.Contains(row, "web") || !strings.Contains(row, "invalid: ") {
+		t.Errorf("row = %q, want web marked invalid", row)
+	}
+}
+
 // A realization that starts nothing is named with nothing after it.
 func TestATargetWithNoLaunchNamesItsHostAlone(t *testing.T) {
 	m, _ := targetsSurfaceOver(t, sharedTargets+"\n[[target]]\nname = \"bare\"\n  [target.window]\n  match = { class = \"^bare$\" }\n")
