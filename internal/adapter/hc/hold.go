@@ -104,13 +104,17 @@ func (h *Host) Attach(ctx context.Context, bin string, panel revier.PanelID, ref
 		// An attach that outlived this process would take the keys typed for
 		// what the window runs next.
 		err := procgroup.Spec{Place: procgroup.RevierGroup, End: syscall.SIGTERM}.Run(attach)
+		over := time.Now().UnixMilli()
 		MarkAttached(out, time.Time{})
 		t, answered := h.untilAnswered(ctx, panel, in, out)
 		if !answered || !t.is(ref) {
 			return nil
 		}
 		if t.State == "finished" {
-			return h.hold(ctx, t, panel, history && err == nil, in, out)
+			// An attach that lost its core, or that the person detached, ends well
+			// too, and before the program does.
+			shown := history && err == nil && t.FinishedMS > 0 && t.FinishedMS <= over
+			return h.hold(ctx, t, panel, shown, in, out)
 		}
 		if time.Since(began) > briefAttach {
 			pause = lostPoll
@@ -242,16 +246,18 @@ func (t answeredTerminal) holdable() bool {
 }
 
 // clearWindow empties the window, its scrollback too, with the cursor at the top
-// left, and clearLine the line above the cursor and all under it, with the
-// cursor at its start: hc's own word for the end, after its attach.
+// left, and clearLine the line above the cursor, with the cursor at its start:
+// hc's own word for the end, after its attach. A program can leave text under
+// it.
 const (
 	clearWindow = "\x1b[H\x1b[2J\x1b[3J"
-	clearLine   = "\x1b[A\r\x1b[J"
+	clearLine   = "\x1b[A\r\x1b[2K"
 )
 
 // hold shows how the program of t, a finished terminal, ended, in place of
-// hc's own word for it. Where shown says that the window has all that the
-// program printed, with its colours, that stays. Else it shows what t left as
+// hc's own word for it. Where shown says that the window's attach showed all that
+// the program printed, that stays, with its colours, unless the program was full
+// screen: what it left there went with the attach. Else it shows what t left as
 // plain text, which is all hc gives of it, in place of what the window has; text
 // that cannot be read stays as it is. It waits for Enter on in, then removes the
 // terminal. A terminal revier removes meanwhile, as a close or a shutdown does,
@@ -267,14 +273,15 @@ func (h *Host) hold(ctx context.Context, t answeredTerminal, panel revier.PanelI
 		if err := s.call("terminal.label", map[string]any{"terminal": panel.String(), "labels": map[string]string{heldLabel: "1"}}, nil); err != nil {
 			return "", err
 		}
-		if shown {
-			return clearLine, nil
-		}
 		var read struct {
-			Text string `json:"text"`
+			Text     string `json:"text"`
+			Complete bool   `json:"complete"` // false for a terminal that was full screen, which has no history of it
 		}
 		err := s.call("terminal.read", map[string]any{"terminal": panel.String(), "lines": heldLines}, &read)
-		if refused(err) {
+		switch {
+		case shown && (read.Complete || refused(err)):
+			return clearLine, nil
+		case refused(err):
 			return "\n(revier could not read what it left)\n", nil
 		}
 		return clearWindow + strings.TrimSuffix(read.Text, "\n") + "\n", err

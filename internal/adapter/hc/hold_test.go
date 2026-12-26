@@ -75,14 +75,26 @@ func TestAWindowThatHasTheOutputKeepsIt(t *testing.T) {
 	if err := (&hc.Host{Socket: sock}).HoldShown(t.Context(), "t1", typed(t, "\r"), &out); err != nil {
 		t.Fatalf("Hold: %v", err)
 	}
-	if want := "\x1b[A\r\x1b[J[claude exited with code 3; press Enter to close]"; out.String() != want {
+	if want := "\x1b[A\r\x1b[2K[claude exited with code 3; press Enter to close]"; out.String() != want {
 		t.Errorf("the window gets %q, want %q", out.String(), want)
-	}
-	if reads := c.paramsOf("terminal.read"); len(reads) != 0 {
-		t.Errorf("reads = %v, want none", reads)
 	}
 	if records := c.records(); len(records) != 0 || len(c.paramsOf("terminal.label")) != 1 {
 		t.Errorf("records = %q, want the terminal held, and removed on Enter", records)
+	}
+}
+
+// What a program that was full screen left there went with the attach, its panic
+// too: the window shows it as hc reads it.
+func TestAWindowShowsWhatAFullScreenProgramLeft(t *testing.T) {
+	c, sock := newCore(t)
+	c.read, c.fullScreen = "panic: boom", true
+	c.terminals = []*fakeTerminal{revierTerminal("t1", "finished", "exited")}
+	var out bytes.Buffer
+	if err := (&hc.Host{Socket: sock}).HoldShown(t.Context(), "t1", typed(t, "\r"), &out); err != nil {
+		t.Fatalf("Hold: %v", err)
+	}
+	if want := "\x1b[H\x1b[2J\x1b[3Jpanic: boom\r\n[claude ended; press Enter to close]"; out.String() != want {
+		t.Errorf("the window gets %q, want %q", out.String(), want)
 	}
 }
 

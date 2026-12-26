@@ -43,8 +43,9 @@ type fakeCore struct {
 	// revier.panel label in place of the one the run asked for.
 	panelOf map[int]string
 
-	read    string         // what terminal.read answers
-	readErr map[string]any // what terminal.read fails with, in its place
+	read       string         // what terminal.read answers
+	fullScreen bool           // what terminal.read says of the terminal
+	readErr    map[string]any // what terminal.read fails with, in its place
 
 	input  []byte // the automatic input an attach carried
 	closed bool   // the attach was closed by its viewer
@@ -364,7 +365,7 @@ func (c *fakeCore) dispatch(req request) (any, map[string]any) {
 		if c.readErr != nil {
 			return nil, c.readErr
 		}
-		return map[string]any{"text": c.read, "complete": true, "how": "screen"}, nil
+		return map[string]any{"text": c.read, "complete": !c.fullScreen, "how": "screen"}, nil
 	case "terminal.attach":
 		return map[string]any{"channel": attachChannel, "automatic_input": true, "resize_notifications": false, "terminal": map[string]any{}}, nil
 	}
