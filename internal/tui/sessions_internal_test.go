@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/core"
@@ -123,6 +124,7 @@ func TestTheFooterOfARestoreNamesTheSession(t *testing.T) {
 		"":                       " restoring 2026-12-22T10-00-00: surveying",
 		"friday":                 " restoring friday: surveying",
 		strings.Repeat("x", 128): "x…: surveying",
+		"two\nlines":             " restoring two lines: surveying",
 	} {
 		m := onTerminal(t, nil, t.TempDir(), 120, 30)
 		stored, _, err := session.Save(m.stateRoot, session.Session{Name: name, At: time.Date(2026, 12, 22, 10, 0, 0, 0, time.Local), Projects: []session.Project{{Name: "demo"}}})
@@ -137,6 +139,10 @@ func TestTheFooterOfARestoreNamesTheSession(t *testing.T) {
 		}
 		if foot := ansi.Strip(m.footer()); !strings.Contains(foot, want) || !strings.Contains(foot, "ctrl+c cancels") {
 			t.Errorf("footer = %q, want %q and the key that cancels", foot, want)
+		}
+		narrow := ansi.Strip(m.sessions.progressLine(*m.theme, "quits", 50))
+		if name == "" && !strings.Contains(narrow, " restoring 2026-12-22T10-00-00") || lipgloss.Width(narrow) > 50 {
+			t.Errorf("footer = %q in 50 columns, want the id whole", narrow)
 		}
 	}
 }

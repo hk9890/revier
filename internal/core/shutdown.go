@@ -596,15 +596,24 @@ func (cs Closed) Counts() (closed, open, failed int) {
 	return closed, open, failed
 }
 
-// Closes is how many steps closed, with what they are: agents where each step
-// ends an agent alone, else targets.
+// Closes is what closed: the agents where each step ends agents alone, else the
+// targets, and nothing with no step walked, which says neither.
 func (cs Closed) Closes() string {
-	closed, _, _ := cs.Counts()
-	noun := "agent"
-	if len(cs) == 0 || slices.ContainsFunc(cs, func(r CloseResult) bool { return r.Target != "" || r.Tab }) {
-		noun = "target"
+	if len(cs) == 0 {
+		return "nothing"
 	}
-	return Count(closed, noun)
+	if slices.ContainsFunc(cs, func(r CloseResult) bool { return r.Target != "" || r.Tab }) {
+		closed, _, _ := cs.Counts()
+		return Count(closed, "target")
+	}
+	agents := 0
+	for _, r := range cs {
+		if r.Err == nil && !r.Open && !r.Action.Leaves() {
+			// The tab of an agent can hold more of them.
+			agents += max(len(r.Agents), 1)
+		}
+	}
+	return Count(agents, "agent")
 }
 
 // Summary counts what the steps came to, as "3 targets closed · 1 failed · 2 not

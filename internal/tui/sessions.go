@@ -22,6 +22,7 @@ import (
 	"github.com/hk9890/revier/internal/app"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/plain"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/theme"
@@ -521,12 +522,10 @@ func (sc *sessionsScreen) restore(sf surface) (tea.Cmd, error) {
 	return tea.Batch(restoring, waitLedger(written), waitProgress(progress), waitCurtain(run)), nil
 }
 
-// sessionTitle names a session by its name where it has one, else by its id.
+// sessionTitle names a session by its name on one line where it has one, else by
+// its id.
 func sessionTitle(s session.Session) string {
-	if s.Name != "" {
-		return s.Name
-	}
-	return s.ID
+	return cmp.Or(plain.OneLine(s.Name), s.ID)
 }
 
 // restored takes a restore's answer: a runtime that cannot be used, a cancel,
@@ -1430,7 +1429,8 @@ func liveAgents(views []revier.ProjectView, project revier.ProjectName, ref revi
 // keyMap.quits.
 func (sc *sessionsScreen) progressLine(th theme.Theme, quits string, width int) string {
 	if sc.restoring != "" {
-		title := ellipsis(sc.walked, max(width/3, minTitleName))
+		// A name has a third of the line, and no less than the id would take.
+		title := ellipsis(sc.walked, max(width/3, lipgloss.Width(sc.restoring)))
 		return th.Meta.Render(" " + sc.walk.line("restoring "+title+": ", quits, width-1))
 	}
 	return th.Meta.Render(" " + th.Glyphs.Working + " saving the projects open now…")

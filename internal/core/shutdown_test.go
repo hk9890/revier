@@ -1298,15 +1298,17 @@ func TestWhatClosedIsCountedWithItsNoun(t *testing.T) {
 	agent := core.CloseResult{CloseStep: core.CloseStep{Panel: "1"}}
 	target := core.CloseResult{CloseStep: core.CloseStep{Target: "home"}}
 	tab := core.CloseResult{CloseStep: core.CloseStep{Tab: true, Panel: "1"}}
+	split := core.CloseResult{CloseStep: core.CloseStep{Panel: "1", Agents: make([]revier.AgentView, 2)}}
 	open := target
 	open.Open = true
 	for want, closed := range map[string]core.Closed{
-		"1 agent closed":                   {agent},
-		"2 agents closed":                  {agent, agent},
-		"2 targets closed":                 {agent, target},
-		"1 target closed · 1 still open":   {target, open},
-		"1 target closed":                  {tab},
-		"0 targets closed · 2 not reached": nil,
+		"1 agent closed":                 {agent},
+		"2 agents closed":                {agent, agent},
+		"2 targets closed":               {agent, target},
+		"1 target closed · 1 still open": {target, open},
+		"1 target closed":                {tab},
+		"nothing closed · 2 not reached": nil,
+		"3 agents closed":                {agent, split},
 	} {
 		notReached := 0
 		if closed == nil {

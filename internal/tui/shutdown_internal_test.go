@@ -284,7 +284,7 @@ func TestTheResultSaysWhatWasShutDown(t *testing.T) {
 		{"its targets", shutdown{project: "multi", scope: core.ShutdownTargets, closed: closed}, []string{"multi: targets with no agent closed", "Closed 1 target."}},
 		{"a long name", shutdown{project: long, scope: core.ShutdownTargets, closed: closed}, []string{"a-proj", "…", "name-of-its-own: targets with no agent closed"}},
 		{"a failure", shutdown{whole: true, closed: failed}, []string{"Shutdown finished with problems", "0 targets closed · 1 failed"}},
-		{"a cancel", shutdown{whole: true, plan: []core.CloseStep{homeStep}, walk: walk{cancelled: true}}, []string{"Shutdown cancelled", "0 targets closed · 1 not reached"}},
+		{"a cancel", shutdown{whole: true, plan: []core.CloseStep{homeStep}, walk: walk{cancelled: true}}, []string{"Shutdown cancelled", "nothing closed · 1 not reached"}},
 	} {
 		tc.s.step = shutDone
 		for _, width := range []int{60, 80, 120, 140} {
