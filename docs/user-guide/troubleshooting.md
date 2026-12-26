@@ -80,10 +80,11 @@ panel. Start it in an agent tab, such as with `revier agent new`: see
 
 ## Another machine does not answer
 
-The machine list (alt+r) shows `does not answer` or `no revier`, and the pane
-says what ssh said and what to do. revier cannot type a password: set up key
-authentication, and run `ssh <machine>` once to accept the host key. revier must
-be on the PATH of your login shell on the machine. Check it:
+The machine list (alt+r) shows `does not answer`, `no revier` or `revier failed`,
+and the pane says why and what to do. revier cannot type a password: set up key
+authentication, and run `ssh <machine>` once to accept the host key of a machine
+that is new to you. revier must be on the PATH of your login shell on the
+machine. Check it:
 
 ```
 ssh <machine> '$SHELL -lc "command -v revier"'

@@ -32,8 +32,8 @@ to do.
 - To end a program, close it in revier: `revier shutdown`, `revier agent
   close`, or `revier panel close` for any one panel. Its panel then closes.
 - When a panel's command ends on its own, as an agent that exits or fails,
-  the panel stays open with what the command printed and its exit code, and
-  closes when you press Enter. Until then the panel is still the
+  the panel stays open with the last 1000 lines the command printed and its exit
+  code, and closes when you press Enter. Until then the panel is still the
   workspace's, and `revier agent close` or `revier shutdown` closes it. A
   shell's panel closes when the shell exits.
 - When hc restarts, as an update of hc does, the windows stay open and show

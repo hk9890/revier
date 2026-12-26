@@ -110,7 +110,6 @@ func TestAMachineThatCannotBeWorkedOnSaysWhy(t *testing.T) {
 // answers, and why it could not be shown, and one that ssh failed with neither.
 func TestAVisitSaysWhetherTheMachineAnswered(t *testing.T) {
 	_, down := farMachine(t)
-	bin := filepath.Dir(down)
 	ends := func(name string, want int, words string) {
 		t.Helper()
 		err := cmdVisit(io.Discard, []string{"box", "terminal"}, strings.NewReader(""))
@@ -122,19 +121,12 @@ func TestAVisitSaysWhetherTheMachineAnswered(t *testing.T) {
 	ends("no linger", tui.FailedThere, "enable-linger")
 	testenv.Tool(t, "loginctl", "echo Linger=yes")
 
-	self := filepath.Join(bin, "revier")
-	if err := os.Remove(self); err != nil {
+	if err := os.Remove(filepath.Join(filepath.Dir(down), "revier")); err != nil {
 		t.Fatal(err)
 	}
-	script := func(body string) {
-		t.Helper()
-		if err := os.WriteFile(self, []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	script("echo 'revier: the reviers do not match' >&2; exit 1")
+	testenv.Tool(t, "revier", "echo 'revier: the reviers do not match' >&2; exit 1")
 	ends("another relay", tui.FailedThere, "do not match")
-	script("echo 'revier: command not found' >&2; exit 127")
+	testenv.Tool(t, "revier", "echo 'revier: command not found' >&2; exit 127")
 	ends("no revier", tui.NoRevierThere, "no revier on the PATH")
 
 	if err := os.WriteFile(down, nil, 0o644); err != nil {
