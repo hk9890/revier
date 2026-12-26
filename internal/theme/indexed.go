@@ -13,10 +13,10 @@ import (
 // In is the theme as a terminal with profile p shows it. A terminal with 256
 // colours or 16 gets the palette index revier has always drawn each colour
 // with, chosen as termenv chose it. The renderer's own choice is darker for
-// the greys, and black for the hover row in 16 colours, where a dark terminal
-// does not show it. Two colours are chosen apart, as termenv's do not say what
-// they mean: the red of what needs the user (attentionRed), and latte's yellow
-// in 16 colours.
+// the greys. Some are chosen apart, as termenv's do not say what they mean: the
+// red of what needs the user (attentionRed), latte's yellow in 16 colours, the
+// band under the pointer (hoverBand), and latte's selected row in 16 colours
+// (cursorBand).
 func (t Theme) In(p colorprofile.Profile) Theme {
 	in := fromFlavor(t.Name, flavors[t.Name], t.Glyphs, p)
 	in.Spinner = t.Spinner
@@ -87,6 +87,19 @@ func indexed(hex string) ansi.IndexedColor {
 		return cubeIndex(r, g, b)
 	}
 	return ansi.IndexedColor(232 + grey)
+}
+
+// nearestGrey is the 256-colour grey that looks most like a colour.
+func nearestGrey(c colorful.Color) ansi.IndexedColor {
+	var nearest ansi.IndexedColor
+	least := math.MaxFloat64
+	for grey := range ansi.IndexedColor(24) {
+		gc, _ := colorful.MakeColor(232 + grey)
+		if d := c.DistanceLab(gc); d < least {
+			nearest, least = 232+grey, d
+		}
+	}
+	return nearest
 }
 
 // basic is the one of the 16 colours termenv gives a 256-colour index: the

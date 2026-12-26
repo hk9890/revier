@@ -41,7 +41,7 @@ type Theme struct {
 	Match       lipgloss.Style // the letters of a name the filter matched
 	Accent      lipgloss.Style // the filter mark, the text cursor, the tag expression on the filter button and on the filter screen, the icon of the project revier builds in, the done part of the curtain's progress bar, and what the filter screen chooses: a chosen value's box and a key's choice
 	Cursor      lipgloss.Style // the selected row, and the curtain's button
-	Hover       lipgloss.Style // the row or button under the pointer
+	Hover       lipgloss.Style // the row or button under the pointer: a band, or in 16 colours an underline
 	ProjectName lipgloss.Style // a project or target name, an agent's harness in a close plan, an agent's name in a pause plan, a program that reports its state, a session's name, a log line's message, what a key does in a hint, the filter button's label, the agent pane's copy buttons' glyph, a tag value on the filter screen, and the tag a search there finds, and a tag expression that does not parse
 	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a step that changes nothing or is only planned, a step a walk runs, waits for or skipped, the line that counts the projects a cut plan leaves out and what they hold, a text field's placeholder and suggestion, the hint where a list is empty, why a session was saved, a note the footer shows in place of its keys, why a pause plan skips an agent, the pause button of an agent it cannot ask, the pause choice of a confirm that asks no agent, a tag value on the filter screen that no project has under the other choices, with its count, the name of this machine on the bar, and the state of its own row among the machines
 	Path        lipgloss.Style // a project path, the note of a settings row, what a program reports it does, an agent's harness in a pause plan, a closed project's hollow mark, a session's ID, an agent's address, model, mention and conversation id in the agent pane, the steps of a plan under a confirm too narrow for the pane, and the dot between two key hints
@@ -366,8 +366,8 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 		Count:       fg(step(first)),
 		Match:       match,
 		Accent:      fg(f.Mauve()),
-		Cursor:      lipgloss.NewStyle().Foreground(c(f.Mauve())).Background(c(f.Surface1())).Bold(true),
-		Hover:       lipgloss.NewStyle().Background(c(f.Surface0())),
+		Cursor:      cursorBand(f, p),
+		Hover:       hoverBand(f, p),
 		ProjectName: fg(f.Text()),
 		NameDim:     fg(step(dim)),
 		Path:        fg(step(first)),
@@ -397,6 +397,39 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 	return t
 }
 
+// cursorBand is the selected row's band, with the cursor's colour on it. It is
+// the first surface over the flavour's base: on a lighter one the text had less
+// contrast than on the rows not selected. In 16 colours latte's band falls on a
+// blue as light as every text on it, so the row is in reverse video, the
+// terminal's own two colours.
+func cursorBand(f catppuccin.Flavor, p colorprofile.Profile) lipgloss.Style {
+	if f.Name() == "latte" && p == colorprofile.ANSI {
+		return lipgloss.NewStyle().Reverse(true).Bold(true)
+	}
+	return lipgloss.NewStyle().Foreground(inProfile(f.Mauve().Hex, p)).Background(inProfile(f.Surface0().Hex, p)).Bold(true)
+}
+
+// hoverBand is the band under the pointer, half way from the base to the
+// selected row's. In 256 colours it is a grey, as the cube has no colour
+// between the two: in the dark flavours the selection's band is lighter there
+// than its true colour, so that true colour is free for this one. 16 colours
+// have no second band to give, so the text is underlined.
+func hoverBand(f catppuccin.Flavor, p colorprofile.Profile) lipgloss.Style {
+	if p == colorprofile.ANSI {
+		return lipgloss.NewStyle().Underline(true).UnderlineSpaces(false)
+	}
+	base, _ := colorful.Hex(f.Base().Hex)
+	selected, _ := colorful.Hex(f.Surface0().Hex)
+	half := base.BlendLab(selected, 0.5)
+	switch {
+	case p != colorprofile.ANSI256:
+		return lipgloss.NewStyle().Background(lipgloss.Color(half.Hex()))
+	case f.Name() == "latte":
+		return lipgloss.NewStyle().Background(nearestGrey(half))
+	}
+	return lipgloss.NewStyle().Background(nearestGrey(selected))
+}
+
 // coloured reports a colour one of the accent roles draws in.
 func (t Theme) coloured(col color.Color) bool {
 	for _, s := range []lipgloss.Style{t.Heading, t.Match, t.Accent, t.PathMissing, t.Remote, t.Running, t.Working, t.Done, t.Idle, t.Attention, t.Expiring, t.Warning} {
@@ -421,19 +454,17 @@ func (e *UnknownError) Error() string {
 
 // OnSelection is a style as it renders inside the selected row: the row's
 // background, applied to every segment, so the highlight is continuous rather
-// than one band per styled run. A dim grey is drawn lifted there (lifts).
+// than one band per styled run. A dim grey is drawn lifted there (lifts). A
+// row in reverse video has no other colour: one would be the band's there.
 func (t Theme) OnSelection(s lipgloss.Style) lipgloss.Style {
+	if t.Cursor.GetReverse() {
+		return s.UnsetForeground().Reverse(true)
+	}
 	for _, l := range t.lifts {
 		if sameColor(s.GetForeground(), l.from) {
 			s = s.Foreground(l.to)
 			break
 		}
-	}
-	// A terminal of 16 colours can show a grey as the band's own colour,
-	// latte's in the blue of its cursor band: the text takes the name's
-	// colour there, which the band is made to show.
-	if sameColor(s.GetForeground(), t.Cursor.GetBackground()) {
-		s = s.Foreground(t.ProjectName.GetForeground())
 	}
 	return s.Background(t.Cursor.GetBackground())
 }
@@ -452,5 +483,5 @@ func sameColor(a, b color.Color) bool {
 // and which of them Enter means has to be readable at a glance. A key press
 // puts the pointer out until it moves again.
 func (t Theme) OnHover(s lipgloss.Style) lipgloss.Style {
-	return s.Background(t.Hover.GetBackground())
+	return s.Inherit(t.Hover)
 }

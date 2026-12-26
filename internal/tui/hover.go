@@ -7,7 +7,7 @@ import "charm.land/lipgloss/v2"
 //
 // Two things can be lit at once: the row the keys act on, and the row the
 // pointer is over. They must not look alike, which is why hover has its own
-// background and never the selection's.
+// mark, a background or in 16 colours an underline, and never the selection's.
 type hoverKind int
 
 const (
