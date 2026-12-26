@@ -2,8 +2,15 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"strings"
 	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+	"golang.org/x/term"
+
+	"github.com/hk9890/revier/internal/testenv"
 )
 
 // A visit draws on the alternate screen from its first byte to its last, also
@@ -17,6 +24,109 @@ func TestAVisitLeavesTheShellsScreenAlone(t *testing.T) {
 	enter, clear := strings.Index(got, "\x1b[?1049h"), strings.Index(got, "\x1b[2J")
 	if enter != 0 || clear < enter || !strings.HasSuffix(got, "\x1b[?1049l") {
 		t.Errorf("the visit wrote %q, want the alternate screen around all of it", got)
+	}
+}
+
+// onPage is the page over a terminal of its own, whose keys go in at master and
+// whose screen comes out there, and left, which is closed once the visit is to
+// end.
+func onPage(t *testing.T) (page *connecting, master *os.File, left <-chan struct{}) {
+	t.Helper()
+	master, tty, err := openTerminal()
+	if err != nil {
+		t.Skip("no terminal here:", err)
+	}
+	leaves := make(chan struct{})
+	page, err = showConnecting(tty, tty, "box", func() { close(leaves) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { page.end(); _ = tty.Close(); _ = master.Close() })
+	return page, master, leaves
+}
+
+// typeOn types keys at master.
+func typeOn(t *testing.T, master *os.File, keys string) {
+	t.Helper()
+	if _, err := master.WriteString(keys); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Until the machine's surface draws, the greeting before it included, no key
+// reaches ssh, what the login shell there prints is not shown, and Esc leaves.
+// From its first output on every key is ssh's, Esc too.
+func TestTheKeysAreThePagesUntilTheMachinesSurfaceDraws(t *testing.T) {
+	page, master, left := onPage(t)
+	typeOn(t, master, "early")
+	if _, err := page.Write([]byte("message of the day")); err != nil || page.shown.Load() {
+		t.Errorf("the page went at the output of a login shell: %v", err)
+	}
+	page.greeted.Store(true)
+	testenv.Eventually(t, "the page has read the early keys", func() bool {
+		n, err := unix.IoctlGetInt(int(page.in.Fd()), unix.TIOCINQ)
+		return err == nil && n == 0
+	})
+	if _, err := page.Write([]byte("surface")); err != nil {
+		t.Fatal(err)
+	}
+	typeOn(t, master, "\x1b[A")
+	typeOn(t, master, "\x1b\r")
+	got := make([]byte, 64)
+	n, err := page.keys.Read(got)
+	if err != nil || !strings.HasPrefix(string(got[:n]), "\x1b[A") {
+		t.Errorf("ssh read %q, %v; want the keys typed after the surface drew alone", got[:n], err)
+	}
+	select {
+	case <-left:
+		t.Error("a key on the machine's surface ended the visit")
+	default:
+	}
+
+	page, master, left = onPage(t)
+	page.greeted.Store(true)
+	typeOn(t, master, "\x1b")
+	select {
+	case <-left:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Esc after the greeting did not leave")
+	}
+	if !page.left.Load() {
+		t.Error("the visit does not know that the person left")
+	}
+}
+
+// A terminal that is gone ends the visit, and the person did not leave.
+func TestAVisitEndsWithItsTerminal(t *testing.T) {
+	page, master, left := onPage(t)
+	_ = master.Close()
+	select {
+	case <-left:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the visit goes on with no terminal")
+	}
+	if page.left.Load() {
+		t.Error("the end of the terminal counts as the person's own")
+	}
+}
+
+// ssh's terminal has the size of the real one from the start.
+func TestSshsTerminalHasTheSizeOfTheRealOne(t *testing.T) {
+	master, tty, err := openTerminal()
+	if err != nil {
+		t.Skip("no terminal here:", err)
+	}
+	t.Cleanup(func() { _ = tty.Close(); _ = master.Close() })
+	if err := unix.IoctlSetWinsize(int(tty.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Col: 97, Row: 31}); err != nil {
+		t.Fatal(err)
+	}
+	page, err := showConnecting(tty, tty, "box", func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer page.end()
+	if w, h, err := term.GetSize(int(page.keys.Fd())); err != nil || w != 97 || h != 31 {
+		t.Errorf("ssh's terminal is %dx%d, %v; want 97x31", w, h, err)
 	}
 }
 

@@ -121,12 +121,18 @@ func (w walk) now() string {
 // nothing, as `revier shutdown` says no wait.
 func (w walk) waiting() string {
 	if asked, _, _ := w.closed.Counts(); asked > 0 {
-		if w.window != "" && w.clock().Sub(w.waits) >= asksAfter {
+		if w.mayAsk() {
 			return w.window + " has not closed: it may ask to save"
 		}
 		return fmt.Sprintf("waiting for %d to close", asked)
 	}
 	return "nothing to wait for"
+}
+
+// mayAsk reports a wait for a window that lasts so long that its application may
+// ask something.
+func (w walk) mayAsk() bool {
+	return w.window != "" && !w.waits.IsZero() && w.clock().Sub(w.waits) >= asksAfter
 }
 
 // progressMsg is one report of a walk, on the channel it came on, so the next

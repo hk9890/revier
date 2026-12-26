@@ -125,8 +125,9 @@ func TestADelCancelledWhileWaitingNamesItAndTheCancel(t *testing.T) {
 }
 
 // An application that asks about unsaved text keeps its window: once the wait
-// for one lasts, the footer says what it can be waiting for. A cancel of that
-// wait says the same as its end.
+// for one lasts, the footer says what it can be waiting for, and a cancel then
+// says the same as the end of the wait. A cancel before that says only that: the
+// window may be about to close.
 func TestTheWaitForAWindowSaysThatItMayAsk(t *testing.T) {
 	at := time.Now()
 	m := onTerminal(t, nil, t.TempDir(), 80, 24)
@@ -140,12 +141,19 @@ func TestTheWaitForAWindowSaysThatItMayAsk(t *testing.T) {
 	if foot := ansi.Strip(m.footer()); !strings.Contains(foot, "waiting for 1 to close… ctrl+c cancels") {
 		t.Errorf("footer = %q as the wait starts", foot)
 	}
+	early := m
+	early.shut = new(*m.shut)
+	early.shut.walk.cancelled = true
+	next, _ := early.shutDown(shutdownMsg{closed: core.Closed{{CloseStep: editor, Open: true}}})
+	if err := next.(Model).err; err == nil || err.Error() != "editor of demo: close cancelled while waiting; the next survey shows what closed" {
+		t.Errorf("err = %v after an early cancel, want the cancel alone", err)
+	}
 	at = at.Add(2 * time.Second)
 	if foot := ansi.Strip(m.footer()); !strings.Contains(foot, "editor has not closed: it may ask to save… ctrl+c cancels") {
 		t.Errorf("footer = %q after 2 s, want what the editor may wait for", foot)
 	}
 	w.cancelled = true
-	next, _ := m.shutDown(shutdownMsg{closed: core.Closed{{CloseStep: editor, Open: true}}})
+	next, _ = m.shutDown(shutdownMsg{closed: core.Closed{{CloseStep: editor, Open: true}}})
 	if err := next.(Model).err; err == nil || err.Error() != "editor of demo is still open: it may ask to save; enter shows it" {
 		t.Errorf("err = %v after the cancel, want the editor and the key that shows it", err)
 	}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -25,17 +26,20 @@ import (
 //
 // ssh passes on every key it finds once the machine let it in, long before a
 // slow login shell there comes to its revier. So ssh reads a terminal of its
-// own, keys, and the page reads the real one: until the machine's surface is
-// there Esc and ctrl+c leave and every other key is dropped, and from then on
-// each one goes to ssh.
+// own, keys, and writes to the page, which has the real one: until the
+// machine's surface draws, Esc and ctrl+c leave, every other key is dropped, and
+// so is what a login shell there prints. From then on each key goes to ssh.
 type connecting struct {
+	in      *os.File
 	out     io.Writer
 	machine string
 	cooked  *term.State // nil for no terminal
 	keys    *os.File    // what ssh reads, nil for no terminal
 	master  *os.File    // the other end of keys
+	resized chan os.Signal
 	left    atomic.Bool // the person left
-	shown   atomic.Bool // the machine's surface has the terminal
+	greeted atomic.Bool // the machine's revier answered
+	shown   atomic.Bool // its surface has the terminal
 	over    chan struct{}
 	watched sync.WaitGroup
 }
@@ -44,16 +48,17 @@ type connecting struct {
 const keyPoll = 50 * time.Millisecond
 
 // showConnecting draws the page and takes the keys. leave ends the visit.
-func showConnecting(out io.Writer, machine string, leave func()) (*connecting, error) {
-	c := &connecting{out: out, machine: machine, over: make(chan struct{})}
-	if terminal(out) {
+func showConnecting(in *os.File, out io.Writer, machine string, leave func()) (*connecting, error) {
+	c := &connecting{in: in, out: out, machine: machine, resized: make(chan os.Signal, 1), over: make(chan struct{})}
+	if terminal(in, out) {
 		var err error
 		if c.master, c.keys, err = openTerminal(); err != nil {
 			return nil, err
 		}
-		if c.cooked, err = term.MakeRaw(int(os.Stdin.Fd())); err != nil {
+		if c.cooked, err = term.MakeRaw(int(in.Fd())); err != nil {
 			return nil, err
 		}
+		signal.Notify(c.resized, syscall.SIGWINCH)
 		c.resize()
 	}
 	_, _ = io.WriteString(out, "\x1b[?1049h\x1b[?25l")
@@ -64,11 +69,10 @@ func showConnecting(out io.Writer, machine string, leave func()) (*connecting, e
 	return c, nil
 }
 
-// terminal reports whether a command here has a terminal: its input is one, and
-// its output out.
-func terminal(out io.Writer) bool {
+// terminal reports whether in and out are a terminal.
+func terminal(in *os.File, out io.Writer) bool {
 	shown, ok := out.(*os.File)
-	return ok && term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(shown.Fd()))
+	return ok && term.IsTerminal(int(in.Fd())) && term.IsTerminal(int(shown.Fd()))
 }
 
 // openTerminal is a new terminal: what is written to master is typed on tty.
@@ -94,7 +98,7 @@ func openTerminal() (master, tty *os.File, err error) {
 // resize gives ssh's terminal the size of the real one, and reports whether it
 // had another.
 func (c *connecting) resize() bool {
-	is, err := unix.IoctlGetWinsize(int(os.Stdin.Fd()), unix.TIOCGWINSZ)
+	is, err := unix.IoctlGetWinsize(int(c.in.Fd()), unix.TIOCGWINSZ)
 	if err != nil {
 		return false
 	}
@@ -108,7 +112,7 @@ func (c *connecting) resize() bool {
 func (c *connecting) draw() {
 	w, h := 80, 24
 	if c.cooked != nil {
-		if cols, rows, err := term.GetSize(int(os.Stdin.Fd())); err == nil {
+		if cols, rows, err := term.GetSize(int(c.in.Fd())); err == nil {
 			w, h = cols, rows
 		}
 	}
@@ -120,17 +124,14 @@ func (c *connecting) draw() {
 // watch reads the keys and follows the size of the terminal until the visit is
 // over.
 func (c *connecting) watch(leave func()) {
-	resized := make(chan os.Signal, 1)
-	signal.Notify(resized, syscall.SIGWINCH)
-	defer signal.Stop(resized)
-	in := int(os.Stdin.Fd())
+	in := int(c.in.Fd())
 	b := make([]byte, 4096)
 	for {
 		n, err := unix.Poll([]unix.PollFd{{Fd: int32(in), Events: unix.POLLIN}}, int(keyPoll.Milliseconds()))
 		select {
 		case <-c.over:
 			return
-		case <-resized:
+		case <-c.resized:
 			if c.resize() {
 				// The signal reached ssh too, maybe before the size did.
 				_ = syscall.Kill(0, syscall.SIGWINCH)
@@ -143,10 +144,13 @@ func (c *connecting) watch(leave func()) {
 		if err != nil || n < 1 {
 			continue
 		}
-		if n, err = unix.Read(in, b); err != nil || n < 1 {
-			continue
-		}
+		n, err = unix.Read(in, b)
 		switch {
+		case errors.Is(err, unix.EINTR) || errors.Is(err, unix.EAGAIN):
+		case err != nil || n < 1:
+			// The terminal is gone, and ssh does not see that.
+			leave()
+			return
 		case c.shown.Load():
 			_, _ = c.master.Write(b[:n])
 		case leavesConnecting(b[:n]):
@@ -163,8 +167,16 @@ func leavesConnecting(keys []byte) bool {
 	return bytes.ContainsRune(keys, '\x03') || len(keys) > 0 && len(bytes.Trim(keys, "\x1b")) == 0
 }
 
-// give leaves the terminal to the machine's surface.
-func (c *connecting) give() { c.shown.Store(true) }
+// Write is what ssh writes. The first of it after the greeting is the machine's
+// surface, which has the terminal from then on: what it asks the terminal for is
+// answered on in.
+func (c *connecting) Write(p []byte) (int, error) {
+	if !c.greeted.Load() {
+		return len(p), nil
+	}
+	c.shown.Store(true)
+	return c.out.Write(p)
+}
 
 // end gives the terminal back as it was.
 func (c *connecting) end() {
@@ -176,7 +188,8 @@ func (c *connecting) end() {
 	c.watched.Wait()
 	_, _ = io.WriteString(c.out, "\x1b[?25h\x1b[?1049l")
 	if c.cooked != nil {
+		signal.Stop(c.resized)
 		_ = c.master.Close()
-		_ = term.Restore(int(os.Stdin.Fd()), c.cooked)
+		_ = term.Restore(int(c.in.Fd()), c.cooked)
 	}
 }

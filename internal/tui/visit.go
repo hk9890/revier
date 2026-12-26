@@ -15,6 +15,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"golang.org/x/sys/unix"
+	"golang.org/x/term"
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/popupswitch"
@@ -171,14 +172,22 @@ func (m *Model) goTo(host string) tea.Cmd {
 }
 
 // visited is the process that shows another machine. Once it ended, what was
-// typed for that machine and nobody read is dropped: it must not act here.
+// typed for that machine and nobody read is dropped: it must not act here. The
+// terminal is as it was before, also when the process was killed: this surface
+// gives the shell back what it finds here.
 type visited struct{ process }
 
 func (v visited) Run() error {
-	err := v.process.Run()
-	if in, ok := v.Stdin.(*os.File); ok {
-		_ = unix.IoctlSetInt(int(in.Fd()), unix.TCFLSH, unix.TCIFLUSH)
+	in, ok := v.Stdin.(*os.File)
+	if !ok {
+		return v.process.Run()
 	}
+	was, stateErr := term.GetState(int(in.Fd()))
+	err := v.process.Run()
+	if stateErr == nil {
+		_ = term.Restore(int(in.Fd()), was)
+	}
+	_ = unix.IoctlSetInt(int(in.Fd()), unix.TCFLSH, unix.TCIFLUSH)
 	return err
 }
 

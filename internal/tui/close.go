@@ -258,7 +258,7 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 	}
 	one.closed = msg.closed
 	_, open, failed := msg.closed.Counts()
-	stays := one.window && slices.ContainsFunc(msg.closed, func(r core.CloseResult) bool { return r.Err == nil && r.Open })
+	stays := one.window && (!one.walk.cancelled || one.walk.mayAsk()) && slices.ContainsFunc(msg.closed, func(r core.CloseResult) bool { return r.Err == nil && r.Open })
 	var rest string
 	switch {
 	case stays:

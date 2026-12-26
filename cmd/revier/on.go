@@ -103,7 +103,7 @@ func cmdVisit(out io.Writer, args []string, presses io.Reader) error {
 	defer stop()
 	ctx, leave := context.WithCancel(ctx)
 	defer leave()
-	page, err := showConnecting(out, args[0], leave)
+	page, err := showConnecting(os.Stdin, out, args[0], leave)
 	if err != nil {
 		return err
 	}
@@ -122,11 +122,11 @@ func cmdVisit(out io.Writer, args []string, presses io.Reader) error {
 			}
 		}
 	}()
-	err = awayRun{host: args[0], in: page.keys, out: out, visit: true, desktop: func(d *relay.Desktop) {
+	err = awayRun{host: args[0], page: page, out: out, visit: true, desktop: func(d *relay.Desktop) {
 		if args[1] == visitPopup {
 			d.Popup, d.Presses = &core.Core{Window: d.Window}, pressed
 		}
-	}, greeted: func() { page.give(); close(greeted) }}.on(ctx)
+	}, greeted: func() { page.greeted.Store(true); close(greeted) }}.on(ctx)
 	if page.left.Load() {
 		return farEnd(tui.LeftConnecting)
 	}
@@ -178,7 +178,7 @@ type awayRun struct {
 	front   string
 	host    string
 	command []string
-	in      *os.File // what the command reads; nil is this one's own
+	page    *connecting // the terminal ssh gets in place of this one's; nil for none
 	out     io.Writer
 	errOut  io.Writer // what the command writes to stderr; nil is this one's own
 	visit   bool
@@ -193,7 +193,7 @@ func (r awayRun) on(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	desktop, err := desktopFor(host)
+	desktop, err := desktopFor(ctx, host)
 	if err != nil {
 		return err
 	}
@@ -231,13 +231,16 @@ func (r awayRun) on(ctx context.Context) error {
 		})
 	}()
 
-	tty := terminal(r.out)
+	tty := terminal(os.Stdin, r.out)
 	c := remote.Relay(ctx, there, here, tty, append([]string{"revier", thereCmd, strconv.Itoa(relay.Version), there, cmp.Or(r.front, noFront)}, r.command...)...)
 	said := &heldBack{greeted: greeted, out: os.Stderr}
 	if r.errOut != nil {
 		said.out = r.errOut
 	}
-	c.Stdin, c.Stdout, c.Stderr = cmp.Or(r.in, os.Stdin), r.out, said
+	c.Stdin, c.Stdout, c.Stderr = os.Stdin, r.out, said
+	if tty && r.page != nil {
+		c.Stdin, c.Stdout = r.page.keys, r.page
+	}
 	err = procgroup.Spec{Place: procgroup.RevierGroup, End: syscall.SIGTERM}.Run(c)
 	select {
 	case <-greeted:
@@ -388,12 +391,12 @@ var desktopFor = kittyDesktop
 
 // kittyDesktop is the kitty that draws the windows, and the window host that
 // raises them.
-func kittyDesktop(host string) (*relay.Desktop, error) {
+func kittyDesktop(ctx context.Context, host string) (*relay.Desktop, error) {
 	self, err := os.Executable()
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), commandWait)
+	ctx, cancel := context.WithTimeout(ctx, commandWait)
 	defer cancel()
 	view := &kitty.View{Runtime: farTerminals{host: host, self: self}}
 	if err := view.Probe(ctx); err != nil {

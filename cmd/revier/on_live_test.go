@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"os"
 	"os/exec"
@@ -48,7 +49,9 @@ func farMachine(t *testing.T) (desktop *hosttest.FakeView, down string) {
 		"PATH="+shell.Quote(bin)+":$PATH SHELL="+shell.Quote(loginShell)+" sh -c \"$3\"")
 	desktop = hosttest.NewView("kitty")
 	real := desktopFor
-	desktopFor = func(host string) (*relay.Desktop, error) { return &relay.Desktop{Machine: host, View: desktop}, nil }
+	desktopFor = func(_ context.Context, host string) (*relay.Desktop, error) {
+		return &relay.Desktop{Machine: host, View: desktop}, nil
+	}
 	t.Cleanup(func() { desktopFor = real })
 	return desktop, down
 }
