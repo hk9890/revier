@@ -1445,8 +1445,8 @@ func (c *Core) read(ctx context.Context, probe revier.AgentProbe, ref revier.Tar
 }
 
 // statusOf is the state a probe read of the panel, with the status
-// StatusProbe reads where it claims the panel. A read of StatusProbe that
-// fails leaves the probe's status.
+// and the message StatusProbe reads where it claims the panel. A read of
+// StatusProbe that fails leaves the probe's own.
 func (c *Core) statusOf(ctx context.Context, panel revier.Panel, state revier.AgentState) revier.AgentState {
 	if c.StatusProbe == nil || !c.StatusProbe.Match(panel) {
 		return state

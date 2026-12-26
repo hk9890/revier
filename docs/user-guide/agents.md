@@ -83,8 +83,9 @@ revier list --agents --json | jq -r '.[] | [.address, .status, .message] | @tsv'
 
 `message` is the one line the agent reported with its state: its result, what
 it waits for, or the step it is on. An `idle` agent keeps the line of a result
-you looked at, so a question in it can still be open. It is empty when the
-agent sent no line with its state.
+you looked at, so a question in it can still be open. After `/clear`, or after
+another agent ran in the same panel, the line can be of the conversation
+before. It is empty when the agent sent no line with its state.
 
 Each command takes the agent's address: `<project>:<target>:<panel>`,
 for example `shop:home:7`. The agent list shows it in the pane, `revier list

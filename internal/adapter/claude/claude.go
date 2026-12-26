@@ -133,8 +133,8 @@ func (p *Probe) Match(panel revier.Panel) bool {
 // Inspect reports the status of the panel's leading record of Claude Code,
 // else the one the listing gives the panel's process. A panel with neither is
 // unknown: Claude is running there, but revier cannot see what it does. The
-// message is that record's, and for a session listed as idle with none, that of
-// the result the person has seen.
+// message is that record's, and for an idle agent with none, that of the
+// result the person has seen (revier.SeenResult).
 func (p *Probe) Inspect(ctx context.Context, panel revier.Panel) (revier.AgentState, error) {
 	listed, _, err := p.load(ctx)
 	if err != nil {
@@ -150,9 +150,9 @@ func (p *Probe) Inspect(ctx context.Context, panel revier.Panel) (revier.AgentSt
 	if r, ok := revier.Leading(panel.ProgramStatus, own); ok {
 		state.Status, _ = r.Status()
 		state.Message = plain.OneLine(r.Msg)
-	} else if state.Status == revier.StatusIdle {
-		seen, _ := revier.Leading(panel.Seen, own)
-		state.Message = plain.OneLine(seen.Msg)
+	}
+	if state.Status == revier.StatusIdle && state.Message == "" {
+		state.Message = plain.OneLine(revier.SeenResult(panel, own).Msg)
 	}
 	return state, nil
 }

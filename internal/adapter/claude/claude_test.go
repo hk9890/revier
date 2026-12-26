@@ -155,15 +155,17 @@ func TestInspectGivesTheMessageOfTheStatus(t *testing.T) {
 		status revier.Status
 		want   string
 	}{
-		"done":                        {revier.Panel{PID: 103, ProgramStatus: record("done", "\x1b[1mPR 12\x1b[0m open;\nmerge it?")}, revier.StatusDone, "PR 12 open; merge it?"},
-		"working, with a text":        {revier.Panel{PID: 101, ProgramStatus: record("working", "Reading the tests")}, revier.StatusWorking, "Reading the tests"},
-		"working, with none":          {revier.Panel{PID: 101, ProgramStatus: record("working", "")}, revier.StatusWorking, ""},
-		"no record":                   {revier.Panel{PID: 103}, revier.StatusIdle, ""},
-		"seen, at rest":               {revier.Panel{PID: 103, Seen: seen}, revier.StatusIdle, "PR 12 open; merge it?"},
-		"seen, and listed as busy":    {revier.Panel{PID: 101, Seen: seen}, revier.StatusWorking, ""},
-		"seen, and listed as waiting": {revier.Panel{PID: 102, Seen: seen}, revier.StatusBlocked, ""},
-		"seen, and works again":       {revier.Panel{PID: 103, Seen: seen, ProgramStatus: record("working", "")}, revier.StatusWorking, ""},
-		"another program's, and seen": {revier.Panel{PID: 103, Seen: []revier.ProgramStatus{{State: "done", App: "terraform", Msg: "applied"}}}, revier.StatusIdle, ""},
+		"done":                               {revier.Panel{PID: 103, ProgramStatus: record("done", "\x1b[1mPR 12\x1b[0m open;\nmerge it?")}, revier.StatusDone, "PR 12 open; merge it?"},
+		"working, with a text":               {revier.Panel{PID: 101, ProgramStatus: record("working", "Reading the tests")}, revier.StatusWorking, "Reading the tests"},
+		"working, with none":                 {revier.Panel{PID: 101, ProgramStatus: record("working", "")}, revier.StatusWorking, ""},
+		"no record":                          {revier.Panel{PID: 103}, revier.StatusIdle, ""},
+		"seen, at rest":                      {revier.Panel{PID: 103, Seen: seen}, revier.StatusIdle, "PR 12 open; merge it?"},
+		"seen, and listed as busy":           {revier.Panel{PID: 101, Seen: seen}, revier.StatusWorking, ""},
+		"seen, and listed as waiting":        {revier.Panel{PID: 102, Seen: seen}, revier.StatusBlocked, ""},
+		"seen, and works again":              {revier.Panel{PID: 103, Seen: seen, ProgramStatus: record("working", "")}, revier.StatusWorking, ""},
+		"seen, beside a part at rest":        {revier.Panel{PID: 103, Seen: seen, ProgramStatus: []revier.ProgramStatus{{ID: "task/1", State: "idle", App: claude.App}}}, revier.StatusIdle, "PR 12 open; merge it?"},
+		"a seen part, beside a root at rest": {revier.Panel{PID: 103, Seen: []revier.ProgramStatus{{ID: "task/1", State: "done", App: claude.App, Msg: "part done"}}, ProgramStatus: record("idle", "")}, revier.StatusIdle, ""},
+		"another program's, and seen":        {revier.Panel{PID: 103, Seen: []revier.ProgramStatus{{State: "done", App: "terraform", Msg: "applied"}}}, revier.StatusIdle, ""},
 	} {
 		got, err := p.Inspect(t.Context(), tc.panel)
 		if err != nil || got.Status != tc.status || got.Message != tc.want {

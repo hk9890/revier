@@ -326,6 +326,14 @@ func TestASeenResultKeepsItsMessageUntilTheNextTurn(t *testing.T) {
 		"at rest": {[]revier.ProgramStatus{seen}, revier.AgentState{Harness: "codex", Status: revier.StatusIdle, Message: "2 tests fail; fix or skip?"}},
 		"a part works": {[]revier.ProgramStatus{seen, {ID: "task/1", State: "working", App: "codex"}},
 			revier.AgentState{Harness: "codex", Status: revier.StatusWorking}},
+		"a part at rest": {[]revier.ProgramStatus{seen, {ID: "task/1", State: "idle", App: "codex"}},
+			revier.AgentState{Harness: "codex", Status: revier.StatusIdle, Message: "2 tests fail; fix or skip?"}},
+		"a part at rest with a text": {[]revier.ProgramStatus{seen, {ID: "task/1", State: "idle", App: "codex", Msg: "ready"}},
+			revier.AgentState{Harness: "codex", Status: revier.StatusIdle, Activity: "ready", Message: "ready"}},
+		"a part of another program at rest": {[]revier.ProgramStatus{seen, {ID: "task/1", State: "idle", App: "terraform"}},
+			revier.AgentState{Harness: "codex", Status: revier.StatusIdle}},
+		"the program at rest beside a seen part": {[]revier.ProgramStatus{{State: "idle", App: "codex"}, {ID: "task/1", State: "done", App: "codex", Msg: "part done"}},
+			revier.AgentState{Harness: "codex", Status: revier.StatusIdle}},
 		"the next turn": {[]revier.ProgramStatus{{State: "working", App: "codex"}}, revier.AgentState{Harness: "codex", Status: revier.StatusWorking}},
 	} {
 		rt, view := hosttest.NewRuntime("hc"), hosttest.NewView("kitty")
@@ -335,6 +343,21 @@ func TestASeenResultKeepsItsMessageUntilTheNextTurn(t *testing.T) {
 		if len(agents) != 1 || agents[0].State != tc.want {
 			t.Errorf("%s: agents = %+v, want one %+v", name, agents, tc.want)
 		}
+	}
+}
+
+// The status probe's read replaces the message of Claude Code in a declared
+// panel, so it keeps the seen line there too.
+func TestClaudeInADeclaredPanelKeepsTheLineOfASeenResult(t *testing.T) {
+	rt, view := hosttest.NewRuntime("hc"), hosttest.NewView("kitty")
+	ref := rt.Add("session:demo", "", agentPanel(panel(revier.PanelTool, "claude",
+		revier.ProgramStatus{State: "done", App: "claude-code", Msg: "merge it?"},
+		revier.ProgramStatus{ID: "task/1", State: "idle", App: "claude-code"})))
+	view.Kept = []revier.KeptRecords{{Ref: ref, Panel: "1"}}
+	agents := newCore(rt, view).Survey(t.Context(), []core.Project{demo()}).Views[0].Agents
+	want := revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Session: "s1", Message: "merge it?"}
+	if len(agents) != 1 || agents[0].State != want {
+		t.Errorf("agents = %+v, want one %+v", agents, want)
 	}
 }
 

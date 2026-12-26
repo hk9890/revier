@@ -183,6 +183,18 @@ func Leading(records []ProgramStatus, keep func(ProgramStatus) bool) (ProgramSta
 	return found, ok
 }
 
+// SeenResult is the seen record whose message still holds for an agent at rest,
+// among those keep accepts, and the zero record for none. Beside a record that
+// still leads it is the root record of the same app alone: a part's result is
+// not the agent's, and another app's is of a program that ran before.
+func SeenResult(p Panel, keep func(ProgramStatus) bool) ProgramStatus {
+	live, ok := Leading(p.ProgramStatus, keep)
+	seen, _ := Leading(p.Seen, func(r ProgramStatus) bool {
+		return keep(r) && (!ok || r.ID == "" && r.App == live.App)
+	})
+	return seen
+}
+
 // PanelAgentVar is the panel variable that names the named agent an agent tab
 // runs. Every panel the tab opened with carries it, as OpenTab sets a tab's
 // vars on each; a tab holds one agent, so the tab's mark is its agent's. A
