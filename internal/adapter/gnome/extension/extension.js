@@ -64,8 +64,9 @@ const DEFAULT_POSITION = 'right';
 // module, so after an unlock the button comes back where it was, not at the
 // default until the first summary answers.
 let lastPosition = DEFAULT_POSITION;
-// METER_WIDTH is the width of a meter's bar, in the stylesheet's pixels.
-const METER_WIDTH = 40;
+// METER_EM is the width of a meter's track in the stylesheet. In em, it grows
+// with the desktop's text size, as the text beside it does.
+const METER_EM = 2.73;
 const ACTIVATE_KEYS = [Clutter.KEY_Return, Clutter.KEY_KP_Enter, Clutter.KEY_space];
 // CURTAIN_CLASS is the class revier launches each curtain's terminal with.
 const CURTAIN_CLASS = 'revier-curtain';
@@ -298,7 +299,7 @@ export default class RevierExtension extends Extension {
             meter.add_child(this._label(seg.text, 'revier-segment'));
             const track = new St.Widget({style_class: 'revier-meter-track', y_align: Clutter.ActorAlign.CENTER});
             const fill = new St.Widget({style_class: level ? `revier-meter-fill ${level}` : 'revier-meter-fill'});
-            fill.style = `width: ${Math.round(METER_WIDTH * seg.value)}px;`;
+            fill.style = `width: ${(METER_EM * seg.value).toFixed(2)}em;`;
             track.add_child(fill);
             meter.add_child(track);
             this._segments.add_child(meter);

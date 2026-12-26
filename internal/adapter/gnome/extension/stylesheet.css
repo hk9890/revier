@@ -1,7 +1,7 @@
 .revier-box { spacing: 10px; }
 .revier-states { spacing: 12px; }
 .revier-state { spacing: 4px; }
-.revier-state-icon { icon-size: 14px; }
+.revier-state-icon { icon-size: 0.96em; }
 .revier-count { font-weight: bold; }
 .revier-word { font-weight: normal; }
 .revier-blocked, .revier-error { color: #ff7b63; }
@@ -19,11 +19,11 @@
   background-color: rgba(255, 255, 255, 0.12);
 }
 .revier-meter-track {
-  width: 40px;
-  height: 5px;
-  border-radius: 3px;
+  width: 2.73em;
+  height: 0.34em;
+  border-radius: 0.2em;
   background-color: rgba(255, 255, 255, 0.25);
 }
-.revier-meter-fill { height: 5px; border-radius: 3px; background-color: #ffffff; }
+.revier-meter-fill { height: 0.34em; border-radius: 0.2em; background-color: #ffffff; }
 .revier-meter-fill.revier-warning { background-color: #f8e45c; }
 .revier-meter-fill.revier-critical { background-color: #ff7b63; }
