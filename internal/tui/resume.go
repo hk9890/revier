@@ -2,7 +2,6 @@ package tui
 
 import (
 	"log/slog"
-	"slices"
 	"strings"
 	"time"
 
@@ -14,7 +13,6 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/state"
-	"github.com/hk9890/revier/pkg/revier"
 )
 
 // The start dialog: the first screen after a full shutdown, while the state
@@ -27,8 +25,8 @@ import (
 // resumeScreen is the start dialog: when revier was shut down, and the
 // session to offer, which is zero when none is saved. unclean is the dialog
 // after an end with no shutdown, and at is then when what was last seen last
-// changed. setAside is such a dialog built from the end that Not now set
-// aside, which goes when that record ends.
+// changed. setAside is such a dialog whose end is on record, which goes when that
+// record ends.
 type resumeScreen struct {
 	choiceView
 	at       time.Time
@@ -37,7 +35,6 @@ type resumeScreen struct {
 	choices  choiceList
 	unclean  bool
 	setAside bool
-	open     []revier.ProjectName // what ran, or could, as Pick another session was chosen
 }
 
 // said is what a choice's log line adds after an end with no shutdown:
@@ -104,8 +101,8 @@ func (r *resumeScreen) rows() []resumeRow {
 		resumeRow{"Not now", "not now", notNow{}})
 }
 
-// setAside is the dialog for the end with no shutdown that Not now set
-// aside. A session deleted since leaves nothing to restore.
+// setAside is the dialog for the end with no shutdown on record. A session deleted
+// since leaves nothing to restore.
 func (m Model) setAside(u state.Unclean) resumeScreen {
 	r := resumeScreen{at: u.At, unclean: true, setAside: true}
 	if u.Session != "" {
@@ -116,16 +113,17 @@ func (m Model) setAside(u state.Unclean) resumeScreen {
 	return r
 }
 
-// overtaken reports that something was opened since Pick another session was
-// chosen, which ends the offer of an end with no shutdown: it has no record that
-// ends with it.
-func (r *resumeScreen) overtaken(c *core.Core, views []revier.ProjectView) bool {
-	return r.unclean && slices.ContainsFunc(views, func(v revier.ProjectView) bool {
-		return c.RuntimeHolds(v) && !slices.Contains(r.open, v.Project.Name)
-	})
+// onRecord puts the end with no shutdown that the dialog offers on record while
+// another screen takes the dialog's place: what is opened, saved or shut down since
+// ends the offer then, as it ends that of a shutdown.
+func (r *resumeScreen) onRecord(c *core.Core) {
+	if r.unclean && !r.setAside {
+		app.SetUncleanAside(c, r.at, r.session.ID)
+		r.setAside = true
+	}
 }
 
-// ended reports a dialog built from an end set aside whose record has
+// ended reports a dialog of an end with no shutdown whose record has
 // ended: something opened, a restore or a save was made, or another surface
 // chose.
 func (r *resumeScreen) ended(st *state.State) bool {
@@ -159,6 +157,7 @@ type resumeRestore struct{}
 
 func (resumeRestore) apply(m *Model) tea.Cmd {
 	m.sessions.back = m.resume
+	m.resume.onRecord(m.core)
 	if m.err = m.sessions.open(m.stateRoot, *m.theme, m.resume.session.ID); m.err != nil {
 		m.screen = m.sessions
 		return nil
@@ -173,12 +172,7 @@ type resumePick struct{}
 
 func (resumePick) apply(m *Model) tea.Cmd {
 	slog.Info("start dialog: pick another session", m.resume.said()...)
-	m.resume.open = nil
-	for _, v := range m.views {
-		if m.core.RuntimeHolds(v) || m.core.RuntimeUnsaid(v) {
-			m.resume.open = append(m.resume.open, v.Project.Name)
-		}
-	}
+	m.resume.onRecord(m.core)
 	m.screen, m.sessions.back = m.sessions, m.resume
 	m.err = m.sessions.open(m.stateRoot, *m.theme, m.resume.session.ID)
 	return nil

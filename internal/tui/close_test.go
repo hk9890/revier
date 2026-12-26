@@ -917,11 +917,44 @@ func TestACloseThatCouldNotRunSaysSo(t *testing.T) {
 		}
 		m, _ = press(m, "down")
 	}
+	asked := m
 	m, notes := press(m, "delete")
 	m, _ = press(m, "alt+h")
 	m = run(m, notes)
 	if f := footer(m); !strings.Contains(f, "notes: not closed, as you went on") || len(rt.Closed) != 0 {
 		t.Errorf("footer = %q, closed %v, want it said that nothing closed", f, rt.Closed)
+	}
+
+	// A host that did not answer is why, and not what the person did.
+	m, silent := press(asked, "delete")
+	m, _ = press(m, "alt+h")
+	rt.SetInstancesErr(errors.New("socket timed out"))
+	if f := footer(run(m, silent)); !strings.Contains(f, "socket timed out; nothing was closed") {
+		t.Errorf("footer = %q, want why the host said nothing", f)
+	}
+	rt.SetInstancesErr(nil)
+
+	// A second press on the same row is the first one's close.
+	m, first := press(asked, "delete")
+	m, second := press(m, "delete")
+	m, runs := deliver(m, first)
+	m = run(run(m, second), runs)
+	if f := footer(survey(m)); strings.Contains(f, "not closed") || len(rt.Closed) != 1 {
+		t.Errorf("footer = %q, closed %v, want the one close said", f, rt.Closed)
+	}
+}
+
+// A failed survey that a note uncovered was read, so the key after it hides it.
+func TestAKeyHidesAFailedSurveyThatANoteUncovered(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m, _ = press(m, "delete")
+	m, _ = update(silence(m, rt), tui.Saved())
+	if f := footer(m); !strings.Contains(f, "rt does not answer") {
+		t.Fatalf("footer = %q, want the failed survey", f)
+	}
+	if f := footer(step(m, "down")); strings.Contains(f, "rt does not answer") {
+		t.Errorf("footer = %q after a key, want it gone", f)
 	}
 }
 

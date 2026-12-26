@@ -429,7 +429,8 @@ The choices are those of the dialog after a full shutdown. A restore or save
 from the sessions screen stops the dialog, and a later shutdown shows its own
 dialog in its place.
 The dialog stays until you choose, and a later start does not offer the
-session again, unless you chose Not now: then the next start, or the next
+session again, unless you chose Not now, or left revier from the sessions screen
+or the question that your choice opened: then the next start, or the next
 raise of the popup, offers it again, until you restore or save a session,
 start fresh or open anything. A project an agent started with no window counts
 as opened when you first go to it. A raise while a pause runs shows the pause; the

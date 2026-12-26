@@ -817,9 +817,9 @@ func (m *Model) takeSurveyFailure(r core.Report) {
 // question, a screen or the frame a selection holds still, nobody has read.
 func (m *Model) hush() {
 	// The act that hushes is counted already: before it, the wait of a close stood
-	// in the footer.
+	// in the footer, unless a note took its place.
 	since, waits := m.closeSince()
-	if _, shown := m.footerErr(); shown == nil || m.err != nil || m.sel.active || waits && since == 1 {
+	if _, shown := m.footerErr(); shown == nil || m.err != nil || m.sel.active || waits && since == 1 && m.said == "" {
 		return
 	}
 	m.hushOutages(true)
@@ -1128,9 +1128,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		was := m.fscreen.place(m.surface())
 		m.show()
-		if m.sessions.back == m.resume && m.resume.overtaken(m.core, m.views) {
-			m.sessions.back = nil
-		}
 		m.fscreen.stay(m.surface(), was)
 		// The curtain hid the popup, and not the desktop.
 		curtained := m.sessions.walk.curtain.awaits()
@@ -1425,11 +1422,11 @@ func (m *Model) acted() {
 
 // keyIn is a press or a paste, which a drag in progress holds back.
 func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
-	m.copied, m.said, m.closeNote = 0, "", heldNote{}
 	// The logs key opens the logs on what the footer shows, and hides it there.
 	if !key.Matches(msg, m.keys.Logs) {
 		m.hush()
 	}
+	m.copied, m.said, m.closeNote = 0, "", heldNote{}
 	if m.walking() {
 		return m.lockedKey(msg)
 	}
@@ -1469,7 +1466,7 @@ func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
 // shutdown has no record to go with, so only a choice takes it down; held back
 // from a surface that is not plain, it too comes up at the next state read that finds the
 // surface plain, unless a shutdown recorded since, or a restore or a save made
-// since, has taken its place. One that Not now set aside is on record: it
+// since, has taken its place. One that is on record (resumeScreen.onRecord, notNow): it
 // comes up as a held one does, once for each surface that has not offered it,
 // and goes, up or held, once its record ends, as the shutdown's dialog does.
 func (m *Model) keep(st *state.State) {
@@ -1552,7 +1549,7 @@ func (m *Model) plain() bool {
 }
 
 // offerResume puts the start dialog up on the raise of the popup when a full
-// shutdown is on record, or an end with no shutdown that Not now set aside.
+// shutdown is on record, or an end with no shutdown.
 // `revier shutdown` records one
 // while the popup is hidden: the popup outlives that shutdown. The raise is a
 // new errand, so it offers the dialog at once and over any screen, also a

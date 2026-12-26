@@ -227,17 +227,37 @@ func silentOver(c *core.Core, r core.Report, project revier.ProjectName) string 
 }
 
 // saysNotClosed says in the footer that a close was dropped, unless a later press
-// has the footer.
+// has the footer, or the close that runs or asks is of the same row.
 func (m *Model) saysNotClosed(msg closePlannedMsg) {
-	if since, waits := m.closeSince(); m.said != "" || waits && since == 0 {
+	since, waits := m.closeSince()
+	if m.said != "" || waits && since == 0 || m.closing(msg) {
 		return
 	}
-	kept := "closed"
-	if msg.drop {
-		kept = "deleted"
+	rest := ": not " + msg.kept() + ", as you went on before " + msg.hosts + " answered"
+	if len(msg.plan) == 0 && msg.silent != "" {
+		rest = msg.silence()
 	}
-	rest := ": not " + kept + ", as you went on before " + msg.hosts + " answered"
 	m.said = m.nameBeside(msg.label, rest) + rest
+}
+
+// kept is what a close that did not run left undone.
+func (msg closePlannedMsg) kept() string {
+	if msg.drop {
+		return "deleted"
+	}
+	return "closed"
+}
+
+// silence says after the row's name that its host did not answer.
+func (msg closePlannedMsg) silence() string {
+	return ": " + msg.silent + "; nothing was " + msg.kept()
+}
+
+// closing reports that the close which runs, or asks, holds the row of msg.
+func (m Model) closing(msg closePlannedMsg) bool {
+	s := m.shut
+	return (s.running || m.under() == s) &&
+		(s.whole || s.project == msg.project && (s.pick == core.CloseRow{} || s.pick == msg.row))
 }
 
 // closePlanned takes the plan a del asked for. A screen opened since, a close
@@ -262,12 +282,7 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 		// "close: host did not answer" at Warn with project, target, empty for
 		// a project and for an agent, and err.
 		slog.Warn("close: host did not answer", "project", msg.project, "target", msg.row.Target, "err", msg.silent)
-		kept := "closed"
-		if msg.drop {
-			kept = "deleted"
-		}
-		rest := ": " + msg.silent + "; nothing was " + kept
-		m.err = errors.New(m.nameBeside(msg.label, rest) + rest)
+		m.err = errors.New(m.nameBeside(msg.label, msg.silence()) + msg.silence())
 		return m, nil
 	}
 	if msg.acts != m.acts && (msg.drop || len(msg.plan) > 0 && confirms(msg)) {

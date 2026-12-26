@@ -1112,20 +1112,20 @@ func TestAnOpenElsewhereEndsTheUncleanOfferBehindTheSessions(t *testing.T) {
 	m = seenSurvey(seenSurvey(m))
 	m, _ = press(m, "down")
 	m, _ = press(m, "enter")
-	// The end is this surface's to offer: no other one reads it from the state.
-	if st, err := state.Load(root); err != nil || st.Unclean != nil {
-		t.Errorf("end on record = %+v, %v, want none", st.Unclean, err)
+	// The end is on record, so whatever ends that of a shutdown ends it.
+	st, err := state.Load(root)
+	if err != nil || st.Unclean == nil {
+		t.Fatalf("end on record = %+v, %v after the pick, want it", st.Unclean, err)
 	}
+	rt.Add("session:project-00", "kitty")
 	if m, _ = press(survey(m), "esc"); !strings.Contains(barLine(m), "revier ended unexpectedly") {
-		t.Fatalf("top line = %q with nothing opened, want the dialog", barLine(m))
-	}
-	// What a silent runtime ran at the pick is unknown, and not opened since.
-	m, _ = press(silence(m, rt), "enter")
-	if m, _ = press(survey(m), "esc"); !strings.Contains(barLine(m), "revier ended unexpectedly") {
-		t.Fatalf("top line = %q once the runtime answers, want the dialog", barLine(m))
+		t.Fatalf("top line = %q with the end on record, want the dialog", barLine(m))
 	}
 	m, _ = press(m, "enter")
-	rt.Add("session:project-00", "kitty")
+	st.Unclean = nil
+	if err := st.Save(root); err != nil {
+		t.Fatal(err)
+	}
 	m, _ = press(survey(m), "esc")
 	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Errorf("top line = %q, want the project list", bar)
