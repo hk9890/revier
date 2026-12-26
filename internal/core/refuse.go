@@ -33,7 +33,7 @@ func (c *Core) RefuseChange(v revier.ProjectView, s Settled, doing string) error
 	// Before a survey looked for the project, the view is the file's alone, and
 	// says nothing about what runs.
 	if !s.Surveyed {
-		return fmt.Errorf("no survey has looked for %s yet; wait for it before %s it", name, doing)
+		return fmt.Errorf("no survey has looked for all of %s yet; wait for it before %s it", name, doing)
 	}
 	if c.RunsHere(v, s.Bound[name]) {
 		return fmt.Errorf("%s is running; close its targets before %s it", name, doing)
@@ -50,7 +50,7 @@ func (c *Core) RefuseChange(v revier.ProjectView, s Settled, doing string) error
 func (c *Core) RefuseDelete(v revier.ProjectView, s Settled) error {
 	name := v.Project.Name
 	if !s.Surveyed {
-		return fmt.Errorf("no survey has looked for %s yet; wait for it before deleting it", name)
+		return fmt.Errorf("no survey has looked for all of %s yet; wait for it before deleting it", name)
 	}
 	nothingToClose := v.Invalid != "" && len(v.Targets) == 0
 	if !nothingToClose && c.runtimeHere(v, s.Bound[name]) {

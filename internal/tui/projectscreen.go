@@ -459,7 +459,7 @@ func (ps *projectScreen) rename(sf surface, to revier.ProjectName) outcome {
 			v = sv
 		}
 	}
-	written, err := app.RenameProject(sf.core, sf.configRoot, sf.stateRoot, v, settledFor(sf.settled, sf.report, from), to, sf.usable)
+	written, err := app.RenameProject(sf.core, sf.configRoot, sf.stateRoot, v, settledFor(sf.settled, sf.report, v), to, sf.usable)
 	if err != nil {
 		return outcome{err: notWritten(err, p.File, config.ProjectFile(sf.configRoot, to))}
 	}

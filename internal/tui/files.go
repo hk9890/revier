@@ -65,7 +65,13 @@ func (m *Model) replaceProject(name revier.ProjectName, p core.Project) {
 	if m.assistant.Name != "" {
 		projects = config.WithBuiltin(projects, m.assistant)
 	}
-	m.projects, m.views, m.report.Views = projects, m.rewritten(views, name, p), surveyedAs(m.report.Views, name, p)
+	m.projects, m.views = projects, m.rewritten(views, name, p)
+	m.report.Views = slices.Clone(m.report.Views)
+	for i, v := range m.report.Views {
+		if v.Project.Name == name {
+			m.report.Views[i] = surveyedAs(v, p)
+		}
+	}
 	m.writes++
 	m.setKeys()
 	m.keepListed(p.Name)
@@ -96,21 +102,15 @@ func (m Model) rewritten(views []revier.ProjectView, name revier.ProjectName, p 
 	return out
 }
 
-// surveyedAs is the views of the last survey with the project called name as p:
+// surveyedAs is v, what the last survey said of a project, with its file as p:
 // under its new name, and without what the survey said of a target that is gone,
 // so that one added later under its name is not taken for it.
-func surveyedAs(views []revier.ProjectView, name revier.ProjectName, p core.Project) []revier.ProjectView {
-	out := slices.Clone(views)
-	for i, v := range out {
-		if v.Project.Name != name {
-			continue
-		}
-		out[i].Project = p.Project
-		out[i].Targets = slices.DeleteFunc(slices.Clone(v.Targets), func(tv revier.TargetView) bool {
-			return !slices.ContainsFunc(p.Targets, func(t revier.Target) bool { return t.Name == tv.Name })
-		})
-	}
-	return out
+func surveyedAs(v revier.ProjectView, p core.Project) revier.ProjectView {
+	v.Project = p.Project
+	v.Targets = slices.DeleteFunc(slices.Clone(v.Targets), func(tv revier.TargetView) bool {
+		return !slices.ContainsFunc(p.Targets, func(t revier.Target) bool { return t.Name == tv.Name })
+	})
+	return v
 }
 
 // provisional is the view of a project as its file was just written, until
@@ -198,12 +198,19 @@ func hasTarget(v revier.ProjectView, name revier.TargetName) bool {
 	return slices.ContainsFunc(v.Targets, func(t revier.TargetView) bool { return t.Name == name })
 }
 
-// settledFor is s for a change to the project called name: not surveyed while the
-// last survey r does not hold it.
-func settledFor(s core.Settled, r core.Report, name revier.ProjectName) core.Settled {
-	s.Surveyed = covers(r.Views, name)
+// settledFor is s for a change to the project of v: not surveyed while the last
+// survey r holds not all of it.
+func settledFor(s core.Settled, r core.Report, v revier.ProjectView) core.Settled {
+	i := slices.IndexFunc(r.Views, func(o revier.ProjectView) bool { return o.Project.Name == v.Project.Name })
+	s.Surveyed = i >= 0 && !slices.ContainsFunc(v.Targets, func(tv revier.TargetView) bool {
+		return holdable(tv) && !hasTarget(r.Views[i], tv.Name)
+	})
 	return s
 }
+
+// holdable reports a target that a host here can hold open, so that a survey has
+// something to look for.
+func holdable(tv revier.TargetView) bool { return tv.Available && !tv.Command }
 
 // inNoFile refuses an edit or a delete of a project that no file declares.
 func (m Model) inNoFile(name revier.ProjectName) error {
@@ -266,7 +273,7 @@ func (m Model) askDropTarget(v revier.ProjectView) (tea.Model, tea.Cmd) {
 // appear.
 func (m Model) targetOpen(project revier.ProjectName, tv revier.TargetView) (bool, error) {
 	switch {
-	case !tv.Command && !m.lookedFor(project, tv.Name):
+	case holdable(tv) && !m.lookedFor(project, tv.Name):
 		return false, fmt.Errorf("no survey has looked for %s yet; wait for it before deleting it", tv.Name)
 	case tv.Unknown != "":
 		return false, fmt.Errorf("%s: %s; wait for the host before deleting it", tv.Name, tv.Unknown)
@@ -361,7 +368,7 @@ func (m Model) refuseDelete(v revier.ProjectView) error {
 	if err := stillCloning(m.cloning, v.Project.Name); err != nil {
 		return err
 	}
-	return m.core.RefuseDelete(v, settledFor(m.settled(), m.report, v.Project.Name))
+	return m.core.RefuseDelete(v, settledFor(m.settled(), m.report, v))
 }
 
 // settled is what the surface knows of what runs here beside its views.

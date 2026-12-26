@@ -1027,6 +1027,14 @@ func TestATargetOfAKnownNameIsSurveyingWhenItIsNew(t *testing.T) {
 	m, _ = press(m, "y")
 	m, _ = press(m, "esc")
 	add("docs")
+	m, _ = update(m, before)
+	if p := pane(m); strings.Count(p, "surveying") != 1 {
+		t.Errorf("pane =\n%s\nwant docs surveying after a survey of the one deleted", p)
+	}
+	asked, _ := press(m, "alt+delete")
+	if f := footer(asked); !strings.Contains(f, "no survey has looked for all of demo yet") {
+		t.Errorf("footer = %q after alt+del on the project, want it refused while docs is surveying", f)
+	}
 
 	m = survey(m)
 	m, _ = press(m, "alt+e")

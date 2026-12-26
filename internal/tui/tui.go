@@ -99,7 +99,7 @@ type Model struct {
 
 	views    []revier.ProjectView                 // the ones that wait for the user first, then config order
 	surveyed bool                                 // whether a survey has answered: the counts are real
-	writes   int                                  // the writes of the surface to the files it reads: a read of them that began before the last one is out of date
+	writes   int                                  // the writes of the surface to the files it reads: a read of them, or a survey, that began before the last one is out of date
 	bound    map[revier.ProjectName]core.Bindings // where targets last landed, from state
 	pending  *state.Launch                        // the launch still coming up, from state
 	late     []state.Launch                       // the late launches still awaiting a window, from state
@@ -449,6 +449,12 @@ func (m *Model) setFiles(shared, agents []map[string]any, projects []core.Projec
 	if m.assistant.Name != "" {
 		m.projects = config.WithBuiltin(projects, m.assistant)
 	}
+	m.report.Views = slices.Clone(m.report.Views)
+	for i, v := range m.report.Views {
+		if p, ok := m.project(v.Project.Name); ok {
+			m.report.Views[i] = surveyedAs(v, p)
+		}
+	}
 	m.setKeys()
 }
 
@@ -480,6 +486,7 @@ type surveyMsg struct {
 	report core.Report
 	look   int       // schedule.look when the survey started
 	asked  time.Time // when the survey started
+	writes int       // Model.writes when the survey started
 }
 
 // heldNote is a footer note that waits for a survey that started after since,
@@ -785,7 +792,7 @@ const hostWait = 10 * time.Second
 // schedules nothing itself, so two surveys never run at once. A close painted
 // from its own result is no substitute: every other row still waits.
 func (m Model) Survey() tea.Cmd {
-	c, projects, look := m.core, m.projects, m.sched.look
+	c, projects, look, writes := m.core, m.projects, m.sched.look, m.writes
 	return func() tea.Msg {
 		asked := time.Now()
 		ctx, cancel := context.WithTimeout(context.Background(), hostWait)
@@ -795,7 +802,7 @@ func (m Model) Survey() tea.Cmd {
 		// "agent session" event is written while none runs, or while a
 		// hidden popup surveys nothing.
 		c.Ledger.Sessions(report.Views)
-		return surveyMsg{report: report, look: look, asked: asked}
+		return surveyMsg{report: report, look: look, asked: asked, writes: writes}
 	}
 }
 
@@ -852,32 +859,9 @@ func (m *Model) hushOutages(hushed bool) {
 	m.outages = outages
 }
 
-// sinceWritten is the views of a survey that can have begun before the surface
-// wrote a project. One of an older project of the name of one added since says
-// nothing of it, and a project renamed since keeps what the survey before said.
-func (m *Model) sinceWritten(views []revier.ProjectView) []revier.ProjectView {
-	out := slices.DeleteFunc(slices.Clone(views), func(v revier.ProjectView) bool {
-		p, _ := m.project(v.Project.Name)
-		return !m.looked(v.Project.Name) && p.Path != v.Project.Path
-	})
-	for _, v := range m.known(m.report.Views) {
-		if !covers(out, v.Project.Name) {
-			out = append(out, v)
-		}
-	}
-	return out
-}
-
 // show puts the last survey on the screen.
 func (m *Model) show() {
 	views := m.known(m.uncovered(m.report.Views))
-	// A survey from before a target was added answers without it.
-	for i, v := range views {
-		p, _ := m.project(v.Project.Name)
-		if slices.ContainsFunc(p.Targets, func(t revier.Target) bool { return !hasTarget(v, t.Name) }) {
-			views[i] = m.provisional(v, p)
-		}
-	}
 	heard := make(map[revier.ProjectName]revier.ProjectView, len(views))
 	for _, v := range views {
 		heard[v.Project.Name] = m.recall(v)
@@ -1152,6 +1136,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, mirrorTick(m.mirrorEvery(), m.mirror.gen)
 	case surveyMsg:
+		// The surface wrote a project since the survey began, and the survey can
+		// hold it as it was: the next one says what is true of it now.
+		if msg.writes != m.writes {
+			return m, m.Survey()
+		}
 		m.mirror.held = false
 		// A host that could not list degraded the survey rather than
 		// failing it: the view stands, and the footer says which host.
@@ -1160,7 +1149,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// the core's, on the state on disk: the launch may have been
 		// written by another process.
 		m.keep(m.core.Settle(msg.report, m.projects, m.now()))
-		msg.report.Views = m.sinceWritten(msg.report.Views)
 		m.report, m.surveyed = msg.report, true
 		if !m.pick.IsZero() && !msg.asked.Before(m.pick.at) {
 			m.pick.surveyed = true

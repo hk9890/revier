@@ -533,13 +533,13 @@ func TestANewProjectIsSurveyingUntilASurveyHoldsIt(t *testing.T) {
 			t.Errorf("%s: pane =\n%s\nwant its status and its targets surveying", when, p)
 		}
 		asked, _ := press(m, "alt+delete")
-		if f := footer(asked); !strings.Contains(f, "no survey has looked for widget yet") {
+		if f := footer(asked); !strings.Contains(f, "no survey has looked for all of widget yet") {
 			t.Errorf("%s: footer = %q after alt+del, want it refused", when, f)
 		}
 		renamed, _ := press(m, "alt+e")
 		renamed, _ = press(renamed, "enter")
 		renamed, _ = press(typeInto(clearField(renamed), "gadget"), "enter")
-		if f := footer(renamed); !strings.Contains(f, "no survey has looked for widget yet") {
+		if f := footer(renamed); !strings.Contains(f, "no survey has looked for all of widget yet") {
 			t.Errorf("%s: footer = %q after a rename, want it refused", when, f)
 		}
 	}
