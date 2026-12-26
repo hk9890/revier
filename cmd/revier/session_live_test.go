@@ -39,17 +39,6 @@ func markConversation(t *testing.T, id string) {
 	}
 }
 
-// listConversation makes the fake claude list the process pid as holding the
-// filed conversation id, worked on in dir.
-func listConversation(t *testing.T, pid, id, dir string) {
-	t.Helper()
-	fileConversation(t, id)
-	session := `{"pid": ` + pid + `, "kind": "interactive", "sessionId": "` + id + `", "cwd": "` + dir + `", "status": "idle"}`
-	if err := os.WriteFile(filepath.Join(sessionsDir, pid+".json"), []byte(session), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // The whole round trip, as a user runs it: save, reboot, restore.
 func TestSessionSaveThenRestoreAfterAReboot(t *testing.T) {
 	args := work(t)

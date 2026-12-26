@@ -106,7 +106,8 @@ const (
 	KindGoAgent = "go agent"
 	// KindAgentNew is an agent tab opened in a workspace, or one that failed to
 	// open, with project, target, the workspace's, and panel, the new agent's,
-	// empty when no tab opened. harness, agent, the named agent, and dir are
+	// empty when no tab opened, also because the workspace, which was not open,
+	// did not start. harness, agent, the named agent, and dir are
 	// what the caller asked for. session is the conversation the agent
 	// resumed. A request refused before the tab is tried, such as a directory
 	// that is not there, writes none.
@@ -180,8 +181,9 @@ const (
 	// restore, or a rename or delete of the current project sets it.
 	KindProjectSelected = "project selected"
 	// KindBound is a target bound to an instance by a write of the state file,
-	// with project, target, host and ref: a press or a restore landed on it, or
-	// a survey found the window of a launch. KindUnbound is a binding a write
+	// with project, target, host and ref: a press or a restore landed on it, an
+	// agent new started it with no window, or a survey found the window of a
+	// launch. KindUnbound is a binding a write
 	// took away, with the same fields: a survey found the instance gone, or the
 	// project was deleted. A target bound to another instance, and a rename of
 	// the project, write an unbound line and a bound line.

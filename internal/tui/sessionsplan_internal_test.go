@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
@@ -131,6 +132,74 @@ func TestAPlanFoldsWhatNeedsNoReading(t *testing.T) {
 	}
 }
 
+// A workspace that ran already can hold another agent where a recorded one was.
+// The plan names the conversation the restore leaves, and not that agent.
+func TestThePlanNamesTheConversationARunningWorkspaceDoesNotResume(t *testing.T) {
+	th := theme.Default()
+	ref := revier.TargetRef{Host: "hc", ID: "1"}
+	sf := surface{theme: th, spun: th, views: []revier.ProjectView{{
+		Project: revier.Project{Name: "shop"}, Targets: []revier.TargetView{{Name: "home", Ref: ref}},
+		Agents: []revier.AgentView{{Ref: ref, State: revier.AgentState{Harness: "claude", Activity: "another task"}}},
+	}}}
+	plan := core.Restored{{
+		RestoreStep: core.RestoreStep{Project: "shop", Target: "home", Action: core.RestoreRunning, Resumes: []core.Resume{{Harness: "claude", Session: "abc-123"}}},
+		Agents:      []core.AgentOutcome{core.AgentNotResumed},
+	}}
+	b := restoreSteps(sf, session.Session{}, plan, 80, true)[0]
+	rows := strings.Join(strings.Fields(ansi.Strip(b.rows)), " ")
+	if !strings.Contains(rows, "abc-123 not resumed: its workspace ran already") || strings.Contains(rows, "another task") {
+		t.Errorf("rows = %q, want the conversation named as not resumed", rows)
+	}
+	if !slices.Equal(b.must, []string{mustSkip}) {
+		t.Errorf("must = %q, want it counted as a skip", b.must)
+	}
+}
+
+// A recorded agent's row shows the live agent that holds its conversation,
+// wherever that one runs in the workspace. One the survey could not read makes
+// no claim.
+func TestThePlanPairsARecordedAgentWithTheOneThatHoldsItsConversation(t *testing.T) {
+	th := theme.Default()
+	ref := revier.TargetRef{Host: "hc", ID: "1"}
+	live := func(id revier.SessionID, activity string) revier.AgentView {
+		return revier.AgentView{Ref: ref, State: revier.AgentState{Harness: "claude", Session: id, Activity: activity}}
+	}
+	saved := session.Session{Projects: []session.Project{{Name: "shop", Targets: []session.Target{{Name: "home", Agents: []session.Agent{
+		{Harness: "claude", Session: "aaa"}, {Harness: "claude", Session: "bbb"},
+	}}}}}}
+	for name, tc := range map[string]struct {
+		agents []revier.AgentView
+		want   []string
+	}{
+		"the second alone": {[]revier.AgentView{live("bbb", "task b")}, []string{"aaa not resumed: its workspace ran already", "task b"}},
+		"in another order": {[]revier.AgentView{live("bbb", "task b"), live("aaa", "task a")}, []string{"task a", "task b"}},
+		"one not read":     {[]revier.AgentView{live("", "task c"), live("bbb", "task b")}, []string{"aaa unknown whether an agent holds it", "task b"}},
+	} {
+		sf := surface{theme: th, spun: th, views: []revier.ProjectView{{
+			Project: revier.Project{Name: "shop"}, Targets: []revier.TargetView{{Name: "home", Host: "hc", Available: true, Ref: ref}}, Agents: tc.agents,
+		}}}
+		c := &core.Core{Runtime: hosttest.NewRuntime("hc")}
+		rows := strings.Join(strings.Fields(ansi.Strip(restoreSteps(sf, saved, c.RestorePreview(saved, core.Report{Views: sf.views}, nil), 100, true)[0].rows)), " ")
+		first, second := strings.Index(rows, tc.want[0]), strings.Index(rows, tc.want[1])
+		if first < 0 || second < first || strings.Contains(rows, "not running") {
+			t.Errorf("%s: rows = %q, want %q in order", name, rows, tc.want)
+		}
+	}
+}
+
+// A conversation that may run must be read, so a cut plan counts it.
+func TestACutPlanCountsAConversationThatMayRun(t *testing.T) {
+	th := theme.Default()
+	plan := core.Restored{{
+		RestoreStep: core.RestoreStep{Project: "shop", Target: "home", Action: core.RestoreRunning, Resumes: []core.Resume{{Harness: "claude", Session: "abc-123"}}},
+		Agents:      []core.AgentOutcome{core.AgentMayRun},
+	}}
+	b := restoreSteps(surface{theme: th, spun: th}, session.Session{}, plan, 80, true)[0]
+	if got := countWords(b.must); got != "1 unknown" {
+		t.Errorf("counted as %q, want 1 unknown", got)
+	}
+}
+
 // The footer names what a restore left out and why: a project whose file is
 // gone once, a target of any other by its project, and the agents by their
 // count. It names what failed first. A window, which no restore opens, and a
@@ -144,6 +213,12 @@ func TestTheFooterNamesWhatARestoreSkipped(t *testing.T) {
 	half := step("shop", "home", core.RestoreLaunch)
 	half.Agents = []core.AgentOutcome{core.AgentResumed, core.AgentDropped, core.AgentDropped}
 	half.Resumes = make([]core.Resume, 3)
+	left := step("shop", "home", core.RestoreRunning)
+	left.Agents = []core.AgentOutcome{0, core.AgentNotResumed}
+	left.Resumes = make([]core.Resume, 2)
+	doubt := step("shop", "home", core.RestoreRunning)
+	doubt.Agents = []core.AgentOutcome{core.AgentMayRun, core.AgentNotResumed}
+	doubt.Resumes = make([]core.Resume, 2)
 	for _, tc := range []struct {
 		name     string
 		restored core.Restored
@@ -157,6 +232,9 @@ func TestTheFooterNamesWhatARestoreSkipped(t *testing.T) {
 		{"refused and failed", core.Restored{step("broken", "home", core.RestoreRefused), failed}, nil,
 			"the restore of work: shop:home did not open; broken:home skipped (refused by its project file; see revier doctor)"},
 		{"agents", core.Restored{half}, nil, "the restore of work: 2 agents skipped (no agent panel to start in)"},
+		{"left in an open workspace", core.Restored{left}, nil, "the restore of work: 1 agent skipped (not resumed: its workspace ran already)"},
+		{"in doubt", core.Restored{doubt}, nil,
+			"the restore of work: 1 agent skipped (not resumed: its workspace ran already); unknown whether an agent holds 1 conversation"},
 		{"no way home", core.Restored{step("deleted", "home", core.RestoreNoProject)}, errors.New("could not return to shop: boom"),
 			"the restore of work: deleted skipped (no such project); return home failed: shop"},
 		{"nothing skipped", core.Restored{step("a", "home", core.RestoreRunning), step("b", "home", core.RestoreLaunch), step("b", "editor", core.RestoreWindow)}, nil, ""},

@@ -30,7 +30,7 @@ in full, and `revier agent <subcommand> --help` gives one subcommand.
 | `revier open` | Run-or-raise the project's workspace. |
 | `revier go <target>` | Run-or-raise a target, or run its [command](configuration.md#command-targets). Run again, it returns to the home. This is what a desktop key runs. |
 | `revier each -- <cmd>` | Run a command in every project's directory. `revier each log` shows past runs. |
-| `revier agent new` / `revier shell new` | Add an agent tab, of the default agent or a named one, or a shell tab to an open workspace. `revier shell new --split` adds the shell as a split. |
+| `revier agent new` / `revier shell new` | Add an agent tab, of the default agent or a named one, or a shell tab to an open workspace. `revier agent new --no-focus` also starts a workspace that is not open, with no window. `revier shell new --split` adds the shell as a split. |
 | `revier agent prompt` | Type one line into an agent and submit it. |
 | `revier agent wait` | Wait for an agent to reach a state. |
 | `revier agent read` | Print an agent's last reply, or its screen. |

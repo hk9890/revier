@@ -1037,9 +1037,13 @@ func (c *Core) leftOpen(ctx context.Context, r Report, walked Closed, projects [
 			// matches and no step of the plan names: its project, target and
 			// ref.
 			slog.Warn("shutdown: instance left open", "project", s.Project, "target", s.Target, "ref", inst.Ref)
+			open := "still open: another instance, " + inst.Ref.ID
+			if _, unreached := c.state().UnreachedSince(inst.Ref); unreached {
+				open = "still open: an agent started it meanwhile"
+			}
 			out = append(out, CloseResult{CloseStep: CloseStep{
 				Project: s.Project, Target: s.Target, Ref: inst.Ref,
-				Action: CloseUnplanned, Unread: "still open: another instance, " + inst.Ref.ID,
+				Action: CloseUnplanned, Unread: open,
 			}})
 		}
 	}

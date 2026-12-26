@@ -262,9 +262,11 @@ func (f File) Update(apply func(*state.State) bool) *state.State {
 // it, a second one that sets it over the first, and each open that ends it.
 //
 // "shutdown state set" carries at and the session the shutdown saved, empty
-// when it made no save; a full shutdown writes the record after its save.
+// when it made no save; a full shutdown writes the record after its save, and
+// none when it keeps an earlier one (app.Close).
 // "shutdown state cleared" carries set_at, the at of the record that ended:
-// something opened, a restore started, the start dialog started fresh, or a
+// something opened, the person reached a workspace an agent had started, a
+// restore started, the start dialog started fresh, or a
 // cancel or a second ctrl+c took the record back because its shutdown left a
 // step not reached.
 func logShutDown(before, after *state.ShutDown) {

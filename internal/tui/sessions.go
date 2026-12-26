@@ -571,10 +571,11 @@ func (sc *sessionsScreen) restored(msg restoredMsg) error {
 
 // skipsOf says what a restore left out, a part for each reason in the order
 // the restore met them: the targets by name, a project whose file is gone by
-// its own, and then the agents by their count.
+// its own, the agents by their count, and then how many conversations may run.
 func skipsOf(restored core.Restored) []string {
 	var reasons, agentReasons []string
 	names, agents := map[string][]string{}, map[string]int{}
+	inDoubt := 0
 	for _, r := range restored {
 		if r.Action.Skips() {
 			name, why := string(r.Project)+":"+string(r.Target), r.Action.String()
@@ -589,6 +590,9 @@ func skipsOf(restored core.Restored) []string {
 			}
 		}
 		for i, o := range r.Agents {
+			if mayRun(r, i) {
+				inDoubt++
+			}
 			if !o.Skips() {
 				continue
 			}
@@ -605,6 +609,9 @@ func skipsOf(restored core.Restored) []string {
 	}
 	for _, why := range agentReasons {
 		said = append(said, fmt.Sprintf("%s skipped (%s)", core.Count(agents[why], "agent"), why))
+	}
+	if inDoubt > 0 {
+		said = append(said, "unknown whether an agent holds "+core.Count(inDoubt, "conversation"))
 	}
 	return said
 }
@@ -841,13 +848,14 @@ const (
 	mustFailed  = "failed"
 	mustOpen    = "still open"
 	mustSkip    = "skipped"
+	mustMayRun  = "unknown"
 	mustRunning = "closing"
 )
 
 // countWords counts what must be read, as "3 working · 1 needs you".
 func countWords(words []string) string {
 	var says []string
-	for _, word := range []string{mustWorking, mustAnswer, mustFailed, mustOpen, mustSkip, mustRunning} {
+	for _, word := range []string{mustWorking, mustAnswer, mustFailed, mustOpen, mustSkip, mustMayRun, mustRunning} {
 		n := 0
 		for _, w := range words {
 			if w == word {
@@ -1046,12 +1054,16 @@ func restoreSteps(sf surface, s session.Session, steps core.Restored, w int, sur
 		if surveyed {
 			live = liveAgents(sf.views, r.Project, tv.Ref)
 		}
+		running := pairAgents(r, live)
 		for i, a := range r.Resumes {
-			row, ok, skips := planAgent(sf.projects, th, r, i, a, live, column, w, down)
+			row, ok, skips := planAgent(sf.projects, th, r, i, a, running[i], column, w, down)
 			b.WriteString(row + "\n")
 			fine = fine && ok
-			if skips {
+			switch {
+			case skips:
 				must = append(must, mustSkip)
+			case mayRun(r, i):
+				must = append(must, mustMayRun)
 			}
 		}
 	}
@@ -1060,16 +1072,26 @@ func restoreSteps(sf surface, s session.Session, steps core.Restored, w int, sur
 }
 
 // planAgent is one recorded agent of a step: its operation, then the harness,
-// state and activity of the agent now running in its place, or, where none
-// runs, what the restore said about it or the conversation it holds. down is
+// state and activity of live, the agent now running in its place, or, where
+// that is nil, what the restore said about it or the conversation it holds. down is
 // the state it then shows, empty with no survey newer than the step. ok is an
 // agent kept or started as recorded, with nothing to say about it, and skips
 // one the restore does not start.
-func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i int, a core.Resume, live []revier.AgentView, column nameColumn, w int, down string) (row string, ok, skips bool) {
+func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i int, a core.Resume, live *revier.AgentView, column nameColumn, w int, down string) (row string, ok, skips bool) {
 	op, reason := agentOp(th, r, i)
 	skips = i < len(r.Agents) && r.Agents[i].Skips()
-	if i < len(live) {
-		s := live[i].State
+	if mayRun(r, i) {
+		state := down
+		if down != "" {
+			state = statusStyle(th, revier.StatusUnknown).Render(statusLabel(th, revier.StatusUnknown))
+		}
+		return planRow(th, op, recordedHarness(a.Harness), state, string(a.Session)+" "+reason, th.PathMissing, column, w), false, false
+	}
+	if r.Action == core.RestoreRunning && skips {
+		return planRow(th, op, recordedHarness(a.Harness), down, string(a.Session)+" "+reason, th.PathMissing, column, w), false, true
+	}
+	if live != nil {
+		s := live.State
 		return planRow(th, op, recordedHarness(a.Harness),
 			statusStyle(th, s.Status).Render(statusLabel(th, s.Status)), s.Activity, th.Path, column, w), reason == "", skips
 	}
@@ -1091,6 +1113,37 @@ func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i 
 		}
 	}
 	return planRow(th, op, recordedHarness(a.Harness), down, text, style, column, w), ok, skips
+}
+
+// pairAgents is the live agent of each recorded agent of the step, or nil: the
+// one that holds its conversation, and then, in order, one that no recorded
+// agent holds. A conversation the restore did not resume, or that may run, has
+// no other agent in its place.
+func pairAgents(r core.RestoreResult, live []revier.AgentView) []*revier.AgentView {
+	paired := make([]*revier.AgentView, len(r.Resumes))
+	free := slices.Clone(live)
+	take := func(i, j int) {
+		a := free[j]
+		paired[i], free = &a, slices.Delete(free, j, j+1)
+	}
+	for i, a := range r.Resumes {
+		if j := slices.IndexFunc(free, func(v revier.AgentView) bool { return v.State.Session == a.Session }); a.Session != "" && j >= 0 {
+			take(i, j)
+		}
+	}
+	for i := range r.Resumes {
+		left := mayRun(r, i) || i < len(r.Agents) && r.Agents[i] == core.AgentNotResumed
+		if paired[i] == nil && !left && len(free) > 0 {
+			take(i, 0)
+		}
+	}
+	return paired
+}
+
+// mayRun reports a recorded agent whose conversation an agent of its running
+// target may hold.
+func mayRun(r core.RestoreResult, i int) bool {
+	return i < len(r.Agents) && r.Agents[i] == core.AgentMayRun
 }
 
 // recordedHarness names a recorded agent on its row: its harness, or "agent"
@@ -1183,6 +1236,10 @@ func targetOp(th theme.Theme, r core.RestoreResult) (op, reason string) {
 func agentOp(th theme.Theme, r core.RestoreResult, i int) (op, reason string) {
 	tense := planTense(r)
 	switch {
+	case r.Action == core.RestoreRunning && i < len(r.Agents) && r.Agents[i].Skips():
+		return skipOp(th, tense("skip", "skipped")), agentSkip(r, i)
+	case mayRun(r, i):
+		return keepOp(th, tense("keep", "kept")), "unknown whether an agent holds it"
 	case r.Action == core.RestoreRunning:
 		return keepOp(th, tense("keep", "kept")), ""
 	case r.Action != core.RestoreLaunch, i >= len(r.Agents):
@@ -1222,6 +1279,8 @@ func agentSkip(r core.RestoreResult, i int) string {
 		return fmt.Sprintf("its project no longer declares the agent %q", r.Resumes[i].Agent)
 	case o == core.AgentNotAdded && r.AgentErr != nil:
 		return "its tab did not open: " + r.AgentErr.Error()
+	case o == core.AgentNotResumed:
+		return "not resumed: its workspace ran already"
 	default:
 		return o.String()
 	}

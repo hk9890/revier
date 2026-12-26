@@ -244,6 +244,7 @@ func TestCloneHoldsEveryFieldAndSharesNone(t *testing.T) {
 	s.MarkShutDown(time.Now(), "s1")
 	s.Unclean = &state.Unclean{At: time.Now(), Session: "s0"}
 	s.SetAside(state.Launch{Project: "p", Target: "editor", At: time.Now()})
+	s.StartedUnshown(ref, time.Now())
 	s.RanCommand("p", "web", ref)
 	s.Popup = &state.Popup{Window: "3", Workarea: revier.Size{Width: 5120, Height: 1408}}
 	fields := reflect.ValueOf(*s)
@@ -258,9 +259,27 @@ func TestCloneHoldsEveryFieldAndSharesNone(t *testing.T) {
 		t.Fatalf("clone = %+v, want %+v", c, s)
 	}
 	other := revier.TargetRef{Host: "gnome", ID: "9"}
-	c.Bound["p"]["editor"], c.Launch.Project, c.Late[0].Project, c.ShutDown.Session, c.Unclean.Session, c.LastRun.Focused, c.Popup.Window = other, "q", "q", "s2", "s9", other, "4"
-	if s.Bound["p"]["editor"] != ref || s.Launch.Project != "p" || s.Late[0].Project != "p" || s.ShutDown.Session != "s1" || s.Unclean.Session != "s0" || s.LastRun.Focused != ref || s.Popup.Window != "3" {
+	c.Bound["p"]["editor"], c.Launch.Project, c.Late[0].Project, c.ShutDown.Session, c.Unclean.Session, c.LastRun.Focused, c.Popup.Window, c.Unreached[0].Ref = other, "q", "q", "s2", "s9", other, "4", other
+	if s.Bound["p"]["editor"] != ref || s.Launch.Project != "p" || s.Late[0].Project != "p" || s.ShutDown.Session != "s1" || s.Unclean.Session != "s0" || s.LastRun.Focused != ref || s.Popup.Window != "3" || s.Unreached[0].Ref != ref {
 		t.Errorf("state = %+v, launch = %+v after its clone changed, want it as it was", s, s.Launch)
+	}
+}
+
+// The mark of a workspace an agent started goes with its instance, also when no
+// binding holds that instance.
+func TestPruneDropsTheMarkOfAWorkspaceThatClosed(t *testing.T) {
+	gone, live := revier.TargetRef{Host: "hc", ID: "1"}, revier.TargetRef{Host: "hc", ID: "2"}
+	s := &state.State{}
+	s.StartedUnshown(gone, time.Now())
+	s.StartedUnshown(live, time.Now())
+
+	s.Prune([]string{"hc"}, []revier.Instance{{Ref: live}}, s)
+
+	if _, ok := s.UnreachedSince(gone); ok {
+		t.Error("the closed workspace is still marked")
+	}
+	if _, ok := s.UnreachedSince(live); !ok {
+		t.Error("the running workspace lost its mark")
 	}
 }
 
