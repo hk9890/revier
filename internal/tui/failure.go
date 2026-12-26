@@ -41,12 +41,16 @@ func fail(what string, project revier.ProjectName, err error) error {
 
 // sameError reports two errors that are one. == ends the program on an error
 // that holds what Go cannot compare, such as a list, and an error can come from
-// any package: such a one is the same where all in it is.
+// any package: two of those are the same where they are of one type and say the
+// same.
 func sameError(a, b error) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
 	if reflect.ValueOf(a).Comparable() && reflect.ValueOf(b).Comparable() {
 		return a == b
 	}
-	return reflect.DeepEqual(a, b)
+	return reflect.TypeOf(a) == reflect.TypeOf(b) && a.Error() == b.Error()
 }
 
 // failSaid is a failure whose own text the footer shows, worded for it, with

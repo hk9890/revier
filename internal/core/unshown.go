@@ -82,8 +82,7 @@ func (c *Core) unshownRefusal(ctx context.Context, w Workspace, r Resume) error 
 // MissingCheckout refuses a start in a checkout that is not whole: it is not on
 // this machine and the project's file records where to clone it from, or with
 // Filling a clone fills it now. Nothing else refuses the start, so the caller can
-// clone it, or wait for that clone, and ask again. It is a pointer, as a surface
-// compares the errors it shows, and a Project has no ==.
+// clone it, or wait for that clone, and ask again.
 type MissingCheckout struct {
 	Project Project
 	Filling bool

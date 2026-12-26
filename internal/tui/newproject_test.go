@@ -524,7 +524,7 @@ func TestANewProjectIsSurveyingUntilASurveyHoldsIt(t *testing.T) {
 	m := resize(refreshed(t, c, projects, emptyState(t)), 140, 40)
 	stale := m.Survey()
 	m, _ = press(m, "alt+n")
-	m, _ = press(typeInto(m, dir), "enter")
+	m, _ = press(pathInto(m, dir), "enter")
 
 	unseen := func(when string) {
 		t.Helper()
@@ -605,7 +605,7 @@ func TestASurveyOfAnOlderProjectOfTheNameSaysNothingOfTheNewOne(t *testing.T) {
 	}
 	stale := m.Survey()
 	m, _ = press(m, "alt+n")
-	m, _ = press(typeInto(m, dir), "enter")
+	m, _ = press(pathInto(m, dir), "enter")
 	m = run(m, stale)
 	if p := pane(m); !strings.Contains(p, "surveying") || strings.Contains(p, "stopped") {
 		t.Errorf("pane =\n%s\nwant the new project surveying", p)
@@ -615,21 +615,32 @@ func TestASurveyOfAnOlderProjectOfTheNameSaysNothingOfTheNewOne(t *testing.T) {
 	}
 }
 
-// A query that hides the project just added goes, so the next Enter opens the new
-// project and not another one.
-func TestAQueryDoesNotHideAProjectJustAdded(t *testing.T) {
-	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
-	testenv.NoTools(t)
-	dir := filepath.Join(t.TempDir(), "widget")
-	if err := os.Mkdir(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
-	m, _ = press(typeInto(m, "project-01"), "alt+n")
-	m, _ = press(typeInto(m, dir), "enter")
-	wantSelected(t, m, "widget", "it was just added")
-	if q := query(m); !strings.Contains(q, "filter projects") {
-		t.Errorf("query line = %q, want the query gone", q)
+// The project just added is under the cursor on the project list, whatever was up
+// before: a query that hides it, the agent list, or rows that no survey has
+// answered for, which its answer sorts anew. The next Enter opens it and no other.
+func TestAProjectJustAddedIsUnderTheCursor(t *testing.T) {
+	for name, before := range map[string]func(tui.Model) tui.Model{
+		"a query":             func(m tui.Model) tui.Model { return typeInto(survey(m), "project-01") },
+		"the agent list":      func(m tui.Model) tui.Model { return step(survey(m), "alt+ ") },
+		"no survey answering": func(m tui.Model) tui.Model { return m },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
+			testenv.NoTools(t)
+			dir := filepath.Join(t.TempDir(), "aaa")
+			if err := os.Mkdir(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			_, _, c, projects := world(t, 2)
+			inFiles(projects)
+			m := before(resize(popupOf(c, projects, emptyState(t)), 120, 20))
+			m, _ = press(m, "alt+n")
+			m, _ = press(pathInto(m, dir), "enter")
+			m = survey(m)
+			wantSelected(t, m, "aaa", "it was just added")
+			if q := query(m); !strings.Contains(q, "filter projects") {
+				t.Errorf("query line = %q, want the project list with no query", q)
+			}
+		})
 	}
 }

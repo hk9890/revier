@@ -149,7 +149,12 @@ func TestACloseOfNothingIsNotLoggedAsAFailure(t *testing.T) {
 }
 
 // listed is an error that == cannot compare.
-type listed struct{ files []string }
+type listed struct {
+	files []string
+	undo  func()
+}
+
+func filesErr(name string) error { return listed{files: []string{name}, undo: func() {}} }
 
 func (l listed) Error() string { return strings.Join(l.files, ", ") }
 
@@ -162,9 +167,9 @@ func TestAnyErrorCanStandInTheFooter(t *testing.T) {
 		same bool
 	}{
 		{nil, nil, true}, {plain, nil, false}, {plain, plain, true}, {plain, errors.New("a"), false},
-		{listed{[]string{"a"}}, nil, false}, {listed{[]string{"a"}}, plain, false},
-		{listed{[]string{"a"}}, listed{[]string{"a"}}, true}, {listed{[]string{"a"}}, listed{[]string{"b"}}, false},
-		{struct{ error }{listed{[]string{"a"}}}, struct{ error }{listed{[]string{"a"}}}, true},
+		{filesErr("a"), nil, false}, {filesErr("a"), plain, false},
+		{filesErr("a"), filesErr("a"), true}, {filesErr("a"), filesErr("b"), false},
+		{struct{ error }{filesErr("a")}, struct{ error }{filesErr("a")}, true},
 	} {
 		if got := sameError(tc.a, tc.b); got != tc.same {
 			t.Errorf("sameError(%#v, %#v) = %v, want %v", tc.a, tc.b, got, tc.same)
@@ -172,7 +177,7 @@ func TestAnyErrorCanStandInTheFooter(t *testing.T) {
 	}
 	m := onTerminal(t, nil, t.TempDir(), 80, 20)
 	for range 2 {
-		next, _ := m.Update(actedMsg{err: listed{[]string{"a"}}})
+		next, _ := m.Update(actedMsg{err: filesErr("a")})
 		m = next.(Model)
 	}
 	m.restoreErr = m.err

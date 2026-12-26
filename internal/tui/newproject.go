@@ -117,6 +117,8 @@ func (m *Model) addProject(p core.Project) {
 	slices.SortStableFunc(views, func(a, b revier.ProjectView) int { return cmp.Compare(place(a), place(b)) })
 	m.views = m.sorted(views)
 	m.screen = nil
+	m.agents.shown, m.agents.keep = false, nil
+	m.start = p.Name // the cursor's place also when the first survey answers
 	m.layout()
 	m.keepListed(p.Name)
 	m.reload()
