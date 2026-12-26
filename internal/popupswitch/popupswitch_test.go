@@ -67,6 +67,25 @@ func TestPathIsInTheRuntimeDirectory(t *testing.T) {
 	}
 }
 
+// The surface is known to listen without a word to it: the wait returns the
+// press that comes after, and nothing listens once the socket is closed.
+func TestListeningSaysNothingToTheSurface(t *testing.T) {
+	ln, _ := listen(t)
+	if err := (popupswitch.Surface{}).Listening(t.Context()); err != nil {
+		t.Fatalf("Listening: %v", err)
+	}
+	if err := (popupswitch.Surface{}).Tell(t.Context(), core.PopupSwitch{}); err != nil {
+		t.Fatalf("Tell: %v", err)
+	}
+	if msg, err := await(t, ln); err != nil || msg != (core.PopupSwitch{}) {
+		t.Errorf("Await = %v, %v; want the switch", msg, err)
+	}
+	_ = ln.Close()
+	if err := (popupswitch.Surface{}).Listening(t.Context()); err == nil {
+		t.Error("Listening on a closed socket did not fail")
+	}
+}
+
 // A press says switch, and the wait for it returns. The socket is the user's
 // alone, and closing it removes its file.
 func TestASwitchReachesTheSurfaceThatListens(t *testing.T) {

@@ -136,6 +136,8 @@ func (p PopupPick) Picks(project revier.ProjectName, a revier.AgentView) bool {
 type PopupSurface interface {
 	// Tell hands the surface one message, and fails when no surface takes it.
 	Tell(ctx context.Context, msg PopupMessage) error
+	// Listening fails when no surface would take a message now.
+	Listening(ctx context.Context) error
 }
 
 // PopupMessage is what a press tells the open popup: a PopupSwitch, a
@@ -167,7 +169,16 @@ const (
 	// than BindPoll, because the wait is between a keypress and a window that
 	// moves into place as soon as it is found.
 	popupPoll = 20 * time.Millisecond
+	// popupListenWait is how long a launch waits for its surface to listen. A
+	// surface that found no runtime directory never does.
+	popupListenWait = 3 * time.Second
 )
+
+// PopupHoldWait is how long a press waits for the one before it. A launch whose
+// window never comes takes BindWait to give up, and the key must not be dead
+// that long: past this wait the press runs beside it. A variable so a test does
+// not wait it out.
+var PopupHoldWait = 5 * time.Second
 
 // Popup switches the list of the popup when the popup is the focused window:
 // the second press of the key. Otherwise it raises the
@@ -183,6 +194,12 @@ const (
 // asked only for a launch: what it carries - the project the surface opens
 // on - costs a listing the raise must not pay. While a curtain is open the
 // press shows it again. It does nothing else.
+//
+// One press runs at a time. A press that comes while another launches or raises
+// the popup waits, and then finds that popup on the screen: without the wait
+// two quick presses launch two popups, or both raise it and none switches. Two
+// popups share one socket, so a switch reaches the wrong one, and Esc in one
+// can hide the other.
 //
 // A pick, of an agent or a project, replaces the switch: a press that picks
 // over the focused popup raises it as any other does. An open popup is told
@@ -205,6 +222,13 @@ func (c *Core) Popup(ctx context.Context, pick PopupPick, projects []Project, ar
 	area, ok := c.Window.(revier.WorkareaReader)
 	if _, placer := c.Window.(revier.WindowPlacer); !ok || !placer {
 		return revier.TargetRef{}, fmt.Errorf("%s: %w", c.Window.Name(), ErrNoPopupHost)
+	}
+	if c.Ledger != nil {
+		release, err := c.holdPopup(ctx)
+		if err != nil {
+			return revier.TargetRef{}, err
+		}
+		defer release()
 	}
 	before, err := c.Window.Instances(ctx)
 	if err != nil {
@@ -306,7 +330,40 @@ func (c *Core) Popup(ctx context.Context, pick PopupPick, projects []Project, ar
 	if size := c.popupWorkarea(ctx, area, w); size != (revier.Size{}) {
 		c.keepPopupArea(ref, size)
 	}
+	c.awaitListening(ctx)
 	return ref, nil
+}
+
+// holdPopup takes the popup's press lock, and waits PopupHoldWait at most for
+// the press that holds it.
+func (c *Core) holdPopup(ctx context.Context) (release func(), err error) {
+	waiting, cancel := context.WithTimeout(ctx, PopupHoldWait)
+	defer cancel()
+	release, err = c.Ledger.HoldPopup(waiting)
+	if err != nil && ctx.Err() == nil {
+		// Logs "popup: press beside another" at Warn with err: the press
+		// before this one still held the lock after PopupHoldWait.
+		slog.Warn("popup: press beside another", "err", err)
+		return func() {}, nil
+	}
+	return release, err
+}
+
+// awaitListening waits for the surface of a popup just launched to listen, so
+// that the press that waits for this one can tell it a switch or a pick.
+func (c *Core) awaitListening(ctx context.Context) {
+	if c.PopupSurface == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, popupListenWait)
+	defer cancel()
+	for c.PopupSurface.Listening(ctx) != nil {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(popupPoll):
+		}
+	}
 }
 
 // popupWorkarea is the size of the workarea of the monitor the popup's window

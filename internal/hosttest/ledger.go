@@ -18,7 +18,8 @@ import (
 // later write, and a change to a state read is not stored. The zero value is
 // an empty ledger.
 type FakeLedger struct {
-	mu sync.Mutex
+	mu    sync.Mutex
+	popup sync.Mutex // the popup's press lock
 
 	// Stored is the state the ledger holds. A test sets it before the core
 	// runs and reads it after.
@@ -81,6 +82,19 @@ func (l *FakeLedger) HoldPress(context.Context, revier.ProjectName) (func(), boo
 		return nil, l.Waited, l.HoldErr
 	}
 	return func() {}, l.Waited, nil
+}
+
+// HoldPopup waits for the press that holds the popup's lock, or for the end of
+// ctx, as the file's does.
+func (l *FakeLedger) HoldPopup(ctx context.Context) (func(), error) {
+	for !l.popup.TryLock() {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(time.Millisecond):
+		}
+	}
+	return l.popup.Unlock, nil
 }
 
 // TryTabClose takes no lock.

@@ -157,6 +157,39 @@ func TestAProjectPickBeforeTheFirstSurveyStands(t *testing.T) {
 	wantSelected(t, fresh, "alpha", "the pick came after the launch")
 }
 
+// A second press of the key can come over the socket before the terminal
+// reports the focus the first gave. The popup shows the agents all the same,
+// after a hide by Esc and after one by the desktop, and the report that comes
+// late does not put the projects back.
+func TestASwitchBeforeTheFocusReportOfItsRaiseStands(t *testing.T) {
+	for name, hidden := range map[string]func(tui.Model) tui.Model{
+		"Esc": func(m tui.Model) tui.Model { return m.HiddenByEsc() },
+		"the desktop": func(m tui.Model) tui.Model {
+			m, _ = update(m, tea.BlurMsg{})
+			return m
+		},
+	} {
+		m := hidden(pickWorld(t))
+		if err := m.Core().Ledger.MarkPopupHidden(); err != nil {
+			t.Fatal(err)
+		}
+		m, _ = update(m, tui.SwitchPressed())
+		m, _ = update(m, tea.FocusMsg{})
+		if q := query(m); !strings.Contains(q, "filter agents") {
+			t.Errorf("hidden by %s: query line = %q, want the agent list", name, q)
+		}
+	}
+}
+
+// A switch that comes as the popup leaves the screen is no raise: with no press
+// that raised it, the popup stays hidden and surveys nothing.
+func TestASwitchWithNoRaiseLeavesThePopupHidden(t *testing.T) {
+	m, _ := update(pickWorld(t).HiddenByEsc(), tui.SwitchPressed())
+	if !m.Hidden() {
+		t.Error("the switch took the hidden popup as raised")
+	}
+}
+
 // A raise of the hidden popup opens on the project of the window the key was
 // pressed over, which the press told it before the raise. With no word, the
 // raise shows the row the hide left; a word that comes once the popup is up

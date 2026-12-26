@@ -2,6 +2,7 @@ package hosttest
 
 import (
 	"context"
+	"errors"
 
 	"github.com/hk9890/revier/internal/core"
 )
@@ -16,6 +17,18 @@ type FakePopupSurface struct {
 	// OnTell runs after each message is recorded, so a test can see what the
 	// window host had done by then.
 	OnTell func()
+	// Starting is how many calls of Listening fail before the surface listens,
+	// as those of a popup that still starts do.
+	Starting int
+}
+
+// Listening fails while the surface starts.
+func (f *FakePopupSurface) Listening(context.Context) error {
+	if f.Starting > 0 {
+		f.Starting--
+		return errors.New("the surface still starts")
+	}
+	return f.Err
 }
 
 // Tell records msg.

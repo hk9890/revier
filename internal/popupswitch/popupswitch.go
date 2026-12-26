@@ -128,6 +128,19 @@ func (Surface) Tell(ctx context.Context, msg core.PopupMessage) error {
 	return say(ctx, path, line)
 }
 
+// Listening connects to the surface and says nothing, which its wait skips.
+func (Surface) Listening(ctx context.Context) error {
+	path, err := Path()
+	if err != nil {
+		return err
+	}
+	conn, err := dial(ctx, path)
+	if err != nil {
+		return err
+	}
+	return conn.Close()
+}
+
 // Line is the line that says msg, without its end.
 func Line(msg core.PopupMessage) (string, error) {
 	var line string
@@ -160,12 +173,21 @@ func Line(msg core.PopupMessage) (string, error) {
 	return line, nil
 }
 
-// say writes one line to the surface that listens at path.
-func say(ctx context.Context, path, line string) error {
+// dial connects to the surface that listens at path.
+func dial(ctx context.Context, path string) (net.Conn, error) {
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "unix", path)
 	if err != nil {
-		return fmt.Errorf("popup switch: %w", err)
+		return nil, fmt.Errorf("popup switch: %w", err)
+	}
+	return conn, nil
+}
+
+// say writes one line to the surface that listens at path.
+func say(ctx context.Context, path, line string) error {
+	conn, err := dial(ctx, path)
+	if err != nil {
+		return err
 	}
 	defer func() { _ = conn.Close() }()
 	if deadline, ok := ctx.Deadline(); ok {
