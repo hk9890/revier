@@ -6,6 +6,172 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## v0.47.0
+
+This release goes over the pages of the TUI again. The footer leaves out keys that
+do nothing on the row, and a question no longer comes up late, over what you do
+now. While hc restarts, your open projects no longer show as closed.
+
+- **Action required: after the upgrade, quit the popup with ctrl+c and open it
+  again.** Until then it runs the old release.
+- **Action required: run `revier doctor` once.** revier now refuses a key that is
+  no key name, such as `ctrl-shift-nope`. Before, it took any word, and the
+  desktop did nothing with it. Doctor names the target and the key, and says how
+  to correct it. It names a target of `config.toml` under each project that has
+  it. Until then only that target stops. When it is the home target, the workspace
+  does not open. `revier setup install` and `revier setup status` refuse a
+  misspelled `trigger_key`. `revier setup uninstall` still removes a shortcut that
+  an older revier installed for such a key.
+- **Action required where you use the terminal keys: run `revier setup install`
+  once.** A terminal key on Print or on a media key did nothing. Two kinds of key
+  are refused now, so choose another one: a key on the double quote, and a key
+  that another key of revier has under a second name, such as `[` and
+  `left_bracket`. A map of your own in `kitty.conf` on Print or on a media key
+  needs kitty's name, such as `print_screen`, where revier has the key.
+- **Action required: run `revier setup refresh`, then log out and in, where you
+  use the top-bar button.** With five or more status segments, the bar could cut
+  all of them. The icons and the meters now grow with the text size of the
+  desktop.
+- **Action required in a script that uses one of these:**
+  - `revier session restore` exits 1 when ctrl+c left targets that it did not
+    open. It exited 0.
+  - The line of `revier shutdown` that counts reads `2 targets closed` in place of
+    `closed 2, 0 still open`. What is still open, failed or was not reached
+    follows only where there is some, as `1 target closed · 1 still open`. The
+    exit codes are the same.
+
+**When hc does not answer**
+
+- **While hc restarts, as in an update, your open projects no longer show as
+  closed.** revier opens no workspace until hc is back. When hc's core crashed and
+  stays away, the footer names the command that starts it: `hc server start`.
+- **A command that needs hc fails after 8 seconds when hc hangs.** It waited for
+  up to a minute. A `revier agent wait` that runs already goes on. In the TUI, a
+  close and a shutdown say so after at most 10 seconds.
+- The footer of the project list and of the agent list says in words that hc or
+  the window host does not answer, and a key press brings the keys back. A raw
+  error covered the keys of every screen.
+- `revier agent wait` with a short `--timeout` says that hc did not answer, when
+  hc was silent for the last 2 seconds or more. It gave the old status.
+
+**Close, shutdown, save and restore**
+
+- **del and alt+del no longer ask late.** The footer says at once which hosts they
+  wait for. When you press a key, click or scroll before the answer, revier drops
+  the question, and says that nothing was closed or deleted. The question could
+  come up over what you did next, with the cursor on Close. A close that asks
+  nothing still runs.
+- **A full shutdown that could not close everything is no longer remembered.**
+  revier stays open and shows what is left, and the next start does not offer to
+  restore projects that still run. A workspace that an agent started, and that you
+  did not go to, does not count.
+- The result of a shutdown says what it closed, as `closed 6 targets`, and of
+  which project, or that you cancelled it. A narrow terminal also names what is
+  left open. When a close fails, the footer names alt+l, and the logs screen has
+  the reason.
+- After "Pick another session" on the start dialog, Esc goes back to the dialog.
+  It went to the project list. After an end without a shutdown, the dialog says
+  that its time is when what was open last changed. It read as the time of the
+  end.
+- The footer of a question names what Enter does on the row, such as `enter back`
+  on Cancel. On a short terminal, Enter runs no choice that you cannot see.
+- After a restore, the popup no longer shows for a moment that the projects are
+  stopped. The curtain names the project and the conversation of each agent that
+  the restore skipped, and keeps a margin to the edges of the screen.
+- The save screen leaves out a project that has only a window open, such as an
+  editor: a session does not record it.
+- The footer names a session that you save or restore by its name, not by its ID.
+- The spinner of a working agent turns in the plans too. On a narrow terminal, the
+  questions and their plans keep the names, the counts and what closes in view.
+
+**Agents and commands**
+
+- **Nothing starts in what a clone that did not finish left.** An agent could
+  start there with files missing. The command now says what to do: remove the
+  directory to clone again, or run `git reset` in it to keep it.
+- `revier guide` now tells the agent that leads others that a project it opened
+  stays open, with the agent of its layout, and to name that project to you.
+- In the agent list, the cursor stays on the agent you found when you delete the
+  query. It went to another agent.
+- A box on an agent's screen, such as a question, keeps its form in a pane
+  narrower than the box. A long address breaks between its parts.
+- Without Claude Code, the window of alt+a says so and closes with one Enter. It
+  asked for Enter twice.
+
+**Project list**
+
+- **The list selects the project whose name you type.** An open project that only
+  held the same letters could take the cursor, and Enter opened the wrong one.
+  When the tag filter hides what you type, the list says so.
+- A project you add with alt+n is under the cursor, also when a query was on. The
+  next Enter could open another project. Its targets read `surveying` until revier
+  has looked for them, and no longer "No targets.".
+- The popup opens on the right project the first time you raise it over a project
+  that you just added.
+- The footer says `clone and open` where Enter clones, and the keys stay while a
+  clone runs. It offers no close, edit or delete where there is nothing to close
+  or no file.
+- A narrow terminal keeps Esc in the footer of every screen. With an error too
+  long for it, the footer names alt+l, which shows the error whole.
+- The list no longer jumps when you first resize the terminal. When the terminal
+  grows again, the projects above the cursor come back.
+
+**Project, new, config and filter screens**
+
+- **ctrl+v in a form pastes into the field you are in.** It went into the query of
+  the project list. Tab after a paste into a tag field no longer ends the TUI.
+- **alt+d on the second of two broken shared targets with one name deletes that
+  one.** It deleted the first, and an edit of the second changed the first.
+- **The new screen promises a project file only where Enter writes one**, and else
+  says why. When the shared targets in `config.toml` can make no new project, it
+  and `revier new` name the target and what to declare. The folders take a click
+  and the wheel.
+- The project screen scrolls with the wheel. It closes when another program
+  removed the project file.
+- In the form of a target, Tab goes round from the last field to the first, and a
+  field of a shared target with no value says `none`. A long key no longer runs
+  into the name of the target.
+- The config screen shows the theme, the glyphs and the trigger key that
+  `config.toml` holds now. A click on ‹ or › steps the theme and the glyphs. An
+  empty trigger key is the default. It was refused.
+- When `config.toml` changed while you edited a shared target, the config screen
+  reads it again and asks for no restart. Your edit is kept, unless that target
+  changed too.
+- A description you type stays on its tag when the files change meanwhile. It
+  could move to another tag.
+- The filter screen marks the place of an error also in a long expression, and
+  shows the tags of the part before it. alt+x under a search with no result no
+  longer inverts the filter. A tag with an empty value shows as `""`.
+- The help lists the keys of the project, new and config screens. A text that goes
+  on below the terminal says `↓ more`.
+
+**Other machines**
+
+- On another machine shown with alt+r, the footer says `back to <your machine>`
+  for ctrl+c, and in a terminal `back` for Esc. It said `quit`. The keys do what
+  they did.
+- The machine list no longer says that a machine does not answer when the fault is
+  on your own desktop. The footer says what is wrong here.
+- The reason for a machine that does not answer names the port that ssh tried, and
+  the jump host where that one gave no answer. It said port 22 for every host.
+- For a machine with no revier, the reason says to install it or to set PATH in
+  the profile of the login shell. When two reviers do not match, it names the
+  machine to update.
+
+**Colours, mouse and copy**
+
+- The selected row is easier to read, and the row under the pointer no longer
+  looks selected in 256 or 16 colours. The rows of the machines, sessions and logs
+  screens and the query fields light up under the pointer too.
+- With `catppuccin-latte`, the selected row can be read in 16 colours, and the
+  warning, idle and done colours are darker. With `catppuccin-frappe` in true
+  colour, paths and key hints are easier to read. With `NO_COLOR`, a status whose
+  command failed is faint.
+- The logs screen marks an error with another sign than a warning, and names the
+  press that failed, such as `open failed`.
+- A drag copies no border of the pane and no copy button, and takes a wide
+  character, such as a Japanese one, whole.
+
 ## v0.46.0
 
 This release goes over every page of the TUI. What it says about your projects,
