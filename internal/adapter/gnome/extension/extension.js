@@ -79,6 +79,10 @@ function lastLine(out) {
     return lines.length > 0 ? lines[lines.length - 1] : '';
 }
 
+function naturalWidth(actor) {
+    return actor.get_preferred_width(-1)[1];
+}
+
 export default class RevierExtension extends Extension {
     enable() {
         this._position = null;
@@ -93,7 +97,9 @@ export default class RevierExtension extends Extension {
         this._curtains = new Set();
         this._quiet = false;
         this._graceId = 0;
-        Main.layoutManager.connectObject('monitors-changed', () => this._fit(), this);
+        this._refitId = 0;
+        for (const box of [Main.panel._leftBox, Main.panel._centerBox, Main.panel._rightBox])
+            box.connectObject('notify::allocation', () => this._refit(), this);
         global.display.connectObject('window-created', (_display, win) => this._watch(win), this);
         for (const actor of global.get_window_actors())
             this._watch(actor.meta_window);
@@ -156,7 +162,11 @@ export default class RevierExtension extends Extension {
     disable() {
         GLib.source_remove(this._timeoutId);
         this._timeoutId = 0;
-        Main.layoutManager.disconnectObject(this);
+        for (const box of [Main.panel._leftBox, Main.panel._centerBox, Main.panel._rightBox])
+            box.disconnectObject(this);
+        if (this._refitId)
+            GLib.source_remove(this._refitId);
+        this._refitId = 0;
         global.display.disconnectObject(this);
         for (const actor of global.get_window_actors())
             actor.meta_window.disconnectObject(this);
@@ -301,29 +311,49 @@ export default class RevierExtension extends Extension {
     // then the segments from the last one.
     _fit() {
         const segments = [...this._segments];
+        const room = this._fitted = this._room();
+        const fits = () => naturalWidth(this._button.container) <= room;
         for (const actor of [...this._words, ...segments])
             actor.show();
-        if (this._fits())
+        if (fits())
             return;
         this._words.forEach(word => word.hide());
-        while (segments.length > 0 && !this._fits())
+        while (segments.length > 0 && !fits())
             segments.pop().hide();
     }
 
-    // _fits reports whether the boxes of the top bar keep apart. The shell
-    // centres the clock's box in the work area and gives the sides what is
-    // left of it: a side box that needs more draws over the clock.
-    _fits() {
+    // _room is the width the button can take before the boxes of the top bar
+    // meet. The shell centres the clock's box in the work area and gives the
+    // sides what is left of it: a side box that needs more draws over the
+    // clock.
+    _room() {
         const {_leftBox: left, _centerBox: center, _rightBox: right} = Main.panel;
-        const width = actor => actor.get_preferred_width(-1)[1];
         const monitor = Main.layoutManager.primaryMonitor;
         if (!monitor)
-            return true;
+            return Infinity;
         const area = Main.layoutManager.getWorkAreaForMonitor(monitor.index);
         const aside = Math.abs(2 * (area.x - monitor.x) + area.width - monitor.width);
-        const side = (monitor.width - width(center) - aside) / 2;
-        const boxes = center.contains(this._button) ? [left, right] : [this._button.container.get_parent()];
-        return boxes.every(box => width(box) <= side);
+        const width = monitor.width - aside;
+        const box = this._button.container.get_parent();
+        const others = naturalWidth(box) - naturalWidth(this._button.container);
+        if (box === center)
+            return width - 2 * Math.max(naturalWidth(left), naturalWidth(right)) - others;
+        return (width - naturalWidth(center)) / 2 - others;
+    }
+
+    // _refit fits the button again once the room for it changed, as when the
+    // display scale changes or another button comes. The boxes tell of the
+    // button's own changes too, which leave the room as it is. They tell
+    // during the layout, which nothing can change then, so it waits for the
+    // end of it.
+    _refit() {
+        if (this._refitId || this._room() === this._fitted)
+            return;
+        this._refitId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+            this._refitId = 0;
+            this._fit();
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     _label(text, styleClass) {
