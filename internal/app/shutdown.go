@@ -79,9 +79,9 @@ type CloseResult struct {
 // it before its first step. A record whose write did not reach the state does
 // not stop the close; the shutdown is then not on record. A close cancelled
 // on its walk takes the record back as ShutdownRecord says. So does a close
-// that found a second workspace its plan did not name, could not check for
-// one, or was cancelled with a step still listed, which skips that check:
-// the next surface must not offer a restore over what still runs.
+// that left a step open, found a second workspace its plan did not name, or
+// could not check for one: the next surface must not offer a restore over what
+// still runs.
 //
 // A workspace an agent started is not the person's open (decisions/0234). One
 // that the check finds takes nothing back. A full shutdown that closes nothing
@@ -149,14 +149,16 @@ func Close(ctx context.Context, req CloseRequest) (CloseResult, error) {
 	closed, err := c.Shutdown(ctx, req.Plan, req.Wait, opts)
 	if record != nil {
 		record.awaitCheck(false)
-		cancelled := errors.Is(ctx.Err(), context.Canceled)
-		if cancelled {
+		if errors.Is(ctx.Err(), context.Canceled) {
 			record.takeBack()
 		}
 		st := c.Ledger.State()
 		if slices.ContainsFunc(closed, func(r core.CloseResult) bool {
-			_, unreached := st.UnreachedSince(r.Ref)
-			return r.Action == core.CloseUnplanned && !unreached || cancelled && r.Open
+			if r.Action == core.CloseUnplanned {
+				_, unreached := st.UnreachedSince(r.Ref)
+				return !unreached
+			}
+			return r.Err != nil || r.Open || r.Action.Leaves()
 		}) {
 			record.withdraw()
 		}
@@ -328,8 +330,8 @@ func (r *ShutdownRecord) takeBack() {
 }
 
 // withdraw ends the record this shutdown wrote, however far its walk came: a
-// second workspace is still open that no step named, or no check ruled one
-// out.
+// step did not close, a second workspace is still open that no step named, or no
+// check ruled one out.
 func (r *ShutdownRecord) withdraw() {
 	r.end(func() bool { return true })
 }

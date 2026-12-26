@@ -461,11 +461,11 @@ func summarized(l *loop, seen func() *watcher) (*watcher, curtain.End) {
 	return seen(), end
 }
 
-// A full shutdown whose close failed keeps its summary up, and the popup
-// quits only once the user closed it: the quit would end the curtains with
-// it.
-func TestAFullShutdownWithProblemsQuitsOnlyOnceItsSummaryIsClosed(t *testing.T) {
-	rt, _, c, projects, curtains := curtained(t, 2)
+// A full shutdown whose close failed keeps its summary up until the user closes
+// it, and then the popup comes back with its result: something still runs, so
+// there is a popup to keep.
+func TestAFullShutdownWithProblemsRaisesThePopupOnceItsSummaryIsClosed(t *testing.T) {
+	rt, wm, c, projects, curtains := curtained(t, 2)
 	rt.CloseErr = errors.New("kitty refused")
 	l, seen := fullShutdownUnder(t, rt, c, projects, curtains, func(*watcher) {})
 	w, end := summarized(l, seen)
@@ -481,7 +481,10 @@ func TestAFullShutdownWithProblemsQuitsOnlyOnceItsSummaryIsClosed(t *testing.T) 
 	if err := w.client.Send(curtain.Close); err != nil {
 		t.Fatal(err)
 	}
-	l.until("the popup quit", func(tui.Model) bool { return l.quit })
+	l.until("the popup raised", func(tui.Model) bool { return slices.Contains(wm.Ops(), "focus 1") })
+	if sub := lines(l.m)[2]; l.quit || !strings.Contains(sub, "Shutdown finished with problems") {
+		t.Errorf("quit %v, subtitle %q; want the popup kept on the result", l.quit, sub)
+	}
 }
 
 // A full shutdown cancelled on the curtain keeps the popup: once the user

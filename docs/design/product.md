@@ -150,9 +150,10 @@ the shutdown's confirm: when its plan would close a working agent, it says so
 and offers the pause of the same scope first, so the guard has nothing to
 refuse.
 
-A full shutdown is remembered until the person opens anything again. The surface
-quits after it, and its next start opens on the restore of what it closed, or
-on a fresh start. Any open of the person's ends the memory, so a desktop key
+A full shutdown that left nothing open is remembered until the person opens
+anything again; after one that left something, a restore would be offered over
+what still runs. The surface quits after a remembered one, and its next start
+opens on the restore of what it closed, or on a fresh start. Any open of the person's ends the memory, so a desktop key
 pressed in the meantime is never answered later by a dialog about a desktop that
 is gone. A workspace that an agent started ends nothing, because the person did
 not choose it over the restore (decisions/0234). It ends the memory when the

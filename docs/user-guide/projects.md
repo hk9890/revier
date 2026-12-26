@@ -307,6 +307,7 @@ you open first ends that offer. A full shutdown is not remembered when:
 - you opened something while it ran;
 - you stopped it before its last step, or while something it closed had not
   gone;
+- something it closes failed to close, or stayed open;
 - a second copy of a closed workspace is still open after it, unless an agent
   started that copy with no window while the shutdown ran.
 

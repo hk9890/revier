@@ -548,6 +548,39 @@ func TestAFullShutdownLeavesTheWindowsOpenAndStaysOnRecord(t *testing.T) {
 	}
 }
 
+// A full shutdown with a step that failed, stayed open or could not be read
+// takes its record back: the next start offers no restore over what still runs.
+func TestAFullShutdownThatLeavesAStepOpenIsNotRecorded(t *testing.T) {
+	for name, tc := range map[string]struct {
+		leave func(*hosttest.FakeRuntime, []core.CloseStep) []core.CloseStep
+	}{
+		"failed": {func(rt *hosttest.FakeRuntime, plan []core.CloseStep) []core.CloseStep {
+			rt.CloseErr = errors.New("hc: timeout")
+			return plan
+		}},
+		"still open": {func(rt *hosttest.FakeRuntime, plan []core.CloseStep) []core.CloseStep {
+			rt.Refuses = map[string]bool{plan[0].Ref.ID: true}
+			return plan
+		}},
+		"unread": {func(_ *hosttest.FakeRuntime, plan []core.CloseStep) []core.CloseStep {
+			return append(plan, core.CloseStep{Project: "deleted", Target: "home", Ref: revier.TargetRef{Host: "rt", ID: "9"}})
+		}},
+	} {
+		c, rt, report, projects := desktop(t)
+		plan := tc.leave(rt, c.ShutdownPlan(report, "", core.ShutdownAll))
+		res, err := app.Close(t.Context(), fullShutdown(c, t.TempDir(), plan, projects))
+		if err != nil {
+			t.Fatalf("%s: Close: %v", name, err)
+		}
+		if _, open, failed := res.Closed.Counts(); open+failed == 0 {
+			t.Fatalf("%s: result = %+v, want a step left", name, res.Closed)
+		}
+		if res.Recorded || shutDownOnRecord(c) {
+			t.Errorf("%s: recorded %v, on record %v; want the record taken back", name, res.Recorded, shutDownOnRecord(c))
+		}
+	}
+}
+
 // A cancel that ends the wait with a step still listed skips the check for a
 // second copy, so the full shutdown does not stay on record unchecked.
 func TestACancelThatEndsTheWaitWithdrawsTheRecord(t *testing.T) {
