@@ -597,7 +597,7 @@ func (ps *projectScreen) header(sf surface) header {
 
 func (ps *projectScreen) body(sf surface) bodyText {
 	text, at := ps.screen(sf)
-	return bodyText{text: text, offset: followed(text, sf.offset, at, sf.room)}
+	return bodyText{text: text, offset: inViewOverMore(text, sf.offset, at, at, sf.room), more: true}
 }
 
 // mouse is a click on a row: it puts the cursor there, and a second one runs
@@ -716,7 +716,7 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 			info(name, ps.text.Vars[name])
 		}
 	}
-	return b.String(), at
+	return strings.TrimSuffix(b.String(), "\n"), at
 }
 
 // rowAt is the row drawn on a body line. A form, a value being typed and a

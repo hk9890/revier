@@ -614,3 +614,24 @@ func TestAFailedPressIsLoggedByItsNameAndProject(t *testing.T) {
 		}
 	}
 }
+
+// An opened log line that goes on under the screen says so.
+func TestAnOpenedLogLineThatGoesOnSaysSo(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	root := emptyState(t)
+	m, hand := clocked(resize(refreshed(t, c, projects, root), 40, 12))
+	writeLog(t, root, *hand, logLine(t, hand.Add(-time.Second), "WARN", "config problem", os.Getpid(),
+		map[string]any{"project": "broken-file", "file": "/a/long/path/to/broken-file.toml", "err": "line 2: expected a value"}))
+	m, _ = press(m, "alt+l")
+	m, _ = press(m, "enter")
+	if !saysMore(m) || strings.Contains(oneLine(m), " time ") {
+		t.Fatalf("the line does not say that it goes on:\n%s", screen(m))
+	}
+	m, _ = press(m, "end")
+	if saysMore(m) || !strings.Contains(oneLine(m), " time ") {
+		t.Errorf("the line's end:\n%s\nwant its last field, and no more", screen(m))
+	}
+	if m = resize(m, 100, 40); saysMore(m) {
+		t.Errorf("a line shown whole says more:\n%s", screen(m))
+	}
+}

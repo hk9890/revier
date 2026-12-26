@@ -336,7 +336,9 @@ kitty, and GNOME with the Window Control extension. See
 
 ## Screens
 
-Each screen takes the place of the list. Esc goes back one step.
+Each screen takes the place of the list. Esc goes back one step. When the
+config, project or help screen, or an opened log line, goes on below the last
+line of the terminal, that line says `↓ more`.
 
 | Key | Screen | Does |
 |---|---|---|

@@ -323,5 +323,5 @@ func (helpScreen) body(sf surface) bodyText {
 			lines = append(lines, hang("  "+th.Help.Render(pad(e.key, keyWidth))+"  ", e.desc, w, th.ProjectName))
 		}
 	}
-	return bodyText{text: strings.Join(lines, "\n"), offset: sf.offset}
+	return bodyText{text: strings.Join(lines, "\n"), offset: sf.offset, more: true}
 }

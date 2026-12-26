@@ -301,7 +301,7 @@ func (sc *logsScreen) header(sf surface) header {
 // the pointer.
 func (sc *logsScreen) body(sf surface) bodyText {
 	if sc.reading {
-		return bodyText{text: sc.full(sf), offset: sf.offset}
+		return bodyText{text: sc.full(sf), offset: sf.offset, more: true}
 	}
 	sc.rows.hover = sf.over.at(hoverRow)
 	sc.list.SetDelegate(sc.rows)
@@ -360,7 +360,7 @@ func (sc *logsScreen) full(sf surface) string {
 		}
 		b.WriteString(hang(head, value, w, th.ProjectName) + "\n")
 	}
-	return b.String()
+	return strings.TrimSuffix(b.String(), "\n")
 }
 
 // help is the footer of the screen. An empty screen has no line to move to
