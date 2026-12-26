@@ -12,6 +12,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -72,6 +75,192 @@ func TestEnsureClonesAMissingDirectory(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "cloning") {
 		t.Errorf("output = %q, want the clone announced", out.String())
+	}
+}
+
+// lastArg starts a script that stands for git: last is the directory git is
+// told to clone into.
+const lastArg = "for last; do :; done\n"
+
+// onlyEntry fails the test unless dir holds want alone, or nothing for "".
+func onlyEntry(t *testing.T, dir, want string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	if got := strings.Join(names, " "); got != want {
+		t.Errorf("%s holds %q, want %q", dir, got, want)
+	}
+}
+
+// The checkout is there only once git is done with it: nobody starts in one
+// that is half there. A path written with a slash at its end is the same
+// directory.
+func TestTheCheckoutAppearsWhole(t *testing.T) {
+	sync := t.TempDir()
+	t.Setenv("SYNC", sync)
+	testenv.Tool(t, "git", lastArg+"mkdir \"$last\" && touch \"$SYNC/filling\"\nwhile [ ! -e \"$SYNC/go\" ]; do sleep 0.02; done\ntouch \"$last/README\"")
+	testenv.Tool(t, "mise", "exit 0")
+	parent := t.TempDir()
+	path := filepath.Join(parent, "demo")
+	done := make(chan error, 1)
+	go func() {
+		_, err := checkout.Ensure(t.Context(), revier.Project{Name: "demo", Path: path + "/", GitURL: "/srv/git/demo.git"}, io.Discard)
+		done <- err
+	}()
+	exists := func(name string) bool { _, err := os.Stat(name); return err == nil }
+	testenv.Eventually(t, "git filling a directory", func() bool { return exists(filepath.Join(sync, "filling")) })
+	if exists(path) {
+		t.Error("the checkout is there while git fills it")
+	}
+	if err := os.WriteFile(filepath.Join(sync, "go"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !exists(filepath.Join(path, "README")) {
+		t.Error("the checkout has no README once the clone is done")
+	}
+	onlyEntry(t, parent, "demo")
+}
+
+// Of two clones at once, the one done last keeps the checkout it finds and
+// leaves nothing of its own.
+func TestACloneThatFindsTheCheckoutThereKeepsIt(t *testing.T) {
+	parent := t.TempDir()
+	path := filepath.Join(parent, "demo")
+	t.Setenv("THEIRS", path)
+	testenv.Tool(t, "git", lastArg+"mkdir \"$last\" \"$THEIRS\" && touch \"$last/ours\" \"$THEIRS/theirs\"")
+	cloned, err := checkout.Ensure(t.Context(), revier.Project{Name: "demo", Path: path, GitURL: "/srv/git/demo.git"}, io.Discard)
+	if err != nil || cloned {
+		t.Errorf("Ensure = %v, %v; want no clone and no error", cloned, err)
+	}
+	onlyEntry(t, parent, "demo")
+	onlyEntry(t, path, "theirs")
+}
+
+// git keeps the directory it filled when only the checkout of the files
+// failed or was ended: revier removes it, and names the project's directory.
+func TestACloneThatEndsLeavesNothingOfWhatGitKept(t *testing.T) {
+	parent, pids := t.TempDir(), t.TempDir()
+	p := revier.Project{Name: "demo", Path: filepath.Join(parent, "demo"), GitURL: "/srv/git/demo.git"}
+	t.Setenv("PIDS", pids)
+
+	testenv.Tool(t, "git", lastArg+"mkdir \"$last\" && echo \"fatal: cannot write '$last'\"\nexit 128")
+	_, err := checkout.Ensure(t.Context(), p, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "cannot write '"+p.Path+"'") {
+		t.Errorf("err = %v, want git's reason with the project's directory", err)
+	}
+	onlyEntry(t, parent, "")
+
+	testenv.Tool(t, "git", lastArg+"mkdir \"$last\" && echo $$ > \"$PIDS/git\"\nexec sleep 600")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := checkout.Ensure(ctx, p, io.Discard)
+		done <- err
+	}()
+	waitPid(t, pids, "git")
+	cancel()
+	if err := <-done; !checkout.Cancelled(ctx, err) {
+		t.Errorf("err = %v, want the clone cancelled", err)
+	}
+	onlyEntry(t, parent, "")
+}
+
+// Nothing in the checkout names the directory git filled, also with a
+// submodule a hook of the user's checks out during the clone.
+func TestTheCheckoutHoldsNoPathOfTheDirectoryGitFilled(t *testing.T) {
+	lib, repo := bare(t), bare(t)
+	work, templates := filepath.Join(t.TempDir(), "w"), t.TempDir()
+	config := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(config, []byte("[protocol \"file\"]\n\tallow = always\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", config)
+	git(t, "", "clone", "-q", repo, work)
+	git(t, work, "submodule", "--quiet", "add", lib, "lib")
+	git(t, work, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "two")
+	git(t, work, "push", "-q", "origin", "HEAD")
+	if err := os.Mkdir(filepath.Join(templates, "hooks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hook := "#!/bin/sh\nexec git submodule --quiet update --init\n"
+	if err := os.WriteFile(filepath.Join(templates, "hooks", "post-checkout"), []byte(hook), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(t, "", "config", "--global", "init.templateDir", templates)
+
+	path := filepath.Join(t.TempDir(), "demo")
+	if _, err := checkout.Ensure(t.Context(), revier.Project{Name: "demo", Path: path, GitURL: repo}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(path, "lib", "README")); err != nil {
+		t.Fatalf("the hook checked out no submodule: %v", err)
+	}
+	git(t, filepath.Join(path, "lib"), "status")
+	err := filepath.WalkDir(path, func(name string, d fs.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return err
+		}
+		b, err := os.ReadFile(name)
+		if bytes.Contains(b, []byte("revier-clone")) {
+			t.Errorf("%s names the directory git filled", name)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// git asks nobody for an Unattended caller: neither git nor ssh starts an
+// askpass program, whose dialog would wait on the desktop, and the clone fails
+// with git's reason. For the surface it may ask.
+func TestAnUnattendedCloneAsksNothing(t *testing.T) {
+	bare(t)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("LC_ALL", "C")
+	forge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("WWW-Authenticate", "Basic")
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	t.Cleanup(forge.Close)
+	for _, tc := range []struct {
+		out  io.Writer
+		asks bool
+	}{{checkout.Unattended{Writer: io.Discard}, false}, {io.Discard, true}} {
+		dir := t.TempDir()
+		t.Setenv("ASKED", dir)
+		testenv.Tool(t, "askpass", "touch \"$ASKED/git\"\necho wrong")
+		testenv.Tool(t, "ssh", "echo \"$SSH_ASKPASS_REQUIRE\" > \"$ASKED/ssh\"\nexit 1")
+		t.Setenv("GIT_ASKPASS", "askpass")
+		ensure := func(url string) error {
+			_, err := checkout.Ensure(t.Context(), revier.Project{Name: "demo", Path: filepath.Join(t.TempDir(), "demo"), GitURL: url}, tc.out)
+			return err
+		}
+		err := ensure(forge.URL + "/demo.git")
+		if err == nil || !strings.Contains(err.Error(), "fatal:") {
+			t.Errorf("out %T: err = %v, want git's reason", tc.out, err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "git")); (err == nil) != tc.asks {
+			t.Errorf("out %T: git asked = %v, want %v", tc.out, err == nil, tc.asks)
+		}
+		_ = ensure("git@example.invalid:demo.git")
+		b, err := os.ReadFile(filepath.Join(dir, "ssh"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if never := strings.TrimSpace(string(b)) == "never"; never == tc.asks {
+			t.Errorf("out %T: ssh told to ask never = %v, want %v", tc.out, never, !tc.asks)
+		}
 	}
 }
 
@@ -365,7 +554,7 @@ func TestOnlyTheEndOfRevierStopsMiseTrust(t *testing.T) {
 		return
 	}
 	pids := t.TempDir()
-	testenv.Tool(t, "git", "exit 0")
+	testenv.Tool(t, "git", lastArg+"mkdir \"$last\"")
 	testenv.Tool(t, "mise", "echo $$ > \"$PIDS/mise.tmp\" && mv \"$PIDS/mise.tmp\" \"$PIDS/mise\"\nexec sleep 600")
 	t.Setenv("PIDS", pids)
 	t.Cleanup(func() {

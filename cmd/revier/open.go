@@ -5,9 +5,11 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strings"
 	"syscall"
 
@@ -84,13 +86,10 @@ func (a *app) openProject(ctx context.Context, name string, attach bool) error {
 		return err
 	}
 	if open == core.OpenClone {
-		if _, err := usecase.Clone(context.WithoutCancel(ctx), a.core.Ledger, p.Project, os.Stderr); err != nil {
+		var cancel context.CancelFunc
+		if ctx, cancel, err = a.clone(ctx, p, os.Stderr); err != nil {
 			return err
 		}
-		// The clone ran without a deadline. The host calls still need one,
-		// and the one set at startup may have been spent waiting for git.
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(context.Background(), commandWait)
 		defer cancel()
 	}
 	ref, _, err := a.goTarget(ctx, p, home.Name)
@@ -104,6 +103,26 @@ func (a *app) openProject(ctx context.Context, name string, attach bool) error {
 	}
 	_, _ = fmt.Fprintf(a.out, "%s: %s\n", p.Name, describe(ref))
 	return nil
+}
+
+// clone clones p's missing checkout with git's output on out
+// (checkout.Ensure), and returns the context for what follows. The clone runs
+// without a deadline. The host calls after it still need one, and the one set at
+// startup may have been spent waiting for git. An interrupt or a SIGTERM ends
+// git first, so that nothing of the clone stays.
+func (a *app) clone(ctx context.Context, p core.Project, out io.Writer) (context.Context, context.CancelFunc, error) {
+	walk, stop := interruptible(ctx, nil)
+	defer stop()
+	cloning, end := signal.NotifyContext(walk, syscall.SIGTERM)
+	defer end()
+	if _, err := usecase.Clone(cloning, a.core.Ledger, p.Project, out); err != nil {
+		return nil, nil, err
+	}
+	if cloning.Err() != nil {
+		return nil, nil, fmt.Errorf("%s is cloned; interrupted before it opened", p.Name)
+	}
+	after, cancel := context.WithTimeout(context.Background(), commandWait)
+	return after, cancel, nil
 }
 
 // attach ends the command with this terminal on the instance: the process

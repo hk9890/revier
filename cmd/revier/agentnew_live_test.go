@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -212,17 +213,14 @@ func TestAgentNewNoFocusStartsAClosedProjectInNoWindow(t *testing.T) {
 	}
 }
 
-// Processes that ask at once for an agent in one closed project make one
-// workspace and one agent each. The view is none, so none reaches a window.
-func TestConcurrentAgentsInAClosedProjectMakeOneWorkspace(t *testing.T) {
-	work(t)
-	reboot(t)
-	noView(t)
+// threeAgentsAtOnce runs `revier agent new --no-focus` in work in three
+// processes at once, each of which must print an address of its own.
+func threeAgentsAtOnce(t *testing.T) {
+	t.Helper()
 	bin := filepath.Join(t.TempDir(), "revier")
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
-
 	var wg sync.WaitGroup
 	outs, errs := make([]string, 3), make([]error, 3)
 	for i := range outs {
@@ -236,6 +234,118 @@ func TestConcurrentAgentsInAClosedProjectMakeOneWorkspace(t *testing.T) {
 	if slices.ContainsFunc(errs, func(err error) bool { return err != nil }) || len(slices.Compact(slices.Clone(outs))) != 3 {
 		t.Fatalf("addresses %q, errors %v; want three addresses", outs, errs)
 	}
+}
+
+// uncloned makes work a project that is not open and whose checkout, the
+// returned path, is not on this machine; its git_url is a bare repository.
+func uncloned(t *testing.T) string {
+	t.Helper()
+	work(t)
+	reboot(t)
+	origin := bareRepo(t)
+	t.Setenv("MISE_STATE_DIR", t.TempDir())
+	file := filepath.Join(config.ProjectsDir(os.Getenv("REVIER_CONFIG_HOME")), "work.toml")
+	body, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "work")
+	was := config.LoadProject(file, config.Inherited{}).Path
+	text := "git_url = \"" + origin + "\"\n" + strings.ReplaceAll(string(body), was, path)
+	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// --no-focus clones a missing checkout and starts the workspace in it. The
+// address is alone on stdout, and stderr says what is cloned.
+func TestAgentNewNoFocusClonesAMissingCheckout(t *testing.T) {
+	path := uncloned(t)
+	var address string
+	said, _ := stderrOf(t, func() error {
+		address = capture(t, "agent", "new", "-p", "work", "--no-focus")
+		return nil
+	})
+	got := tabs(instance(t, "work"))
+	if len(got) != 2 || address != "work:home:"+string(got[1][0].ID)+"\n" {
+		t.Errorf("stdout = %q, tabs = %+v; want the address of the added agent alone", address, got)
+	}
+	if !strings.Contains(said, path+" is not on this machine; cloning ") || !strings.HasSuffix(said, "revier: work:home was not open: started with no window\n") {
+		t.Errorf("stderr = %q, want the clone and the start said", said)
+	}
+	if _, err := os.Stat(filepath.Join(path, "README")); err != nil {
+		t.Errorf("no checkout: %v", err)
+	}
+}
+
+// A SIGTERM during the clone ends git, and nothing of the clone stays, also what
+// git keeps when it is ended while it writes the files.
+func TestAnEndedAgentNewLeavesNothingOfItsClone(t *testing.T) {
+	path := uncloned(t)
+	bin := filepath.Join(t.TempDir(), "revier")
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	filling := filepath.Join(t.TempDir(), "filling")
+	testenv.Tool(t, "git", "for last; do :; done\nmkdir \"$last\" && touch '"+filling+"'\nexec sleep 600")
+	asked := exec.Command(bin, "agent", "new", "-p", "work", "--no-focus")
+	if err := asked.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = asked.Process.Kill() })
+	testenv.Eventually(t, "git filling a directory", func() bool { _, err := os.Stat(filling); return err == nil })
+	if err := asked.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if err := asked.Wait(); err == nil {
+		t.Error("the ended command reported no error")
+	}
+	if entries, err := os.ReadDir(filepath.Dir(path)); err != nil || len(entries) != 0 {
+		t.Errorf("where the checkout would be: %v, %v; want nothing", entries, err)
+	}
+}
+
+// Without --no-focus nothing is cloned, and neither is anything for an agent
+// that is refused.
+func TestARefusedAgentNewClonesNothing(t *testing.T) {
+	path := uncloned(t)
+	for want, args := range map[string][]string{
+		"not open":          nil,
+		"no agent named":    {"nobody", "--no-focus"},
+		"cannot be resumed": {"--resume", "never-filed", "--no-focus"},
+	} {
+		err := run(io.Discard, append([]string{"agent", "new", "-p", "work"}, args...))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: err = %v, want %q", args, err, want)
+		}
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("stat %s: %v, want no checkout", path, err)
+	}
+}
+
+// Processes that ask at once for an agent in a project that is not cloned all
+// get one, in one workspace over one checkout.
+func TestConcurrentAgentsInAnUnclonedProjectAllStart(t *testing.T) {
+	path := uncloned(t)
+	noView(t)
+	threeAgentsAtOnce(t)
+	if all := instances(t); len(all) != 1 || len(all[0].Panels) != 8 {
+		t.Errorf("instances = %+v, want one: the layout's agent and shell, and those of three tabs", all)
+	}
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil || len(entries) != 1 {
+		t.Errorf("beside the checkout: %v, %v; want it alone", entries, err)
+	}
+}
+
+// Processes that ask at once for an agent in one closed project make one
+// workspace and one agent each. The view is none, so none reaches a window.
+func TestConcurrentAgentsInAClosedProjectMakeOneWorkspace(t *testing.T) {
+	work(t)
+	reboot(t)
+	threeAgentsAtOnce(t)
 	if all := instances(t); len(all) != 1 || len(all[0].Panels) != 8 {
 		t.Errorf("instances = %+v, want one: the layout's agent and shell, and those of three tabs", all)
 	}

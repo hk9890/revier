@@ -57,14 +57,22 @@ func (c *Core) unshownRefusal(ctx context.Context, w Workspace, r Resume) error 
 	if err != nil {
 		return fmt.Errorf("%s:%s: %w", w.Project.Name, w.Target, err)
 	}
-	if err := missingCheckout(w.Project); err != nil {
-		return err
-	}
 	if r.Dir != "" && !dirExists(r.Dir) {
 		return notADirectory(r.Dir)
 	}
-	_, _, err = c.newAgentTab(ctx, w.Project, w.Target, t.layout, r)
-	return err
+	if _, _, err := c.newAgentTab(ctx, w.Project, w.Target, t.layout, r); err != nil {
+		return err
+	}
+	return missingCheckout(w.Project)
+}
+
+// MissingCheckout refuses a workspace whose project is not on this machine and
+// whose file records where to clone it from. Nothing else refuses it, so the
+// caller can clone and ask again.
+type MissingCheckout struct{ Project Project }
+
+func (e MissingCheckout) Error() string {
+	return fmt.Sprintf("%s: its checkout %s is missing", e.Project.Name, e.Project.Path)
 }
 
 // missingCheckout refuses a project whose directory is not here: its workspace
@@ -76,7 +84,7 @@ func missingCheckout(p Project) error {
 	case p.GitURL == "":
 		return fmt.Errorf("%s: its checkout %s is missing, and the project file records no git_url to clone it from", p.Name, p.Path)
 	}
-	return fmt.Errorf("%s: its checkout %s is missing; revier open %s clones it", p.Name, p.Path, p.Name)
+	return MissingCheckout{p}
 }
 
 // notADirectory refuses the directory --dir names.

@@ -123,8 +123,8 @@ const (
 	// directory that is there already writes none.
 	KindClone = "clone"
 	// KindCloneCancelled is a clone its caller, or revier's end, cancelled
-	// before git was done, with project and dir, and no err: it did not fail, and git
-	// removed what it had cloned. A clone git was done with before the
+	// before git was done, with project and dir, and no err: it did not fail, and
+	// nothing of it stays. A clone git was done with before the
 	// cancel is a KindClone.
 	KindCloneCancelled = "clone cancelled"
 	// KindClose is one step of a close - of everything, of a project, of an

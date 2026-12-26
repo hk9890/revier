@@ -7,6 +7,7 @@
 package main
 
 import (
+	"context"
 	"io"
 	"os"
 	"os/exec"
@@ -15,7 +16,10 @@ import (
 	"testing"
 
 	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/ledger"
 	"github.com/hk9890/revier/internal/testenv"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // fileScratch is scratch plus what these commands touch besides hc: git,
@@ -32,30 +36,6 @@ func fileScratch(t *testing.T) (root, workdir string) {
 	// It lists its agents at once, as the survey asks, and runs on as an agent.
 	testenv.Tool(t, "claude", `[ "$1" = agents ] && echo '[]' && exit; exec sleep 300`)
 	return os.Getenv("REVIER_CONFIG_HOME"), workdir
-}
-
-func gitIn(t *testing.T, dir string, args ...string) {
-	t.Helper()
-	c := exec.Command("git", args...)
-	c.Dir = dir
-	if out, err := c.CombinedOutput(); err != nil {
-		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
-	}
-}
-
-// bareRepo is a bare repository with one commit in it.
-func bareRepo(t *testing.T) string {
-	t.Helper()
-	work, repo := t.TempDir(), filepath.Join(t.TempDir(), "origin.git")
-	gitIn(t, "", "init", "-q", "--bare", repo)
-	gitIn(t, "", "clone", "-q", repo, work)
-	if err := os.WriteFile(filepath.Join(work, "README"), []byte("hello\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	gitIn(t, work, "add", "README")
-	gitIn(t, work, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "one")
-	gitIn(t, work, "push", "-q", "origin", "HEAD")
-	return repo
 }
 
 // A checkout with an origin: `revier new` in it writes a project named after
@@ -174,6 +154,27 @@ func TestOpenClonesAMissingDirectory(t *testing.T) {
 	}
 	if !strings.HasPrefix(out, "gone:") {
 		t.Errorf("open printed %q, want the workspace opened after the clone", out)
+	}
+}
+
+// The clone outlives the command's time limit, and what follows it has one of
+// its own.
+func TestACloneIsNotCutByTheCommandsTimeLimit(t *testing.T) {
+	fileScratch(t)
+	spent, cancel := context.WithTimeout(t.Context(), 0)
+	defer cancel()
+	path := filepath.Join(t.TempDir(), "gone")
+	a := &app{core: &core.Core{Ledger: ledger.File{}}}
+	after, stop, err := a.clone(spent, core.Project{Project: revier.Project{Name: "gone", Path: path, GitURL: bareRepo(t)}}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	if _, limited := after.Deadline(); after.Err() != nil || !limited {
+		t.Errorf("the context after the clone: err %v, limited %v; want a new limit", after.Err(), limited)
+	}
+	if _, err := os.Stat(filepath.Join(path, "README")); err != nil {
+		t.Errorf("no clone: %v", err)
 	}
 }
 

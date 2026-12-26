@@ -202,7 +202,7 @@ func TestARefusedAgentStartsNoClosedProject(t *testing.T) {
 		"an unknown agent":            {req: core.TabRequest{Resume: core.Resume{Agent: "nobody"}}, want: "no agent named \"nobody\""},
 		"a conversation that is gone": {req: core.TabRequest{Resume: core.Resume{Session: "pruned"}}, want: "pruned cannot be resumed"},
 		"a directory that is gone":    {req: core.TabRequest{Dir: gone}, want: "--dir " + gone + ": not a directory"},
-		"a checkout to clone":         {edit: missing("https://example.invalid/demo"), want: "its checkout " + gone + " is missing; revier open demo clones it"},
+		"a checkout to clone":         {edit: missing("https://example.invalid/demo"), want: "its checkout " + gone + " is missing"},
 		"a checkout with no git_url":  {edit: missing(""), want: "its checkout " + gone + " is missing, and the project file records no git_url"},
 		"a home that is a window": {req: core.TabRequest{Target: "home"}, edit: func(p *revier.Project) {
 			p.Targets[0].Window = &revier.Realization{Launch: []string{"code"}, Match: revier.Match{Class: "^code$"}}
@@ -229,6 +229,42 @@ func TestARefusedAgentStartsNoClosedProject(t *testing.T) {
 			}
 			if len(rt.Opened)+len(view.wm.Opened) != 0 {
 				t.Errorf("opened %v and %v, want nothing", rt.Opened, view.wm.Opened)
+			}
+		})
+	}
+}
+
+// A missing checkout is the caller's to clone, and only once nothing else
+// refuses the agent.
+func TestAMissingCheckoutIsToCloneOnlyWhenNothingElseRefuses(t *testing.T) {
+	for name, tc := range map[string]struct {
+		req    core.TabRequest
+		gitURL string
+		clone  bool
+	}{
+		"an agent that can start":     {gitURL: "https://example.invalid/demo", clone: true},
+		"no git_url":                  {},
+		"an unknown agent":            {req: core.TabRequest{Resume: core.Resume{Agent: "nobody"}}, gitURL: "https://example.invalid/demo"},
+		"a conversation that is gone": {req: core.TabRequest{Resume: core.Resume{Session: "pruned"}}, gitURL: "https://example.invalid/demo"},
+		"the focus":                   {req: core.TabRequest{Target: "home"}, gitURL: "https://example.invalid/demo"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, rt, _, _ := closedDemo(t)
+			probe := resumable()
+			probe.Gone = []revier.SessionID{"pruned"}
+			c.Probes = []revier.AgentProbe{probe}
+			raw := placeProject(t, "demo").Project
+			raw.Path, raw.GitURL = filepath.Join(t.TempDir(), "gone"), tc.gitURL
+			req := tc.req
+			req.Kind, req.Project, req.NoFocus = unshown.Kind, unshown.Project, name != "the focus"
+
+			_, err := c.PlaceTab(t.Context(), []core.Project{prepared(t, raw)}, req)
+			missing, ok := errors.AsType[core.MissingCheckout](err)
+			if err == nil || ok != tc.clone || ok && missing.Project.GitURL != tc.gitURL {
+				t.Errorf("err = %v, asks for a clone = %v; want %v", err, ok, tc.clone)
+			}
+			if len(rt.Opened) != 0 {
+				t.Errorf("opened %v, want nothing", rt.Opened)
 			}
 		})
 	}

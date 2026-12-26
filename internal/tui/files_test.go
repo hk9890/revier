@@ -508,9 +508,9 @@ func TestCtrlCQuitsAtADeleteQuestion(t *testing.T) {
 	}
 }
 
-// git makes the directory as the clone starts, so a survey during the clone
-// finds it there. A second Enter is still refused, and opens nothing in a
-// checkout that is half there, and the pane still says the clone runs.
+// Another revier that clones the same project can be done first, so a survey
+// during the clone finds the directory there. A second Enter is still refused
+// and opens nothing, and the pane still says the clone runs.
 func TestASecondEnterDuringTheCloneOpensNothing(t *testing.T) {
 	testenv.NoTools(t)
 	rt := hosttest.NewRuntime("rt")

@@ -442,7 +442,7 @@ func dropNote(projects []core.Project, name revier.ProjectName, target revier.Ta
 // footer names it: what git and revier say goes nowhere near the screen the
 // surface draws on. A failure carries git's reason in its error, and the log
 // has every clone (checkout.Ensure). One clone runs at a time: a second Enter
-// on the same project would clone into the folder the first is filling.
+// on the same project would clone it twice.
 //
 // git ends when the surface does (WithLife), or when del on the project's row
 // cancels the clone (cancelClone).
@@ -480,10 +480,10 @@ func (m Model) cancelClone() Model {
 }
 
 // stillCloning refuses what would touch the folder or the file of project
-// while its clone runs, and is nil for every other project. git fills the
-// folder from the clone's start: a target or a restore would start
-// in a checkout that is half there, and a delete, a rename or a new path
-// would leave git filling a folder that no project file names.
+// while its clone runs, and is nil for every other project. The folder is there
+// only once the clone is whole (checkout.Ensure): a target or a restore would
+// start in no checkout, and a delete, a rename or a new path would leave a
+// checkout that no project file names.
 func stillCloning(cloning, project revier.ProjectName) error {
 	if cloning == "" || project != cloning {
 		return nil

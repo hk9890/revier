@@ -16,8 +16,8 @@ import (
 )
 
 // cloningWorld is the surface over cloneable, whose clone runs: Enter started
-// it, git made its folder, and a survey has seen the folder there. Its home
-// is a runtime target on ctrl-shift-u, its editor a window on ctrl-shift-o.
+// it, another revier cloned it first, and a survey has seen the folder there.
+// Its home is a runtime target on ctrl-shift-u, its editor a window on ctrl-shift-o.
 // root is the state root, which may hold saved sessions.
 func cloningWorld(t *testing.T, root string) (*hosttest.FakeRuntime, *hosttest.Fake, tui.Model) {
 	t.Helper()
@@ -44,9 +44,9 @@ func cloningWorld(t *testing.T, root string) (*hosttest.FakeRuntime, *hosttest.F
 }
 
 // Nothing starts in the folder of a project whose clone runs, whichever way it
-// is asked for: git fills that folder, and a target would start in a checkout
-// that is half there. The footer says why.
-func TestNothingStartsInTheFolderACloneFills(t *testing.T) {
+// is asked for: it is there only once the clone is whole, and the clone's end
+// opens the project. The footer says why.
+func TestNothingStartsInAProjectWhoseCloneRuns(t *testing.T) {
 	presses := map[string]func(t *testing.T, root string) (*hosttest.FakeRuntime, *hosttest.Fake, tui.Model){
 		"a target key": func(t *testing.T, root string) (*hosttest.FakeRuntime, *hosttest.Fake, tui.Model) {
 			rt, wm, m := cloningWorld(t, root)
@@ -88,7 +88,7 @@ func TestNothingStartsInTheFolderACloneFills(t *testing.T) {
 }
 
 // The file of a project whose clone runs keeps its place and its path: a
-// delete, a rename or a new path would leave git filling a folder that no
+// delete, a rename or a new path would leave a checkout that no
 // project file names. The footer says why.
 func TestTheFileOfACloningProjectStaysAsItIs(t *testing.T) {
 	edits := map[string]func(m tui.Model) tui.Model{
