@@ -135,6 +135,13 @@ func TestARestorePlanTurnsTheGlyphOfAWorkingAgent(t *testing.T) {
 		if after := ansi.Strip(m.detail.View()); after == before {
 			t.Errorf("%T: the restore plan stood still at a spin", m.screen)
 		}
+		// A frame draws the plan as it was made: the plan reads the disk.
+		made := m.sessions.plan
+		m.sessions.plan = nil
+		if feed(spinMsg{}); m.sessions.plan != nil {
+			t.Errorf("%T: a spin made the restore plan again", m.screen)
+		}
+		m.sessions.plan = made
 	}
 
 	feed(tea.KeyPressMsg{Code: tea.KeyEscape})

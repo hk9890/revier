@@ -810,3 +810,35 @@ func TestALateAnswerToDelStillAsksAfterTheFocusCameBack(t *testing.T) {
 		t.Errorf("footer = %q after a raise, want no wait for a question that will not come", f)
 	}
 }
+
+// A pick that comes to the popup while a del waits is what the person went on to.
+func TestAPickDropsTheQuestionOfADelThatWaits(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := resize(survey(popupOf(c, projects, emptyState(t))), 150, 30)
+	m, cmd := press(m, "delete")
+	m, _ = update(m, tui.Picked(core.PopupPick{Project: "project-00"}))
+	if f := footer(m); strings.Contains(f, "waiting for") {
+		t.Errorf("footer = %q after the pick, want no wait", f)
+	}
+	if bar := barLine(run(m, cmd)); strings.Contains(bar, "Close") {
+		t.Errorf("top line = %q, want no question over the pick", bar)
+	}
+}
+
+// The wait of a close names the hosts it waits for: a window's own host too.
+func TestTheWaitForAWindowNamesItsHost(t *testing.T) {
+	_, wm, c, projects := world(t, 1)
+	wm.Add("Code", "code-project-00")
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m, _ = press(m, "alt+t")
+	for range 5 {
+		if strings.Contains(paneCursor(m), "editor") {
+			break
+		}
+		m, _ = press(m, "down")
+	}
+	m, _ = press(m, "delete")
+	if f := footer(m); !strings.Contains(f, "editor: waiting for rt and wm") {
+		t.Errorf("footer = %q, want both hosts named", f)
+	}
+}

@@ -161,7 +161,7 @@ type Model struct {
 	quitWait     time.Duration                     // how long the result of a full shutdown stays before the surface quits; a test shortens it
 	errands      int                               // the raises, presses, pastes, clicks and wheel turns so far; a go hides the popup only when none came since its own press
 	raisedAt     int                               // errands at the last press of the popup's key, a raise or a switch; a go pressed before it brings the popup back when it lands
-	acts         int                               // the errands that are no focus regained: a close asks its question only when none came since its own press
+	acts         int                               // the presses, pastes, clicks, wheel turns and picks so far; a close asks its question only when none came since its own press
 	closeAsked   closeAsk                          // the close whose survey is out, the zero one with none
 	raises       int                               // the times the popup was raised; a close a del planned before the last raise asks nothing
 	report       core.Report                       // the last survey
@@ -1107,6 +1107,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// at once, or once a survey holds it; a hidden one at its raise. The
 		// wait for the next press goes on.
 		m = m.WithPick(msg.pick)
+		m.acts++
 		cmd := m.takePick()
 		return m, tea.Batch(cmd, m.awaitSwitch())
 	case hiddenMsg:
@@ -1371,14 +1372,12 @@ func (m *Model) keep(st *state.State) {
 	m.offerUnclean()
 }
 
-// dropOffer takes the start dialog off the screen, and out of the ways back to
-// it: from the sessions screen, and from the restore confirm it opened.
+// dropOffer takes the start dialog off the screen, with the restore confirm it
+// opened, and out of the way back from the sessions screen.
 func (m *Model) dropOffer() {
 	m.sessions.back = nil
-	if m.restoreAsk.back == m.resume {
-		m.restoreAsk.back = nil
-	}
-	if m.under() == m.resume {
+	up := m.under()
+	if up == m.resume || up == m.restoreAsk && m.restoreAsk.back == m.resume {
 		m.setUnder(nil)
 	}
 }
@@ -1870,7 +1869,9 @@ func (m *Model) redrawSpin() {
 	}
 	if m.screen == m.sessions || m.screen == m.restoreAsk {
 		if m.sessions.works(m.views) {
+			m.sessions.framed = true
 			m.syncDetail()
+			m.sessions.framed = false
 		}
 		return
 	}
@@ -1901,8 +1902,8 @@ func (m *Model) redrawSpin() {
 	}
 }
 
-// startSpin starts the spinner when an agent works, or a close walk runs,
-// where somebody watches.
+// startSpin starts the spinner when something spins (anySpins), where somebody
+// watches.
 func (m *Model) startSpin() tea.Cmd {
 	if m.spinning || m.sched.hidden || m.sched.blurred || !m.anySpins() {
 		return nil

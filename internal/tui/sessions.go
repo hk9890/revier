@@ -195,6 +195,8 @@ type sessionsScreen struct {
 	restoring string          // the session a restore is walking, while it is
 	walk      walk            // what that restore has reported, and its cancel
 	outcome   sessionOutcome  // what the last save came to
+	plan      core.Restored   // the restore plan the pane showed last
+	framed    bool            // the pane is drawn for a spinner frame alone: with plan as it is, since making one reads the disk
 }
 
 func newSessionsScreen(th theme.Theme) sessionsScreen {
@@ -239,7 +241,10 @@ func (m Model) saved(msg savedMsg) (tea.Model, tea.Cmd) {
 	}
 	if msg.err == nil {
 		m.uncleanOffer = nil
-		m.dropOffer()
+		// A dialog of a shutdown newer than the save offers the newer session.
+		if msg.stored.At.After(m.resume.at) {
+			m.dropOffer()
+		}
 		m.said = "saved as session " + msg.stored.ID
 		return m, m.ended()
 	}
@@ -837,7 +842,10 @@ func (sc *sessionsScreen) detail(sf surface) string {
 		say(th.Meta, "surveying")
 	default:
 		b.WriteString(heading(th, "Restore plan", w))
-		blocks := restoreSteps(sf, s, sf.core.RestorePreview(s, core.Report{Views: sf.views}, sf.projects), w, true)
+		if !sc.framed {
+			sc.plan = sf.core.RestorePreview(s, core.Report{Views: sf.views}, sf.projects)
+		}
+		blocks := restoreSteps(sf, s, sc.plan, w, true)
 		tail := hang("", "\nEnter: restore", w, th.Meta) + "\n"
 		b.WriteString(fitPlan(th, blocks, planRoom(sf, b.String(), tail), w, false) + tail)
 	}

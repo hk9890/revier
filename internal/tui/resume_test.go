@@ -901,8 +901,8 @@ func TestEscAfterPickAnotherSessionKeepsTheOfferOfAnUncleanEnd(t *testing.T) {
 
 // A save that ends after Esc went back to the start dialog ends its offer too:
 // the dialog would restore an older session than the one just saved, and Not now
-// would set the old end aside again. The restore confirm over the dialog has the
-// same way back to it.
+// would set the old end aside again. The restore confirm over the dialog goes
+// too: the cursor under it moves to the session just saved.
 func TestASaveThatEndsUnderTheStartDialogTakesItDown(t *testing.T) {
 	root := t.TempDir()
 	uncleanEnd(t, root)
@@ -925,7 +925,6 @@ func TestASaveThatEndsUnderTheStartDialogTakesItDown(t *testing.T) {
 		// Each surface holds the screens by pointer, so one of them goes on.
 		if name == "unclean" {
 			m = run(under, saves)
-			m, _ = press(m, "esc")
 		} else {
 			m, _ = press(under, "esc")
 			m = run(m, saves)
@@ -952,5 +951,22 @@ func TestEscDoesNotGoBackToTheDialogOfAnOlderShutdown(t *testing.T) {
 	}
 	if sub := lines(survey(m))[2]; !strings.Contains(sub, "revier was shut down at 2026-09-16 09:15.") {
 		t.Errorf("subtitle = %q at the next refresh, want the newer shutdown offered", sub)
+	}
+}
+
+// A save older than the shutdown whose dialog is up leaves that dialog: what it
+// offers is newer than the save.
+func TestASaveOlderThanTheShutdownLeavesItsDialog(t *testing.T) {
+	m, _, root, _ := shutDownWorld(t)
+	for _, k := range []string{"down", "enter", "alt+s"} {
+		m, _ = press(m, k)
+	}
+	m, saves := press(m, "enter")
+	m, _ = press(m, "esc")
+	later := saved(t, root, "", 20, homeOf("project-01"))
+	shutDownAt(t, root, time.Now().Add(time.Hour), later.ID)
+	m = survey(m)
+	if m = run(m, saves); !strings.Contains(barLine(m), "Welcome back") {
+		t.Errorf("top line = %q after the older save, want the dialog kept", barLine(m))
 	}
 }

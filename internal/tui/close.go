@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -39,6 +40,7 @@ type closePlannedMsg struct {
 	windows  int                  // the open windows a project's close leaves to their applications
 	raises   int                  // Model.raises at the press
 	acts     int                  // Model.acts at the press
+	hosts    string               // the hosts its survey waits for, as the footer names them
 	agent    bool                 // alt+q on an agent row: always asks
 	silent   string               // why the host of what was to close did not answer the survey, so an empty plan is not nothing open
 	pauses   *core.PauseScope     // what alt+p on the confirm pauses, nil for none
@@ -134,8 +136,8 @@ func (m Model) planClose(asked closePlannedMsg) (tea.Model, tea.Cmd) {
 		projects = []core.Project{p}
 	}
 	c := m.core
-	asked.projects, asked.raises, asked.acts = projects, m.raises, m.acts
-	m.closeAsked = closeAsk{label: asked.label, acts: m.acts}
+	asked.projects, asked.raises, asked.acts, asked.hosts = projects, m.raises, m.acts, m.closeHosts(project, row.Target)
+	m.closeAsked = closeAsk{label: asked.label, hosts: asked.hosts, acts: m.acts}
 	return m, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), hostWait)
 		defer cancel()
@@ -153,10 +155,11 @@ func (m Model) planClose(asked closePlannedMsg) (tea.Model, tea.Cmd) {
 }
 
 // closeAsk is a close whose survey is out: what it closes, as its question
-// names it, and Model.acts at its press. Any act since ends the wait for its
+// names it, the hosts it waits for, and Model.acts at its press. Any act since ends the wait for its
 // question.
 type closeAsk struct {
 	label string
+	hosts string
 	acts  int
 }
 
@@ -166,17 +169,21 @@ func (m Model) closeWaits() string {
 	if m.closeAsked.label == "" || m.closeAsked.acts != m.acts || m.screen != nil {
 		return ""
 	}
-	rest := ": waiting for " + m.closeHost()
+	rest := ": waiting for " + m.closeAsked.hosts
 	return m.nameBeside(m.closeAsked.label, rest) + rest
 }
 
-// closeHost names the host a close waits for: the runtime, which every close
-// reads the agents from, or the window host where there is none.
-func (m Model) closeHost() string {
-	if m.core.Runtime == nil {
-		return "the window host"
+// closeHosts names the hosts a close waits for: the runtime, which every close
+// reads the agents from, and for a target of the window host that one too.
+func (m Model) closeHosts(project revier.ProjectName, target revier.TargetName) string {
+	var hosts []string
+	if m.core.Runtime != nil {
+		hosts = append(hosts, m.core.Runtime.Name())
 	}
-	return m.core.Runtime.Name()
+	if tv, _ := targetView(m.views, project, target); tv.Host != "" && !slices.Contains(hosts, tv.Host) {
+		hosts = append(hosts, tv.Host)
+	}
+	return cmp.Or(strings.Join(hosts, " and "), "the window host")
 }
 
 // nameBeside is a name in the footer beside rest, cut in its middle where the
@@ -244,7 +251,7 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 			if msg.drop {
 				kept = "deleted"
 			}
-			rest := ": not " + kept + ", as you went on before " + m.closeHost() + " answered"
+			rest := ": not " + kept + ", as you went on before " + msg.hosts + " answered"
 			m.said = m.nameBeside(msg.label, rest) + rest
 		}
 		return m, nil
