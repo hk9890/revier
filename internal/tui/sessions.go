@@ -728,7 +728,7 @@ func (sc *sessionsScreen) nameScreen(sf surface) string {
 		return sayIn(s, text, w)
 	}
 	open := len(openHere(sf))
-	_, unknown := openNow(sf.report)
+	_, unknown := openNow(sf.core, sf.report)
 	found := core.Count(open, "project") + " open at the last survey"
 	switch {
 	case open == 0 && unknown > 0:
@@ -938,7 +938,7 @@ func (sc *sessionsScreen) savePlan(sf surface) string {
 	open := openHere(sf)
 	if len(open) == 0 {
 		none := "nothing is open"
-		if _, unknown := openNow(sf.report); unknown > 0 {
+		if _, unknown := openNow(sf.core, sf.report); unknown > 0 {
 			none = openUnknown
 		}
 		b.WriteString(hang("", none, w, th.Meta) + "\n")

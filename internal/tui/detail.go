@@ -583,7 +583,7 @@ func gridHead(lead, name string, style lipgloss.Style, column nameColumn, state 
 // name too long for it keeps.
 type nameColumn struct {
 	width int
-	start bool // cut at the end, so the start stays
+	start map[string]bool // the names cut at the end, so their start stays
 }
 
 // columnOf is the column of names: as wide as the widest of them and its gap,
@@ -592,20 +592,21 @@ type nameColumn struct {
 // beside an empty half row, and a wrong name is how the wrong target closes.
 //
 // A name too long is cut in its middle, as a folded project's is: names that
-// share their start differ at the end. Where two names read the same by that
-// cut, they differ in the middle, and the cut at the end shows more of it.
+// share their start differ at the end. Names that read the same by that cut
+// differ in the middle, and are cut at the end, which shows more of it; the
+// others keep theirs.
 func columnOf(names []string, room int) nameColumn {
 	widest := 0
 	for _, name := range names {
 		widest = max(widest, lipgloss.Width(name)+1)
 	}
-	c := nameColumn{width: max(min(widest, room), detailNameWidth)}
+	c := nameColumn{width: max(min(widest, room), detailNameWidth), start: map[string]bool{}}
 	drawn := map[string]string{}
 	for _, name := range names {
-		cut := c.cut(name, c.width-1)
+		cut := elide(name, c.width-1)
 		if other, ok := drawn[cut]; ok && other != name {
-			c.start = true
-			break
+			c.start[other], c.start[name] = true, true
+			continue
 		}
 		drawn[cut] = name
 	}
@@ -613,7 +614,7 @@ func columnOf(names []string, room int) nameColumn {
 }
 
 func (c nameColumn) cut(name string, width int) string {
-	if c.start {
+	if c.start[name] {
 		return ellipsis(name, width)
 	}
 	return elide(name, width)

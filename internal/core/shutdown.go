@@ -422,6 +422,16 @@ func (c *Core) runsOnRuntime(host string) bool {
 	return c.Runtime != nil && host == c.Runtime.Name()
 }
 
+// RuntimeUnknown reports a project nothing is seen to hold, with a target of
+// the runtime, which did not answer: a save could record it and a restore could
+// find it open. A window host that did not answer leaves neither in doubt
+// (decisions/0214).
+func (c *Core) RuntimeUnknown(v revier.ProjectView) bool {
+	return !v.Held() && slices.ContainsFunc(v.Targets, func(t revier.TargetView) bool {
+		return t.Unknown != "" && c.runsOnRuntime(t.Host)
+	})
+}
+
 // CloseLast moves the steps that would end the calling process to the end of
 // the plan, so a shutdown run from a terminal of a workspace closes everything
 // else before its own terminal. Inside a step that closes a tab, the panel the

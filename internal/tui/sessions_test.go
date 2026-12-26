@@ -540,6 +540,29 @@ func TestEnterAsksBeforeARestoreWhileTheRuntimeIsSilent(t *testing.T) {
 	}
 }
 
+// A window host that does not answer leaves nothing open to doubt on the
+// sessions screen: a save and a restore act on the runtime alone, which says that
+// nothing runs. So the name step says so, and Enter restores at once.
+func TestASilentWindowHostLeavesTheSessionsScreenSure(t *testing.T) {
+	rt, wm, c, projects := world(t, 2)
+	closeAll(t, rt)
+	wm.InstancesErr = errors.New("no answer")
+	root := emptyState(t)
+	s := saved(t, root, "work", 10, homeOf("project-00"))
+	m := resize(refreshed(t, c, projects, root), 150, 30)
+	m, _ = press(m, "alt+s")
+
+	name, _ := press(m, "alt+s")
+	if view := screen(name); strings.Contains(view, "unknown") || !strings.Contains(view, "0 projects open") || !strings.Contains(pane(name), "nothing is open") {
+		t.Errorf("name step = %q, want nothing open said for sure", view)
+	}
+	m, _ = press(name, "esc")
+	m, _ = press(m, "enter")
+	if foot := footer(m); !strings.Contains(foot, "restoring "+s.ID) {
+		t.Errorf("footer = %q, want the restore running with no confirm", foot)
+	}
+}
+
 // The save button names a session and saves what is open now; the new session
 // is a row under the cursor, and the pane says what the save could not record.
 func TestTheSaveButtonSavesWhatIsOpenUnderAName(t *testing.T) {
