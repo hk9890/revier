@@ -362,17 +362,16 @@ func TestAWaitOnARuntimeThatHangsEnds(t *testing.T) {
 		if _, err := c.Agents(ctx, addressed(t, "home:1")); !errors.Is(err, core.ErrNoAnswer) {
 			t.Errorf("Agents with a short timeout = %v, want that rt does not answer", err)
 		}
-		// A listing the timeout cuts right after it was asked says nothing.
-		c.Poll = core.AgentPoll
-		ctx, cancel = context.WithTimeout(t.Context(), core.AgentPoll/2)
+		// A listing the timeout cuts before that can be a slow one.
+		ctx, cancel = context.WithTimeout(t.Context(), core.SilentAfter/2)
 		defer cancel()
 		if _, err := c.Agents(ctx, addressed(t, "home:1")); errors.Is(err, core.ErrNoAnswer) || !errors.Is(err, context.DeadlineExceeded) {
-			t.Errorf("Agents cut just after it asked = %v, want the timeout alone", err)
+			t.Errorf("Agents cut early = %v, want the timeout alone", err)
 		}
-		ctx, cancel = context.WithTimeout(t.Context(), core.AgentPoll+core.AgentPoll/2)
+		ctx, cancel = context.WithTimeout(t.Context(), core.SilentAfter/2)
 		defer cancel()
 		if _, err := c.WaitAny(ctx, agents, []revier.Status{revier.StatusIdle}); errors.Is(err, core.ErrNoAnswer) || !errors.Is(err, context.DeadlineExceeded) {
-			t.Errorf("WaitAny cut just after it asked = %v, want the timeout alone", err)
+			t.Errorf("WaitAny cut early = %v, want the timeout alone", err)
 		}
 	})
 }

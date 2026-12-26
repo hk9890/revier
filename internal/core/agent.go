@@ -42,8 +42,8 @@ var (
 	// is closed. What follows it says which.
 	ErrAgentGone = errors.New("the agent is gone")
 
-	// ErrNoAnswer means a wait, or the lookup of an agent, ended while the
-	// runtime did not answer. What follows it says why.
+	// ErrNoAnswer means a wait, or a lookup of an agent that its deadline cut,
+	// ended while the runtime did not answer. What follows it says why.
 	ErrNoAnswer = errors.New("does not answer")
 
 	// ErrNoMessage means nothing here can say what the agent said last: its
@@ -78,6 +78,10 @@ func (c *Core) pollEvery() time.Duration {
 // AwayWait is how long a wait with no deadline goes on while the runtime does
 // not answer. hc is away for less while an update restarts it.
 const AwayWait = 10 * time.Second
+
+// SilentAfter is how long a runtime has not answered when a deadline cuts its
+// listing and it counts as silent, not as slow.
+const SilentAfter = 2 * time.Second
 
 // ShellWait is how long a shell stands in a panel whose harness was not seen
 // before it is what the agent exited to, and not a wrapper's shell between two
@@ -244,7 +248,7 @@ func (c *Core) panels(ctx context.Context) (snapshot, error) {
 	}
 	asked := time.Now()
 	snap, err := c.answered(ctx, nameOf(c.Runtime))
-	if err != nil && ctx.Err() != nil && time.Since(asked) >= c.pollEvery() {
+	if err != nil && ctx.Err() != nil && time.Since(asked) >= SilentAfter {
 		return nil, c.noAnswer(err)
 	}
 	if err != nil {
@@ -549,8 +553,9 @@ func (c *Core) Wait(ctx context.Context, a Agent, until []revier.Status) (revier
 //
 // A runtime that does not answer ends no agent. The wait goes on to its
 // deadline, or for AwayWait where it has none, and is ErrNoAnswer when it ends
-// so, also when the deadline cuts a listing asked a poll or more before. A
-// runtime that cannot be used at all (revier.ErrNoRuntime) ends it at once.
+// so, also when the deadline cuts a listing and the last answer is SilentAfter
+// old. A runtime that cannot be used at all (revier.ErrNoRuntime) ends it at
+// once.
 func (c *Core) WaitAny(ctx context.Context, agents []Agent, until []revier.Status) (int, error) {
 	if i := slices.IndexFunc(agents, func(a Agent) bool { return a.Gone || slices.Contains(until, a.State.Status) }); i >= 0 {
 		return i, nil
@@ -575,12 +580,11 @@ func (c *Core) WaitAny(ctx context.Context, agents []Agent, until []revier.Statu
 			left = max(AwayWait-time.Since(answered), c.pollEvery())
 		}
 		listing, stop := context.WithTimeout(ctx, left)
-		asked := time.Now()
 		instances, err := c.listed(listing, agents...)
 		stop()
 		if ctx.Err() != nil {
 			// With instances, the runtime answered and the view did not.
-			if away == nil && instances == nil && time.Since(asked) >= c.pollEvery() {
+			if away == nil && instances == nil && time.Since(answered) >= SilentAfter {
 				away = err
 			}
 			return -1, cut()

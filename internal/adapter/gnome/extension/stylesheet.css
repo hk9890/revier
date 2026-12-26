@@ -13,9 +13,9 @@
 .revier-warning { color: #f8e45c; }
 .revier-critical { color: #ff7b63; font-weight: bold; }
 .revier-meter {
-  spacing: 6px;
-  padding: 0 8px;
-  border-radius: 9px;
+  spacing: 0.41em;
+  padding: 0 0.55em;
+  border-radius: 0.62em;
   background-color: rgba(255, 255, 255, 0.12);
 }
 .revier-meter-track {
