@@ -112,10 +112,10 @@ the Agents each keep their row while the cursor is in another section: a thin
 bar marks it, so you see which project and which agent the pane shows.
 
 Type to filter the project list or the Agents, where the cursor is. The
-Targets have no filter. The match is fuzzy, and the cursor goes to the
-project with exactly that name, else to the first row that holds the query in one
-piece. The TUI has no single-letter
-keys, so every letter goes to the query. The query matches names, not
+Targets have no filter. The match is fuzzy. In the project list, the
+cursor goes to the project with exactly that name, else to the first row that
+holds the query in one piece. The TUI has no single-letter keys, so every letter
+goes to the query. The query matches names, not
 tags: to select by tags, use the filter.
 
 | Key | Does |
