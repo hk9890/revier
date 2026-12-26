@@ -125,6 +125,7 @@ func TestTheCurtainDrawsNothingBeforeItsSizeAndState(t *testing.T) {
 	for name, m := range map[string]curtainModel{
 		"no size, no state": {main: true, th: theme.Default()},
 		"no size":           {main: true, th: theme.Default(), state: shutdown},
+		"not covering yet":  sized(curtainModel{main: true, th: theme.Default(), state: shutdown}, 10, 3),
 		"no state":          sized(curtainModel{main: true, th: theme.Default()}, 160, 40),
 	} {
 		if got := m.View().Content; got != "" {

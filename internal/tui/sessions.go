@@ -161,6 +161,7 @@ type savedMsg struct {
 	stored session.Session
 	gaps   core.SessionGaps
 	err    error
+	silent string // runtimeSilent of the save's survey, for a save that failed
 }
 
 // restoredMsg is a restore's answer.
@@ -425,7 +426,7 @@ func (sc *sessionsScreen) save(sf surface) tea.Cmd {
 		report := c.Survey(ctx, projects)
 		stored, _, gaps, err := app.SaveSession(ctx, c, root, report, name, time.Now())
 		if err != nil {
-			return savedMsg{err: err}
+			return savedMsg{err: err, silent: runtimeSilent(c, report)}
 		}
 		return savedMsg{stored: stored, gaps: gaps}
 	}
@@ -444,6 +445,9 @@ func (sc *sessionsScreen) saved(root string, th theme.Theme, msg savedMsg) error
 		// A save from this screen whose survey or write failed is an ERROR
 		// "session save" with err.
 		slog.Error("session save", "err", msg.err)
+		if msg.silent != "" {
+			return failSaid(errors.New("no session saved: " + msg.silent))
+		}
 		return fail("session save", "", msg.err)
 	}
 	err := sc.load(root, th, msg.stored.ID)
@@ -807,7 +811,7 @@ func (sc *sessionsScreen) detail(sf surface) string {
 		// line left on the screen, so a cut takes the first projects. How to
 		// stop it is the footer's.
 		b.WriteString(heading(th, "Restoring", w))
-		blocks := restoreSteps(sf, sc.walk.restored, w, false)
+		blocks := restoreSteps(sf, s, sc.walk.restored, w, false)
 		b.WriteString(fitPlan(th, blocks, sf.rows-lineCount(b.String())-2, w, true))
 		say(th.Meta, "\n"+sc.walk.now())
 	case !sf.settled.Surveyed:
@@ -815,7 +819,7 @@ func (sc *sessionsScreen) detail(sf surface) string {
 		say(th.Meta, "surveying")
 	default:
 		b.WriteString(heading(th, "Restore plan", w))
-		blocks := restoreSteps(sf, sf.core.RestorePreview(s, core.Report{Views: sf.views}, sf.projects), w, true)
+		blocks := restoreSteps(sf, s, sf.core.RestorePreview(s, core.Report{Views: sf.views}, sf.projects), w, true)
 		b.WriteString(fitPlan(th, blocks, sf.rows-lineCount(b.String())-2, w, false))
 		say(th.Meta, "\nEnter: restore")
 	}
@@ -956,14 +960,17 @@ func (sc *sessionsScreen) savePlan(sf surface) string {
 // operation the restore makes of it - start it, keep the one open, or skip it.
 // surveyed is whether the survey on the screen is newer than the steps: while
 // a restore runs it is not, so no row claims a state, and the operation alone
-// says what the step did.
-func restoreSteps(sf surface, steps core.Restored, w int, surveyed bool) []planBlock {
+// says what the step did. The name column is measured over all that the session
+// s holds, so it stands still while the restore reaches one step after another.
+func restoreSteps(sf surface, s session.Session, steps core.Restored, w int, surveyed bool) []planBlock {
 	th := sf.spun
 	var names []string
-	for _, r := range steps {
-		names = append(names, string(r.Target))
-		for _, a := range r.Resumes {
-			names = append(names, recordedHarness(a))
+	for _, p := range s.Projects {
+		for _, t := range p.Targets {
+			names = append(names, string(t.Name))
+			for _, a := range t.Agents {
+				names = append(names, recordedHarness(a.Harness))
+			}
 		}
 	}
 	column := planColumn(names, w)
@@ -1063,7 +1070,7 @@ func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i 
 	skips = i < len(r.Agents) && r.Agents[i].Skips()
 	if i < len(live) {
 		s := live[i].State
-		return planRow(th, op, recordedHarness(a),
+		return planRow(th, op, recordedHarness(a.Harness),
 			statusStyle(th, s.Status).Render(statusLabel(th, s.Status)), s.Activity, th.Path, column, w), reason == "", skips
 	}
 	// A restore keeps a running target as it is, so an agent that no longer
@@ -1083,12 +1090,12 @@ func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i 
 			text += " in " + config.ContractHome(a.Dir)
 		}
 	}
-	return planRow(th, op, recordedHarness(a), down, text, style, column, w), ok, skips
+	return planRow(th, op, recordedHarness(a.Harness), down, text, style, column, w), ok, skips
 }
 
 // recordedHarness names a recorded agent on its row: its harness, or "agent"
 // for a session that records none.
-func recordedHarness(a core.Resume) string { return cmp.Or(a.Harness, "agent") }
+func recordedHarness(harness string) string { return cmp.Or(harness, "agent") }
 
 // planColumn is the name column of a plan's rows, over the names that share
 // it.

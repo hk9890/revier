@@ -39,6 +39,7 @@ type closePlannedMsg struct {
 	windows  int                  // the open windows a project's close leaves to their applications
 	raises   int                  // Model.raises at the press
 	agent    bool                 // alt+q on an agent row: always asks
+	silent   string               // why the host of what was to close did not answer the survey, so an empty plan is not nothing open
 	pauses   *core.PauseScope     // what alt+p on the confirm pauses, nil for none
 }
 
@@ -137,6 +138,7 @@ func (m Model) planClose(asked closePlannedMsg) (tea.Model, tea.Cmd) {
 		ctx, cancel := context.WithTimeout(context.Background(), shutdownWait)
 		defer cancel()
 		r := c.Survey(ctx, projects)
+		asked.silent = closeSilent(c, r, asked)
 		if whole {
 			asked.windows = c.WindowsLeft(r, project)
 			asked.shared = c.SharedWith(r, project)
@@ -148,6 +150,29 @@ func (m Model) planClose(asked closePlannedMsg) (tea.Model, tea.Cmd) {
 	}
 }
 
+// closeSilent is why the survey r cannot say whether what a close asked for is
+// open: the host of the target did not answer it, or, for a project and for an
+// agent, the runtime did not (silentOver). It is empty where the host answered.
+func closeSilent(c *core.Core, r core.Report, asked closePlannedMsg) string {
+	if asked.row.Target != "" {
+		tv, _ := targetView(r.Views, asked.project, asked.row.Target)
+		return tv.Unknown
+	}
+	return silentOver(c, r, asked.project)
+}
+
+// silentOver is runtimeSilent for a close of the project, or of every project
+// with none named: empty too where the runtime holds no target of it, as then
+// its silence hides nothing the close would reach.
+func silentOver(c *core.Core, r core.Report, project revier.ProjectName) string {
+	if !slices.ContainsFunc(r.Views, func(v revier.ProjectView) bool {
+		return (project == "" || v.Project.Name == project) && c.RuntimeUnsaid(v)
+	}) {
+		return ""
+	}
+	return runtimeSilent(c, r)
+}
+
 // closePlanned takes the plan a del asked for. A screen opened since, a close
 // started since, a delete question open, a quit that waits, or a raise of the
 // popup since drops it, and nothing is asked: the press it answers is no longer the last. A
@@ -156,6 +181,20 @@ func (m Model) planClose(asked closePlannedMsg) (tea.Model, tea.Cmd) {
 func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 	if msg.raises != m.raises || m.screen != nil || m.shut.running || m.confirm != "" || m.quits {
 		slog.Info("close: plan dropped", "project", msg.project, "target", msg.row.Target)
+		return m, nil
+	}
+	if len(msg.plan) == 0 && msg.silent != "" {
+		// Nothing is known to be open, and nothing is known to be closed
+		// (decisions/0206): nothing closes and nothing is deleted. Logs
+		// "close: host did not answer" at Warn with project, target, empty for
+		// a project and for an agent, and err.
+		slog.Warn("close: host did not answer", "project", msg.project, "target", msg.row.Target, "err", msg.silent)
+		kept := "closed"
+		if msg.drop {
+			kept = "deleted"
+		}
+		rest := ": " + msg.silent + "; nothing was " + kept
+		m.err = errors.New(elide(msg.label, max(m.help.Width()-1-lipgloss.Width(rest), minTitleName)) + rest)
 		return m, nil
 	}
 	if len(msg.plan) == 0 && msg.drop {
@@ -200,6 +239,7 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 	*m.shut = shutdown{
 		step: shutConfirm, planned: true, planAt: time.Now(), projects: msg.projects, plan: msg.plan, pauses: msg.pauses,
 		one: true, project: msg.project, pick: msg.row, label: msg.label, drop: msg.drop, agent: msg.agent,
+		window: m.core.ClosesWindow(msg.plan),
 	}
 	m.shut.row = m.shut.startRow()
 	if confirms(msg) {
@@ -257,8 +297,11 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 	}
 	one.closed = msg.closed
 	_, open, failed := msg.closed.Counts()
+	stays := one.window && (!one.walk.cancelled || one.walk.mayAsk()) && slices.ContainsFunc(msg.closed, func(r core.CloseResult) bool { return r.Err == nil && r.Open })
 	var rest string
 	switch {
+	case stays:
+		rest = "it may ask to save; enter shows it"
 	case one.walk.cancelled && len(one.unreached()) > 0:
 		rest = one.notReached()
 	case failed > 0:
@@ -291,7 +334,7 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 		// the close's own word. The word waits for a survey that started
 		// after the close, which is asked at once: said sooner, it stood
 		// under a row that still showed the project open.
-		said := m.closeSays(one, "the close is complete")
+		said := m.closeSays(one, ": the close is complete")
 		if m.said != "" {
 			said += "; " + m.said
 		}
@@ -301,7 +344,11 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 	if one.drop {
 		rest += "; nothing deleted"
 	}
-	m.err = errors.New(m.closeSays(one, rest))
+	link := ": "
+	if stays {
+		link = " is still open: "
+	}
+	m.err = errors.New(m.closeSays(one, link+rest))
 	return m, nil
 }
 
@@ -309,15 +356,18 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 // The project's name gives way from its middle so that the sentence stays
 // whole: cut from its end, the line lost what the close came to.
 func (m Model) closeSays(one shutdown, rest string) string {
-	rest = ": " + rest
 	return one.titleIn(m.help.Width()-1-lipgloss.Width(rest)) + rest
 }
 
-// firstOpen is why the first step a close left open stayed, as ": home left
-// open: ..." after the count, so the footer says why and not only how many.
+// firstOpen is the first step a close left open and why it stayed, as ": home
+// left open: ..." after the count, so the footer says which one and not only how
+// many. The count says "still open" already.
 func firstOpen(closed core.Closed) string {
 	for _, r := range closed {
 		if r.Err == nil && (r.Open || r.Action.Leaves()) {
+			if why, still := strings.CutPrefix(r.Note(), "still open"); still {
+				return ": " + r.Name() + why
+			}
 			return ": " + r.Name() + " " + r.Note()
 		}
 	}
@@ -336,12 +386,13 @@ func (s *shutdown) title() string {
 	return s.titleIn(math.MaxInt)
 }
 
+// minTitleName is the cells a name keeps in the footer's line. With less it names
+// nothing, and the footer cuts the line's end instead, with an ellipsis.
+const minTitleName = 12
+
 // titleIn is the title in width cells, the project's name cut in its middle
-// where the whole does not fit. The name keeps minTitleName cells: with less
-// it names nothing, and the footer cuts the line's end instead, with an
-// ellipsis.
+// where the whole does not fit, to minTitleName cells at least.
 func (s *shutdown) titleIn(width int) string {
-	const minTitleName = 12
 	label := ""
 	if s.pick != (core.CloseRow{}) {
 		label = s.label + " of "

@@ -41,7 +41,8 @@ type Desktop struct {
 const atOnce = 8
 
 // Serve greets the machine on conn and answers its calls until the line ends
-// or ctx does. greeted runs once, when the greeting was right. A line that
+// or ctx does. greeted runs once, when the greeting was right, and before the
+// machine hears so: what it does next finds this side ready. A line that
 // ends is no error; a greeting that is wrong is.
 func (d *Desktop) Serve(ctx context.Context, conn net.Conn, greeted func()) error {
 	defer func() { _ = conn.Close() }()
@@ -58,11 +59,11 @@ func (d *Desktop) Serve(ctx context.Context, conn net.Conn, greeted func()) erro
 		_ = writeLine(conn, welcome{Version: Version, Err: err.Error()})
 		return err
 	}
+	greeted()
 	if err := writeLine(conn, welcome{Version: Version, Machine: d.Machine, Popup: d.Popup != nil}); err != nil {
 		return err
 	}
 	_ = conn.SetDeadline(time.Time{})
-	greeted()
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

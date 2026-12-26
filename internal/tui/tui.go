@@ -136,6 +136,7 @@ type Model struct {
 	help         help.Model
 	detail       viewport.Model
 	detailMore   bool                              // the project pane holds more below than it shows, and its last line says so
+	bodyUnder    string                            // the text under the rows (shape.under), with the blank line over it; "" for none
 	bodyMore     bool                              // the text the reader scrolls in the rows' place holds more below than the body shows, and its last line says so
 	shown        revier.ProjectName                // the project the pane holds, so a new one starts at its top
 	tkeys        map[core.Chord]revier.TargetName  // press to target name, over every project
@@ -192,6 +193,9 @@ type Model struct {
 	// It comes from targetKeys with the vocabulary, because the footer asks
 	// it for every target of every row it draws.
 	tdeclared map[core.Chord]bool
+
+	// heard is what each host said of each project at its last answer (recall).
+	heard map[revier.ProjectName]revier.ProjectView
 
 	targets []revier.Target // the shared targets, typed, as config.toml holds them
 
@@ -432,7 +436,7 @@ func (m *Model) reloadViews() {
 			added = append(added, p)
 		}
 	}
-	m.views = sorted(append(m.known(m.views), m.core.Unsurveyed(added)...))
+	m.views = m.sorted(append(m.known(m.views), m.core.Unsurveyed(added)...))
 	m.reload()
 }
 
@@ -755,7 +759,13 @@ func (m Model) Survey() tea.Cmd {
 
 // show puts the last survey on the screen.
 func (m *Model) show() {
-	m.views = sorted(m.known(m.uncovered(m.report.Views)))
+	views := m.known(m.uncovered(m.report.Views))
+	heard := make(map[revier.ProjectName]revier.ProjectView, len(views))
+	for _, v := range views {
+		heard[v.Project.Name] = m.recall(v)
+	}
+	m.heard = heard
+	m.views = m.sorted(views)
 	m.reload()
 }
 
@@ -1205,6 +1215,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.planned(msg)
 	case shutdownMsg:
 		return m.shutDown(msg)
+	case asksMsg:
+		return m, nil
 	case shutQuitMsg:
 		return m.shutQuit()
 	case closePlannedMsg:
@@ -1389,15 +1401,16 @@ func (m *Model) takeState() {
 // running ones, and otherwise keeps config order, so rows move only when a
 // project starts, stops or an agent's state changes. Running above stopped is the picker's order
 // (os_list_json.py sorts on it too): with ninety projects the handful that are
-// open are what a search is almost always for.
-func sorted(views []revier.ProjectView) []revier.ProjectView {
+// open are what a search is almost always for. A project keeps its place while
+// a host of it does not answer (recall).
+func (m Model) sorted(views []revier.ProjectView) []revier.ProjectView {
 	type row struct {
 		view revier.ProjectView
 		need int
 	}
 	rows := make([]row, len(views))
 	for i, v := range views {
-		rows[i] = row{v, need(v)}
+		rows[i] = row{v, need(m.recall(v))}
 	}
 	slices.SortStableFunc(rows, func(a, b row) int { return a.need - b.need })
 	out := make([]revier.ProjectView, len(rows))

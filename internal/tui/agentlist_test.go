@@ -12,6 +12,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/theme"
+	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -689,5 +690,121 @@ func TestAnEmptyAgentListsPaneSaysHowAgentsGetThere(t *testing.T) {
 	m = switched(resize(m, 120, 24))
 	if p := strings.Join(strings.Fields(pane(m)), " "); !strings.Contains(p, "Enter on a project in the project list opens it, and its agents show here.") {
 		t.Errorf("pane = %q, want the way an agent gets on the list", p)
+	}
+}
+
+// fourIdle is the agent list over four projects with an agent at rest each, and
+// the cursor on the third.
+func fourIdle(t *testing.T) (tui.Model, *hosttest.FakeRuntime) {
+	t.Helper()
+	var agents []listed
+	for _, name := range []string{"alpha", "beta", "gamma", "omega"} {
+		agents = append(agents, listed{project: name, status: revier.StatusIdle, on: "work of " + name})
+	}
+	m, rt, _ := listedWorld(t, 140, 30, agents...)
+	m = downs(m, 2)
+	if row := selectedRow(t, m); !strings.Contains(row, "work of gamma") {
+		t.Fatalf("selected %q, want the third agent", row)
+	}
+	return m, rt
+}
+
+// A runtime that misses one survey, or several, closes no agent: the cursor is
+// on the agent it was on once the runtime answers, so del closes that one.
+func TestTheCursorIsOnItsAgentAfterTheRuntimeWasSilent(t *testing.T) {
+	m, rt := fourIdle(t)
+	m = silence(silence(m, rt), rt)
+	m, _ = press(m, "down") // no row to move on
+	m = survey(m)
+	if row := selectedRow(t, m); !strings.Contains(row, "work of gamma") {
+		t.Fatalf("selected %q once the runtime answers, want the agent selected before", row)
+	}
+	m, cmd := press(m, "delete")
+	_, cmd = deliver(m, cmd)
+	runAll(cmd)
+	if !slices.Equal(rt.ClosedPanels, []revier.PanelID{"3"}) {
+		t.Errorf("closed panels = %v, want the third agent's", rt.ClosedPanels)
+	}
+}
+
+// An agent that ended while the runtime was silent hands the cursor to the row
+// that took its place, as one that ends between two answers does.
+func TestAnAgentThatEndedInASilenceHandsTheCursorToItsNeighbour(t *testing.T) {
+	m, rt := fourIdle(t)
+	m = silence(m, rt)
+	in, err := rt.Instances(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt.Remove(in[2].Ref)
+	m = survey(m)
+	if row := selectedRow(t, m); !strings.Contains(row, "work of omega") {
+		t.Errorf("selected %q, want the agent after the one that ended", row)
+	}
+}
+
+// A list opened while the runtime is silent opens on its row once the runtime
+// answers, also after a key that had no row to act on, and so does a query typed
+// meanwhile: neither had an agent to stay on.
+func TestAListWithNoAgentYetOpensOnItsRowAfterASilence(t *testing.T) {
+	agents := []listed{
+		{project: "alpha", status: revier.StatusWorking, on: "work of alpha"},
+		{project: "beta", status: revier.StatusIdle, on: "work of beta"},
+	}
+	m, rt, _ := listedSurface(t, 140, 30, agents...)
+	m, _ = press(switched(silence(m, rt)), "down")
+	if row := selectedRow(t, survey(m)); !strings.Contains(row, "work of beta") {
+		t.Errorf("selected %q, want the agent at rest", row)
+	}
+
+	// The agent it was on when it was last open is no choice of this opening.
+	m, rt, _ = listedWorld(t, 140, 30, agents...)
+	m, _ = press(m, "up")
+	m = switched(silence(switched(m), rt))
+	m, _ = press(m, "down")
+	if row := selectedRow(t, survey(m)); !strings.Contains(row, "work of beta") {
+		t.Errorf("selected %q in a list opened again in a silence, want the agent at rest", row)
+	}
+
+	m, rt, _ = listedWorld(t, 140, 30, agents...)
+	m, _ = press(m, "up")
+	m = typeInto(silence(m, rt), "work")
+	if row := selectedRow(t, survey(m)); !strings.Contains(row, "work of beta") {
+		t.Errorf("selected %q with a query typed in the silence, want the match most worth a look", row)
+	}
+}
+
+// A silence of the runtime does not scroll the list: every row is back in its
+// place once the runtime answers.
+func TestASilenceLeavesTheAgentListScrolledAsItWas(t *testing.T) {
+	var agents []listed
+	for i := range 30 {
+		agents = append(agents, listed{project: fmt.Sprintf("project-%02d", i), status: revier.StatusIdle, on: fmt.Sprintf("work %02d", i)})
+	}
+	m, rt, _ := listedWorld(t, 60, 20, agents...)
+	m = downs(m, 20)
+	for range 3 {
+		m, _ = press(m, "up")
+	}
+	before := listedRows(m)
+	if m = survey(silence(m, rt)); !slices.Equal(listedRows(m), before) {
+		t.Errorf("rows = %q, want %q", listedRows(m), before)
+	}
+}
+
+// A query typed while the runtime is silent chooses the agent that it chooses
+// while the runtime answers: a whole match before a done agent that holds the
+// letters apart.
+func TestAQueryTypedInASilenceChoosesAsAnyQuery(t *testing.T) {
+	m, rt, _ := listedWorld(t, 140, 30,
+		listed{project: "alpha", status: revier.StatusBlocked, on: "fix api"},
+		listed{project: "beta", status: revier.StatusDone, on: "a pretty icon"})
+	if row := selectedRow(t, typeInto(m, "api")); !strings.Contains(row, "fix api") {
+		t.Fatalf("selected %q, want the whole match", row)
+	}
+	m = switched(switched(m))
+	m = survey(typeInto(silence(m, rt), "api"))
+	if row := selectedRow(t, m); !strings.Contains(row, "fix api") {
+		t.Errorf("selected %q after a query in the silence, want the whole match", row)
 	}
 }

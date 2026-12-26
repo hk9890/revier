@@ -68,7 +68,7 @@ type machineCheck struct {
 func (c machineCheck) state(th theme.Theme) (string, lipgloss.Style) {
 	switch {
 	case c.self:
-		return "this machine", th.NameDim
+		return thisMachine, th.NameDim
 	case !c.answered:
 		return "checking…", th.NameDim
 	case errors.Is(c.err, revier.ErrNoRevier):
@@ -460,9 +460,10 @@ func (s *machinesScreen) list() *list.Model {
 // inside it.
 func (s *machinesScreen) noMachines() bool { return !s.adds && len(s.hosts.Items()) == 0 }
 
-// shape is the rows in view, with the pane beside them.
+// shape is the rows in view, with the pane beside them, or what a row has no
+// room for under them.
 func (s *machinesScreen) shape() shape {
-	return shape{pane: s.detail, list: s.list(), height: 1}
+	return shape{pane: s.detail, list: s.list(), height: 1, under: s.under}
 }
 
 // header is the bar on the machines, and the title over the ssh hosts. The
@@ -557,10 +558,40 @@ func (s *machinesScreen) detail(sf surface) string {
 		return out + th.Meta.Render(ellipsis("Enter: back to its projects", w)) + "\n"
 	}
 	if it.check.differs() {
-		out += line("", "differs from this machine ("+build.Version+")", th.Warning)
+		out += line("", differs(), th.Warning)
 	}
 	if it.check.err != nil {
 		out += line("Reason", it.check.err.Error(), th.Meta)
 	}
 	return out + th.Meta.Render(ellipsis("Enter: show it here", w)) + "\n"
 }
+
+// under is why the machine under the cursor gave no version, or that it runs
+// another one than this machine: what its row does not say. It is empty and not
+// nil for any other row, whose machine can still answer or be asked again.
+func (s *machinesScreen) under(sf surface) []string {
+	if s.adds {
+		return nil
+	}
+	lines := []string{}
+	it, ok := s.other()
+	if !ok {
+		return lines
+	}
+	text, style := "", sf.theme.Meta
+	switch {
+	case it.check.err != nil:
+		text = it.check.err.Error()
+	case it.check.differs():
+		text, style = it.host+": "+differs(), sf.theme.Warning
+	default:
+		return lines
+	}
+	for _, line := range wrap(text, sf.list-1) {
+		lines = append(lines, style.Render(line))
+	}
+	return lines
+}
+
+// differs is what a machine with another version is told apart by.
+func differs() string { return "differs from " + thisMachine + " (" + build.Version + ")" }

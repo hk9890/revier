@@ -83,13 +83,13 @@ func screenBar(buttons []paneButton) []barAction {
 	return out
 }
 
-// barLead is what stands on the bar before the buttons: the name of the
-// screen, where a screen has buttons of its own, then the modifier every key
+// barLead is what stands on the bar before the buttons: the machine's name and
+// that of the screen, where a screen has buttons of its own, then the modifier every key
 // shares (barModifier).
 func (m Model) barLead() string {
 	lead := m.machineLead()
-	if h := m.header(); len(h.buttons) > 0 {
-		lead = " " + m.theme.Header.Render(h.title) + "  "
+	if len(m.header().buttons) > 0 {
+		lead = m.titled() + "  "
 	}
 	if modifier := m.barModifier(); modifier != "" {
 		if lead == "" {
@@ -171,9 +171,11 @@ func (m Model) barTurned() bool {
 	return len(pages) > 1 && m.barTurn%len(pages) != 0
 }
 
-// turnBar is the burger: the bar shows its next page.
+// turnBar is the burger: the bar shows its next page, and a click as fast as a
+// double click's second turns the next (replaced).
 func (m Model) turnBar() (tea.Model, tea.Cmd) {
 	m.barTurn = (m.barTurn + 1) % len(m.barPages())
+	m.sclick.page = m.barTurn
 	return m, nil
 }
 

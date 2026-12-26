@@ -806,3 +806,25 @@ func TestAClickOnTheShutdownConfirmHoldsItsScroll(t *testing.T) {
 		t.Errorf("rows = %q after a click, want the top of the confirm still in view", short)
 	}
 }
+
+// With a runtime that does not answer, the confirm does not say that nothing is
+// open, and closes nothing. The next answer brings the plan.
+func TestAShutdownWhileTheRuntimeIsSilentClaimsNothing(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	rt.SetInstancesErr(errors.New("socket timed out"))
+	m = run(press(m, "alt+q"))
+	for range 2 {
+		if s := oneLine(m); strings.Contains(strings.ToLower(s), "nothing to close") || strings.Count(s, "rt does not answer, so what is open is unknown") != 2 {
+			t.Errorf("confirm:\n%s\nwant that rt does not answer, in the body and in the pane", screen(m))
+		}
+		if f := footer(m); strings.Contains(f, "enter") || strings.Contains(pane(m), "saved first") {
+			t.Errorf("footer = %q, pane = %q, want no enter and no save", f, pane(m))
+		}
+		m = survey(m)
+	}
+	rt.SetInstancesErr(nil)
+	if s := oneLine(survey(m)); strings.Contains(s, "does not answer") || !strings.Contains(s, "Only its agents") {
+		t.Errorf("confirm once rt answers:\n%s\nwant its choices", s)
+	}
+}

@@ -29,9 +29,9 @@ func TestTheAgentListFiltersAndHandsBackWithNoRootModel(t *testing.T) {
 	th := theme.Default()
 	sf := surface{theme: th, spun: th, keys: newKeyMap(), list: 60, pane: 40, page: 5}
 	al := newAgentScreen(th)
-	al.reload(agentItems(views, core.Filter{}, nil, nil, time.Now()))
-	if it, ok := al.selected(); !ok || it.project.Name != "alpha" {
-		t.Fatalf("selected = %+v, want the working agent, which the list puts first", it)
+	al.reload(agentItems(views, core.Filter{}, nil, nil, time.Now()), false, 0)
+	if it, ok := al.selected(); !ok || it.project.Name != "beta" {
+		t.Fatalf("selected = %+v, want the agent that waits, which a list with no agent to stay on opens on", it)
 	}
 	if got := al.totals(); got[revier.StatusWorking] != 1 || got[revier.StatusBlocked] != 1 {
 		t.Errorf("totals = %v, want one agent in each state", got)
