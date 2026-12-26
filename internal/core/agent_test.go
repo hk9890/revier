@@ -12,6 +12,7 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -280,8 +281,8 @@ func TestAWaitOnARuntimeThatStaysAwayEnds(t *testing.T) {
 		timeout, want time.Duration
 		says          string
 	}{
-		"with a timeout": {timeout: time.Minute, want: time.Minute, says: "deadline"},
-		"with none":      {want: core.AwayWait, says: "rt does not answer: no core running"},
+		"with a timeout": {timeout: time.Minute, want: time.Minute, says: "rt does not answer"},
+		"with none":      {want: core.AwayWait, says: "rt does not answer"},
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			c, rt := agentCore(agentPanel("1", "busy"), agentPanel("2", "busy"))
@@ -298,13 +299,78 @@ func TestAWaitOnARuntimeThatStaysAwayEnds(t *testing.T) {
 			}
 			start := time.Now()
 			_, err = c.WaitAny(ctx, agents, []revier.Status{revier.StatusIdle})
-			if err == nil || !strings.Contains(err.Error(), tc.says) || agents[0].Gone {
+			if err == nil || !strings.Contains(err.Error(), tc.says) || !strings.Contains(err.Error(), "no core running") || agents[0].Gone {
 				t.Errorf("%s: WaitAny = %v with %+v; want %q and no agent gone", name, err, agents, tc.says)
 			}
 			if took := time.Since(start).Round(time.Second); took != tc.want {
 				t.Errorf("%s: the wait took %s, want %s", name, took, tc.want)
 			}
 		})
+	}
+}
+
+// wedged is a runtime that takes a listing and does not answer it for an hour.
+type wedged struct{ *hosttest.FakeRuntime }
+
+func (w wedged) Instances(ctx context.Context) ([]revier.Instance, error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(time.Hour):
+		return nil, errors.New("an hour with no answer")
+	}
+}
+
+// A listing that is never answered holds neither the lookup nor the wait for
+// good where they have no timeout, and a timeout says why.
+func TestAWaitOnARuntimeThatHangsEnds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, rt := agentCore(agentPanel("1", "busy"))
+		agents, err := c.Agents(t.Context(), addressed(t, "home:1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Runtime = wedged{rt}
+		for name, call := range map[string]func() error{
+			"Agents": func() error { _, err := c.Agents(t.Context(), addressed(t, "home:1")); return err },
+			"WaitAny": func() error {
+				_, err := c.WaitAny(t.Context(), agents, []revier.Status{revier.StatusIdle})
+				return err
+			},
+		} {
+			start := time.Now()
+			if err := call(); !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("%s = %v, want the end of its listing", name, err)
+			}
+			if took := time.Since(start).Round(time.Second); took != core.AwayWait {
+				t.Errorf("%s took %s, want %s", name, took, core.AwayWait)
+			}
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+		if _, err := c.WaitAny(ctx, agents, []revier.Status{revier.StatusIdle}); err == nil || !strings.Contains(err.Error(), "rt does not answer") {
+			t.Errorf("WaitAny with a timeout = %v, want that rt does not answer", err)
+		}
+	})
+}
+
+// An outage in a wait is one line in the log, and its end another.
+func TestAWaitLogsAnOutageOnce(t *testing.T) {
+	c, rt := agentCore(agentPanel("1", "busy"))
+	agents, err := c.Agents(t.Context(), addressed(t, "home:1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Runtime = &restarting{FakeRuntime: rt, listed: true, away: 5}
+	onListing(rt, 2, func() { rt.Retitle("1", "idle") })
+	logged := testenv.CaptureLog(t)
+	if _, err := c.WaitAny(t.Context(), agents, []revier.Status{revier.StatusIdle}); err != nil {
+		t.Fatal(err)
+	}
+	for _, msg := range []string{`"msg":"instances"`, `"msg":"instances: recovered"`} {
+		if n := strings.Count(logged.String(), msg); n != 1 {
+			t.Errorf("%d lines with %s, want 1:\n%s", n, msg, logged.String())
+		}
 	}
 }
 

@@ -100,11 +100,12 @@ With several agents, wait ends on the first that reaches the status and
 prints its address, as you gave it, in front of the status. Where several
 match at once, that is the first in the order you gave. An agent that ends or
 whose tab closes during the wait ends it as "<address> gone", with exit
-status 0. One whose program had ended before gives the same, at once. An
-address that names no listed panel is an error for all. A timeout names every
-agent with its status.
-While hc does not answer, as when an update restarts it, wait goes on until
-its timeout. Without --timeout it fails after 10 seconds of that.
+status 0. One whose program had ended before gives the same, at once, when you
+give its whole address, <project>:<target>:<panel>. An address that names no
+listed panel is an error for all. A timeout names every agent with its status.
+While hc does not answer, as when an update restarts it, a wait that runs
+already goes on until its timeout, and without --timeout it fails after 10
+seconds of that. A wait that starts while hc is away fails.
 
 prompt types one line and submits it, and returns once an agent at rest has
 started on it, so
@@ -227,6 +228,9 @@ func agentWait(out io.Writer, args []string, open func(context.Context, io.Write
 	defer cancel()
 	if len(pos) > 1 {
 		agents, i, err := waitForAny(ctx, out, open, pos, statuses)
+		if errors.Is(err, core.ErrNoAnswer) && ctx.Err() != nil {
+			return fmt.Errorf("%w after %gs waiting for one of these to be %s: %s: %w", errWaitTimeout, *timeout, *until, strings.Join(pos, ", "), err)
+		}
 		if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			last := make([]string, len(pos))
 			for j, address := range pos {
@@ -249,7 +253,7 @@ func agentWait(out io.Writer, args []string, open func(context.Context, io.Write
 	}
 	state, err := waitFor(ctx, out, open, pos[0], statuses)
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		if errors.Is(err, core.ErrNotAgent) {
+		if errors.Is(err, core.ErrNotAgent) || errors.Is(err, core.ErrNoAnswer) {
 			return fmt.Errorf("%w after %gs waiting for %s to be %s: %w", errWaitTimeout, *timeout, pos[0], *until, err)
 		}
 		return fmt.Errorf("%w after %gs waiting for %s to be %s; it is %s", errWaitTimeout, *timeout, pos[0], *until, state.Status)

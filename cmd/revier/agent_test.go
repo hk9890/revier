@@ -377,6 +377,24 @@ func TestAgentWaitOnAnAgentThatEndedBefore(t *testing.T) {
 	}
 }
 
+// A timeout while the runtime does not answer says so, and not the status it
+// read before.
+func TestAgentWaitTimesOutSayingTheRuntimeDoesNotAnswer(t *testing.T) {
+	for _, addresses := range [][]string{{"demo:home:1"}, {"demo:home:1", "demo:home:2"}} {
+		rt, open := severalAgents(t, "busy", "busy")
+		listings := 0
+		rt.OnInstances = func() {
+			if listings++; listings == 2 {
+				rt.SetInstancesErr(errors.New("connection reset"))
+			}
+		}
+		err := agentWait(io.Discard, append(addresses, "--until", "idle", "--timeout", "0.3"), open)
+		if !errors.Is(err, errWaitTimeout) || !strings.Contains(err.Error(), "hc does not answer") || !strings.Contains(err.Error(), "connection reset") || strings.Contains(err.Error(), "working") {
+			t.Errorf("wait on %v = %v, want the timeout with the runtime's error alone", addresses, err)
+		}
+	}
+}
+
 // An address that names no agent at the start is an error, although another
 // agent matches already.
 func TestAgentWaitOnSeveralRefusesAnAddressThatNamesNoAgent(t *testing.T) {

@@ -114,10 +114,12 @@ named agents, both name the default agent, the one that runs no named agent.
   once, that is the first in your order, so leave out an agent that is
   already at rest. An agent that ends or whose tab closes during the wait
   gives `gone` in place of a state, and `wait` exits `0`. An agent whose
-  program had ended before gives `gone` at once. An address that names no
+  program had ended before gives `gone` at once, when you give its whole
+  address, such as `shop:agent:8`. An address that names no
   listed panel fails the whole `wait`. `--json` adds the `address`.
-- While hc does not answer, as when an update restarts it, `wait` goes on
-  until its `--timeout`. Without `--timeout` it fails after 10 seconds of that.
+- While hc does not answer, as when an update restarts it, a `wait` that runs
+  already goes on until its `--timeout`, and without `--timeout` it fails after
+  10 seconds of that. A `wait` that starts while hc is away fails.
 - `read` needs a harness whose conversation revier can read, which today is
   Claude Code. `--screen` works for every harness. For an agent that
   ended, give the whole address, `shop:agent:8`: it prints what the agent left

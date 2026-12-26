@@ -3,7 +3,9 @@ package programstatus_test
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/hk9890/revier/internal/adapter/programstatus"
@@ -416,6 +418,61 @@ func TestAWaitOutlastsTheProgramsBeforeTheHarness(t *testing.T) {
 		if state, err := c.Wait(ctx, agents[0], []revier.Status{tc.until}); errors.Is(err, core.ErrAgentGone) != tc.gone || state.Status != revier.StatusWorking {
 			t.Errorf("%s: Wait = %+v, %v; want gone %v, last working", name, state, err, tc.gone)
 		}
+	}
+}
+
+// waitFrom finds the agent in panel 1 with the first program in it, and waits
+// while the others follow, each a second after the one before. It says how long
+// the wait took.
+func waitFrom(t *testing.T, until revier.Status, first revier.Panel, then ...revier.Panel) (core.Agent, time.Duration) {
+	t.Helper()
+	rt := hosttest.NewRuntime("hc")
+	rt.Add("session:demo", "", first)
+	c := newCore(rt, rt)
+	agents, err := c.Agents(t.Context(), []core.Addressed{{Project: demo(), Addr: "home:1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	var fed sync.WaitGroup
+	defer fed.Wait()
+	fed.Go(func() {
+		for _, p := range then {
+			time.Sleep(time.Second)
+			rt.Replace(p)
+		}
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	if _, err := c.WaitAny(ctx, agents, []revier.Status{until}); err != nil {
+		t.Errorf("WaitAny = %v with %+v", err, agents)
+	}
+	return agents[0], time.Since(start).Round(time.Second)
+}
+
+// What runs in an agent panel before its harness is seen can be a wrapper's
+// tool, also where the wait finds it running already, or a harness that sends
+// no records. The shell after it is the end only once it stays.
+func TestAShellAfterAProgramThatSentNoRecordIsTheEndOnceItStays(t *testing.T) {
+	shell := agentPanel(panel(revier.PanelShell, "sh"))
+	tool := agentPanel(panel(revier.PanelTool, "mise"))
+	codex := agentPanel(panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "working", App: "codex"}))
+	for name, tc := range map[string]struct {
+		first revier.Panel
+		then  []revier.Panel
+		gone  bool
+		took  time.Duration
+	}{
+		"a tool runs at the lookup, then the harness": {tool, []revier.Panel{shell, codex}, false, 2 * time.Second},
+		"two tools, then the harness":                 {shell, []revier.Panel{tool, shell, tool, shell, codex}, false, 5 * time.Second},
+		"a harness with no records exits":             {tool, []revier.Panel{shell}, true, 11 * time.Second},
+		"one that started in the wait exits":          {shell, []revier.Panel{tool, shell}, true, 12 * time.Second},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			if a, took := waitFrom(t, revier.StatusWorking, tc.first, tc.then...); a.Gone != tc.gone || took != tc.took {
+				t.Errorf("%s: gone %v after %s with %+v; want gone %v after %s", name, a.Gone, took, a, tc.gone, tc.took)
+			}
+		})
 	}
 }
 
