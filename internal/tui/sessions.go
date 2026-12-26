@@ -243,7 +243,8 @@ func (m Model) saved(msg savedMsg) (tea.Model, tea.Cmd) {
 		m.uncleanOffer = nil
 		// A dialog of a shutdown newer than the save offers the newer session.
 		if msg.stored.At.After(m.resume.at) {
-			m.dropOffer()
+			// An Enter on its way for the dialog must open no project.
+			m.dropOffer(m.sessions)
 		}
 		m.said = "saved as session " + msg.stored.ID
 		return m, m.ended()
@@ -749,7 +750,7 @@ func (sc *sessionsScreen) nameScreen(sf surface) string {
 	found := core.Count(len(saves), "project") + " open at the last survey"
 	switch {
 	case len(saves) == 0:
-		found = noneToSave(unknown)
+		found = noneToSave(sf, unknown)
 	case unknown > 0:
 		found += fmt.Sprintf(", %d unknown", unknown)
 	}
@@ -774,8 +775,11 @@ func toSave(sf surface) (saves []revier.ProjectName, unknown int) {
 
 // noneToSave is what the name step says with no project seen open to save, and
 // unknown of them that could be.
-func noneToSave(unknown int) string {
-	if unknown > 0 {
+func noneToSave(sf surface, unknown int) string {
+	switch {
+	case !sf.settled.Surveyed:
+		return "surveying what is open now"
+	case unknown > 0:
 		return "what is open now is unknown"
 	}
 	return "nothing is open to save"
@@ -991,7 +995,7 @@ func (sc *sessionsScreen) savePlan(sf surface) string {
 	b.WriteString(heading(th, "Saves", w))
 	saves, unknown := toSave(sf)
 	if len(saves) == 0 {
-		b.WriteString(hang("", noneToSave(unknown), w, th.Meta) + "\n")
+		b.WriteString(hang("", noneToSave(sf, unknown), w, th.Meta) + "\n")
 	}
 	for _, name := range saves {
 		b.WriteString(hang("", ellipsis(string(name), w), w, th.ProjectName) + "\n")

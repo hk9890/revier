@@ -124,7 +124,7 @@ func (p *pauseScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		res.then = goes{to: p.back}
 	case !p.asking && key.Matches(msg, sf.keys.Up) && p.offered(sf):
 		p.row, p.reading = max(p.row-1, 0), false
-	case !p.asking && key.Matches(msg, sf.keys.Down):
+	case !p.asking && key.Matches(msg, sf.keys.Down) && p.offered(sf):
 		p.row, p.reading = min(p.row+1, pauseCancelRow), false
 	case !p.asking && key.Matches(msg, sf.keys.Enter):
 		return p.enter(sf)

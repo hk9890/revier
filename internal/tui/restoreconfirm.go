@@ -115,16 +115,28 @@ func (r *restoreConfirm) header(sf surface) header {
 	return header{title: "Restore", subtitle: " " + sf.theme.Meta.Render(r.question(sf))}
 }
 
-// question names the session, and says what is open now. A name too long for
-// the line is cut: what is open is why the confirm asks, and the pane has the
-// name whole.
+// question names the session, and says what is open now.
 func (r *restoreConfirm) question(sf surface) string {
-	it, _ := r.sessions.list.SelectedItem().(sessionItem)
-	const ask = "Restore "
-	rest := "?" + r.openNow(sf)
+	name, rest := r.name(sf)
+	return restoreAsks + name + rest
+}
+
+const restoreAsks = "Restore "
+
+// name is the session's name as the question has it, and what the question says
+// after it. A name too long for the line is cut: what is open is why the confirm
+// asks, and the pane, or the body where there is none, has the name whole.
+func (r *restoreConfirm) name(sf surface) (name, rest string) {
+	rest = "?" + r.openNow(sf)
 	// The line has a space at its start, and ends a column short of the pane.
-	room := sf.list - 2 - lipgloss.Width(ask+rest)
-	return ask + ellipsis(sessionTitle(it.session), max(room, minTitleName)) + rest
+	room := sf.list - 2 - lipgloss.Width(restoreAsks+rest)
+	return ellipsis(r.title(), max(room, minTitleName)), rest
+}
+
+// title is the session's own name, else its id.
+func (r *restoreConfirm) title() string {
+	it, _ := r.sessions.list.SelectedItem().(sessionItem)
+	return sessionTitle(it.session)
 }
 
 // openNow is how many projects are open now, as far as the last survey could
@@ -148,11 +160,15 @@ func (r *restoreConfirm) openNow(sf surface) string {
 	return said + "."
 }
 
-// body is the choices, and that nothing closes.
+// body is the choices, the session's name where the question cut it and no pane
+// has it, and that nothing closes.
 func (r *restoreConfirm) body(sf surface) bodyText {
 	th, w := sf.theme, sf.list
-	return bodyText{text: r.choices.draw(sf, "", []string{"Restore", "Cancel"}, r.row, -1) + "\n\n" +
-		sayIn(th.Meta, "Nothing closes: the projects open now that the session does not hold stay open.", w)}
+	text := r.choices.draw(sf, "", []string{"Restore", "Cancel"}, r.row, -1) + "\n\n"
+	if name, _ := r.name(sf); sf.pane <= 0 && name != r.title() {
+		text += sayIn(th.ProjectName, r.title(), w) + "\n"
+	}
+	return bodyText{text: text + sayIn(th.Meta, "Nothing closes: the projects open now that the session does not hold stay open.", w)}
 }
 
 // mouse is a click on a choice, which puts the cursor on it, and the second one

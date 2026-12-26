@@ -932,8 +932,12 @@ func TestASaveThatEndsUnderTheStartDialogTakesItDown(t *testing.T) {
 				t.Errorf("%s: footer = %q, want the session", name, f)
 			}
 		}
-		if bar := barLine(m); !strings.Contains(bar, "sessions s") {
-			t.Errorf("%s: top line = %q after the save, want the project list", name, bar)
+		// An Enter on its way for the dialog must open no project.
+		if bar := barLine(m); !strings.Contains(bar, "Sessions") {
+			t.Errorf("%s: top line = %q after the save, want the sessions screen", name, bar)
+		}
+		if m, _ = press(m, "esc"); !strings.Contains(barLine(m), "sessions s") {
+			t.Errorf("%s: top line = %q after Esc, want the project list", name, barLine(m))
 		}
 	}
 }

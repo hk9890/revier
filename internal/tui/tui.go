@@ -1364,7 +1364,7 @@ func (m *Model) keep(st *state.State) {
 	// The offer ends with its record, wherever its dialog stands. One that a newer
 	// shutdown replaced comes up as a new one does, on the plain surface.
 	if sd := st.ShutDown; m.resume.ended(st) || sd == nil && !m.resume.unclean || sd != nil && !sd.At.Equal(m.resume.at) {
-		m.dropOffer()
+		m.dropOffer(nil)
 	}
 	if m.uncleanOffer != nil && m.uncleanOffer.ended(st) {
 		m.uncleanOffer = nil
@@ -1378,13 +1378,14 @@ func (m *Model) keep(st *state.State) {
 	m.offerUnclean()
 }
 
-// dropOffer takes the start dialog off the screen, with the restore confirm it
-// opened, and out of the way back from the sessions screen.
-func (m *Model) dropOffer() {
+// dropOffer puts the screen to in the place of the start dialog, or of the restore
+// confirm it opened, and takes the dialog out of the way back from the sessions
+// screen.
+func (m *Model) dropOffer(to screen) {
 	m.sessions.back = nil
 	up := m.under()
 	if up == m.resume || up == m.restoreAsk && m.restoreAsk.back == m.resume {
-		m.setUnder(nil)
+		m.setUnder(to)
 	}
 }
 

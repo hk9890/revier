@@ -352,6 +352,19 @@ func TestAPauseWhileTheRuntimeIsSilentClaimsNoAgentIsGone(t *testing.T) {
 	}
 }
 
+// ↓ scrolls a plan that asks no agent, as ↑ does: the cursor has no row to go to.
+func TestDownScrollsAPauseThatAsksNothing(t *testing.T) {
+	m, rt := pauseWorld(t, "agent idle", "agent idle", "agent idle", "agent idle", "agent idle", "agent idle")
+	rt.Retitle("1", "agent idle")
+	m, _ = press(survey(resize(m, 80, 12)), "alt+p")
+	m, _ = press(m, "pgdown")
+	at := strings.Join(rows(m), "\n")
+	m, _ = press(m, "up")
+	if m, _ = press(m, "down"); strings.Join(rows(m), "\n") != at {
+		t.Errorf("rows = %q after ↑ and ↓, want the plan where it was: %q", rows(m), at)
+	}
+}
+
 // On a terminal too short for the choices, the one the cursor is on stays in
 // view over the line that says more is below.
 func TestAShortPauseConfirmKeepsItsCursorInView(t *testing.T) {
@@ -364,8 +377,8 @@ func TestAShortPauseConfirmKeepsItsCursorInView(t *testing.T) {
 				if k != "" {
 					m, _ = press(m, k)
 				}
-				// Up scrolls a plan that locks the cursor on Cancel.
-				scrolls := k == "pgdown" || k == "up" && title == "agent idle"
+				// Every key scrolls a plan that locks the cursor on Cancel.
+				scrolls := k == "pgdown" || k != "" && title == "agent idle"
 				if body := strings.Join(rows(m), "\n"); !scrolls && !strings.Contains(body, theme.Default().Glyphs.Cursor) {
 					t.Errorf("height %d, %s, press %d %q: rows = %q, want the cursor in them", h, title, i, k, body)
 				}

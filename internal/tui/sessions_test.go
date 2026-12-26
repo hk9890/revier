@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/session"
@@ -785,6 +786,13 @@ func TestTheNameStepLeavesOutAProjectOnlyAWindowHolds(t *testing.T) {
 		t.Errorf("name step = %q, pane = %q, want nothing open to save", s, p)
 	}
 
+	// Before the first survey nothing is known of what is open.
+	first := tui.NewWithoutWaits(c, projects, emptyState(t), configHome(), &config.Config{}, time.Second, theme.Default(), "").StaticCursors()
+	naming = step(step(resize(first, 150, 30), "alt+s"), "alt+s")
+	if s, p := listColumn(naming), pane(naming); strings.Contains(s+p, "nothing is open") || !strings.Contains(s, "surveying") || !strings.Contains(p, "surveying") {
+		t.Errorf("name step = %q, pane = %q before the first survey, want it surveying", s, p)
+	}
+
 	// Whether its workspace runs too is unknown while the runtime is silent.
 	naming = step(step(silence(m, rt), "alt+s"), "alt+s")
 	if s := oneLine(naming); strings.Contains(s, "nothing is open") || !strings.Contains(s, "what is open now is unknown") {
@@ -808,6 +816,25 @@ func TestAKeyClearsTheErrorOnTheConfirmsAndTheNameStep(t *testing.T) {
 			if f := footer(step(m, k)); strings.Contains(f, "boom") || !strings.Contains(f, "esc back") {
 				t.Errorf("%s: footer = %q after %s, want the keys back", name, f, k)
 			}
+		}
+	}
+}
+
+// With no pane to hold it, a session name cut in the question stands whole under
+// the choices: two long names can share the part that is left.
+func TestANarrowRestoreConfirmHasACutNameWhole(t *testing.T) {
+	const name = "before the upgrade of the build machines and of the runners to 26.10"
+	_, _, c, projects := world(t, 2)
+	for w, below := range map[int]bool{140: false, 80: true, 60: true} {
+		for _, called := range []string{name, "short"} {
+			root := emptyState(t)
+			saved(t, root, called, 10, homeOf("project-00"))
+			m := step(step(resize(refreshed(t, c, projects, root), w, 24), "alt+s"), "enter")
+			_, under, _ := strings.Cut(strings.Join(strings.Fields(listColumn(m)), " "), "Cancel")
+			if got := strings.Contains(under, called); got != (below && called == name) {
+				t.Errorf("at %d columns the confirm says %q under its choices, want %q there: %v", w, under, called, !got)
+			}
+			fits(t, m, w)
 		}
 	}
 }

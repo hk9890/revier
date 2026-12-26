@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -136,7 +135,7 @@ func (m Model) planClose(asked closePlannedMsg) (tea.Model, tea.Cmd) {
 		projects = []core.Project{p}
 	}
 	c := m.core
-	asked.projects, asked.raises, asked.acts, asked.hosts = projects, m.raises, m.acts, m.closeHosts(project, row.Target)
+	asked.projects, asked.raises, asked.acts, asked.hosts = projects, m.raises, m.acts, m.closeHosts()
 	m.closeAsked = closeAsk{label: asked.label, hosts: asked.hosts, acts: m.acts}
 	return m, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), hostWait)
@@ -155,35 +154,36 @@ func (m Model) planClose(asked closePlannedMsg) (tea.Model, tea.Cmd) {
 }
 
 // closeAsk is a close whose survey is out: what it closes, as its question
-// names it, the hosts it waits for, and Model.acts at its press. Any act since ends the wait for its
-// question.
+// names it, the hosts it waits for, and Model.acts at its press. Any act since
+// drops its question.
 type closeAsk struct {
 	label string
 	hosts string
 	acts  int
 }
 
-// closeWaits is the footer's line while a close waits for its survey and the
-// person did nothing since the press, and empty otherwise.
+// closeWaits is the footer's line while a close waits for its survey, and empty
+// with none that does. The close can still run once the person went on, so the
+// line stays, under what a later press came to.
 func (m Model) closeWaits() string {
-	if m.closeAsked.label == "" || m.closeAsked.acts != m.acts || m.screen != nil {
+	later := m.closeAsked.acts != m.acts && (m.err != nil || m.said != "")
+	if m.closeAsked.label == "" || m.screen != nil || later {
 		return ""
 	}
 	rest := ": waiting for " + m.closeAsked.hosts
 	return m.nameBeside(m.closeAsked.label, rest) + rest
 }
 
-// closeHosts names the hosts a close waits for: the runtime, which every close
-// reads the agents from, and for a target of the window host that one too.
-func (m Model) closeHosts(project revier.ProjectName, target revier.TargetName) string {
+// closeHosts names the hosts a close waits for: its survey lists every host.
+func (m Model) closeHosts() string {
 	var hosts []string
 	if m.core.Runtime != nil {
 		hosts = append(hosts, m.core.Runtime.Name())
 	}
-	if tv, _ := targetView(m.views, project, target); tv.Host != "" && !slices.Contains(hosts, tv.Host) {
-		hosts = append(hosts, tv.Host)
+	if m.core.Window != nil {
+		hosts = append(hosts, m.core.Window.Name())
 	}
-	return cmp.Or(strings.Join(hosts, " and "), "the window host")
+	return strings.Join(hosts, " and ")
 }
 
 // nameBeside is a name in the footer beside rest, cut in its middle where the

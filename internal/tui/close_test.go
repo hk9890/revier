@@ -735,14 +735,20 @@ func TestDelSaysThatItWaitsForTheRuntime(t *testing.T) {
 	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 	for name, from := range map[string]tui.Model{"answering": m, "silent": silence(m, rt)} {
 		asked, cmd := press(from, "delete")
-		if f := footer(asked); !strings.Contains(f, "project-01: waiting for rt") {
+		if f := footer(asked); !strings.Contains(f, "project-01: waiting for rt and wm") {
 			t.Errorf("%s: footer = %q, want the wait said", name, f)
 		}
 		if f := footer(run(asked, cmd)); strings.Contains(f, "waiting for rt") {
 			t.Errorf("%s: footer = %q after the answer, want the wait gone", name, f)
 		}
-		if f := footer(step(asked, "down")); strings.Contains(f, "waiting for rt") {
-			t.Errorf("%s: footer = %q after a key, want the wait gone", name, f)
+		// The close can still run, so a key takes the word away no more than the
+		// close: only what that key came to stands over it.
+		on, _ := press(asked, "down")
+		if f := footer(on); !strings.Contains(f, "project-01: waiting for rt") {
+			t.Errorf("%s: footer = %q after a key, want the wait still said", name, f)
+		}
+		if f := footer(on.WithErr(errors.New("boom"))); !strings.Contains(f, "boom") {
+			t.Errorf("%s: footer = %q, want the error of the key", name, f)
 		}
 	}
 }
@@ -762,7 +768,7 @@ func TestALateAnswerToDelAsksNothingOnceThePersonWentOn(t *testing.T) {
 			if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 				t.Errorf("%s, %s: top line = %q, want no question", key, name, bar)
 			}
-			if f := footer(m); !strings.Contains(f, "project-01: not "+kept+", as you went on before rt answered") {
+			if f := footer(m); !strings.Contains(f, "project-01: not "+kept+", as you went on before rt and wm answered") {
 				t.Errorf("%s, %s: footer = %q, want it said that nothing was %s", key, name, f, kept)
 			}
 			if len(rt.Closed) != 0 {
@@ -817,28 +823,7 @@ func TestAPickDropsTheQuestionOfADelThatWaits(t *testing.T) {
 	m := resize(survey(popupOf(c, projects, emptyState(t))), 150, 30)
 	m, cmd := press(m, "delete")
 	m, _ = update(m, tui.Picked(core.PopupPick{Project: "project-00"}))
-	if f := footer(m); strings.Contains(f, "waiting for") {
-		t.Errorf("footer = %q after the pick, want no wait", f)
-	}
 	if bar := barLine(run(m, cmd)); strings.Contains(bar, "Close") {
 		t.Errorf("top line = %q, want no question over the pick", bar)
-	}
-}
-
-// The wait of a close names the hosts it waits for: a window's own host too.
-func TestTheWaitForAWindowNamesItsHost(t *testing.T) {
-	_, wm, c, projects := world(t, 1)
-	wm.Add("Code", "code-project-00")
-	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
-	m, _ = press(m, "alt+t")
-	for range 5 {
-		if strings.Contains(paneCursor(m), "editor") {
-			break
-		}
-		m, _ = press(m, "down")
-	}
-	m, _ = press(m, "delete")
-	if f := footer(m); !strings.Contains(f, "editor: waiting for rt and wm") {
-		t.Errorf("footer = %q, want both hosts named", f)
 	}
 }
