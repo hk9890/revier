@@ -35,10 +35,10 @@ func TestA256Or16ColourTerminalGetsTheIndexRevierAlwaysDrew(t *testing.T) {
 		{"Meta", func(th Theme) color.Color { return th.Meta.GetForeground() }},
 	}
 	for flavour, want := range map[string][]pair{
-		"catppuccin-mocha":     {{103, 12}, {146, 12}, {236, none}, {59, 8}, {189, 13}, {183, 13}, {211, 9}, {223, 11}, {117, 14}, {146, 12}},
-		"catppuccin-macchiato": {{103, 12}, {146, 12}, {237, none}, {59, 8}, {189, 13}, {183, 13}, {210, 9}, {223, 11}, {116, 14}, {146, 12}},
-		"catppuccin-frappe":    {{103, 12}, {146, 12}, {238, none}, {59, 8}, {189, 13}, {182, 13}, {174, 9}, {186, 11}, {116, 14}, {146, 12}},
-		"catppuccin-latte":     {{60, 12}, {60, 12}, {254, none}, {188, none}, {59, 8}, {99, 12}, {161, 9}, {95, 3}, {38, 6}, {60, 12}},
+		"catppuccin-mocha":     {{103, 12}, {146, 12}, {236, none}, {237, 8}, {189, 13}, {183, 13}, {211, 9}, {223, 11}, {117, 14}, {146, 12}},
+		"catppuccin-macchiato": {{103, 12}, {146, 12}, {237, none}, {238, 8}, {189, 13}, {183, 13}, {210, 9}, {223, 11}, {116, 14}, {146, 12}},
+		"catppuccin-frappe":    {{103, 12}, {146, 12}, {238, none}, {239, 8}, {189, 13}, {182, 13}, {174, 9}, {186, 11}, {116, 14}, {146, 12}},
+		"catppuccin-latte":     {{60, 12}, {60, 12}, {254, none}, {188, none}, {59, 8}, {99, 12}, {161, 9}, {95, 3}, {67, 6}, {60, 12}},
 	} {
 		th, err := Lookup(flavour, DefaultGlyphs)
 		if err != nil {
@@ -388,7 +388,8 @@ func luminance(col color.Color) float64 {
 
 // The row under the pointer is marked, and not as the selected row is, in any
 // flavour and any profile: which of the two Enter means must be readable. In
-// the dark flavours its band is the darker one.
+// the dark flavours its band is the darker one. With no colour to tell it by, it
+// is underlined.
 func TestTheRowUnderThePointerDoesNotLookSelected(t *testing.T) {
 	for _, name := range Themes() {
 		th, err := Lookup(name, DefaultGlyphs)
@@ -415,21 +416,31 @@ func TestTheRowUnderThePointerDoesNotLookSelected(t *testing.T) {
 				}
 			}
 		}
+		if in := th.In(colorprofile.ASCII); !in.OnHover(in.ProjectName).GetUnderline() || in.OnSelection(in.ProjectName).GetUnderline() {
+			t.Errorf("%s with no colour: the row under the pointer is not told apart by an underline", name)
+		}
 	}
 }
 
 // The selected row is the one being read: its path has no less contrast with
-// the band than the path of another row has with the background.
+// the band than the path of another row has with the background. In 256 colours
+// latte's falls short of it: its lifted text is no darker than its path there.
 func TestTheSelectedRowReadsAsWellAsTheOthers(t *testing.T) {
 	for _, name := range Themes() {
 		th, err := Lookup(name, DefaultGlyphs)
 		if err != nil {
 			t.Fatal(err)
 		}
-		path := th.OnSelection(th.Path)
-		on, off := contrast(path.GetForeground(), path.GetBackground()), contrast(th.Path.GetForeground(), lipgloss.Color(flavors[name].Base().Hex))
-		if on < off {
-			t.Errorf("%s: a path has a contrast of %.2f on the selected row and %.2f on another", name, on, off)
+		for _, p := range []colorprofile.Profile{colorprofile.TrueColor, colorprofile.ANSI256} {
+			if name == "catppuccin-latte" && p == colorprofile.ANSI256 {
+				continue
+			}
+			in := th.In(p)
+			path := in.OnSelection(in.Path)
+			on, off := contrast(path.GetForeground(), path.GetBackground()), contrast(in.Path.GetForeground(), lipgloss.Color(flavors[name].Base().Hex))
+			if on < off {
+				t.Errorf("%s in %v: a path has a contrast of %.2f on the selected row and %.2f on another", name, p, on, off)
+			}
 		}
 	}
 }
@@ -449,6 +460,14 @@ func TestLattesColoursReadAsWellAsAPath(t *testing.T) {
 	} {
 		if got := contrast(s.GetForeground(), base); got < least {
 			t.Errorf("%s has a contrast of %.2f, want a path's %.2f at least", role, got, least)
+		}
+	}
+	// 256 colours have no such colours that are not a grey: no accent there is
+	// left as pale as the flavour's own.
+	in := th.In(colorprofile.ANSI256)
+	for role, s := range map[string]lipgloss.Style{"Warning": in.Warning, "Idle": in.Idle, "Done": in.Done, "Working": in.Working, "Match": in.Match} {
+		if got := contrast(s.GetForeground(), base); got < 3 {
+			t.Errorf("%s in 256 colours has a contrast of %.2f, want 3 at least", role, got)
 		}
 	}
 }
