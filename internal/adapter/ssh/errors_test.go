@@ -2,6 +2,8 @@ package ssh_test
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -21,9 +23,9 @@ func TestClassifyNamesTheCauseAndTheRemedy(t *testing.T) {
 		{"changed host key", "@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed.", "not the one this machine knows", status255},
 		{"auth", "user@desk: Permission denied (publickey,password).", "key auth", status255},
 		{"dns", "ssh: Could not resolve hostname nope: Name or service not known", "does not resolve", status255},
-		{"timeout", "ssh: connect to host x port 22: Connection timed out", "no answer on port 22", status255},
-		{"timeout on macos", "ssh: connect to host x port 22: Operation timed out", "no answer on port 22", status255},
-		{"refused", "ssh: connect to host x port 22: Connection refused", "nothing is listening", status255},
+		{"timeout", "ssh: connect to host router port 22: Connection timed out", "no answer on port 22", status255},
+		{"timeout on macos", "ssh: connect to host router port 22: Operation timed out", "no answer on port 22", status255},
+		{"refused", "ssh: connect to host router port 22: Connection refused", "nothing is listening", status255},
 		{"git host", "Invalid command: revier list --json\n  You appear to be using ssh to clone a git:// URL.", "git host", exitStatus(1)},
 		{"git host that says so", "You've successfully authenticated, but GitHub does not provide shell access.", "git host", exitStatus(1)},
 	} {
@@ -40,19 +42,27 @@ func TestClassifyNamesTheCauseAndTheRemedy(t *testing.T) {
 }
 
 // The port is the one ssh tried, which `~/.ssh/config` can set, and none where
-// ssh names none, as behind a jump host. One of the jump host names that host.
+// ssh names none, as behind a jump host. Where ssh tried another host than the
+// machine, as a jump host, the reason names that host.
 func TestClassifyNamesThePortSshTried(t *testing.T) {
-	for stderr, want := range map[string]string{
-		"ssh: connect to host x port 22: Connection refused":                                                             "router: nothing is listening on port 22",
-		"ssh: connect to host x port 2222: Connection refused":                                                           "router: nothing is listening on port 2222",
-		"ssh: connect to host x port 2222: Connection timed out":                                                         "router: no answer on port 2222",
-		"ssh: connect to host x port 2222: Operation timed out":                                                          "router: no answer on port 2222",
-		"ssh: connect to host Jump.example.com port 2222: Connection timed out\nConnection closed by UNKNOWN port 65535": "router: no answer on port 2222 of jump.example.com",
-		"channel 0: open failed: connect failed: Connection refused":                                                     "router: nothing is listening",
-		"channel 0: open failed: connect failed: Connection timed out":                                                   "router: no answer",
+	sshConfig := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(sshConfig, []byte("Host router\n  HostName 192.0.2.7\nHost *.lan\n  HostName %h.example.com\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("REVIER_SSH_CONFIG", sshConfig)
+	for _, tc := range []struct{ host, stderr, want string }{
+		{"router", "ssh: connect to host 192.0.2.7 port 22: Connection refused", "nothing is listening on port 22"},
+		{"router", "ssh: connect to host 192.0.2.7 port 2222: Connection refused", "nothing is listening on port 2222"},
+		{"router", "ssh: connect to host 192.0.2.7 port 2222: Connection timed out", "no answer on port 2222"},
+		{"router", "ssh: connect to host 192.0.2.7 port 2222: Operation timed out", "no answer on port 2222"},
+		{"me@Box", "ssh: connect to host box port 2222: Connection refused", "nothing is listening on port 2222"},
+		{"nas.lan", "ssh: connect to host nas.lan.example.com port 2222: Connection refused", "nothing is listening on port 2222"},
+		{"router", "ssh: connect to host Jump.example.com port 2222: Connection refused", "nothing is listening on port 2222 of jump.example.com"},
+		{"router", "channel 0: open failed: connect failed: Connection refused", "nothing is listening"},
+		{"router", "channel 0: open failed: connect failed: Connection timed out", "no answer"},
 	} {
-		if got := ssh.Classify("router", nil, stderr, exitStatus(255)).Error(); got != want {
-			t.Errorf("classify of %q = %q, want %q", stderr, got, want)
+		if got := ssh.Classify(tc.host, nil, tc.stderr, exitStatus(255)).Error(); got != tc.host+": "+tc.want {
+			t.Errorf("classify of %q for %s = %q, want %q", tc.stderr, tc.host, got, tc.want)
 		}
 	}
 }
@@ -128,7 +138,7 @@ func TestClassifyDoesNotReadTheRemotesWordsAsSshsOwn(t *testing.T) {
 // Only a shell that found no revier is revier.ErrNoRevier: a machine that
 // does not answer is not one that answers with no revier.
 func TestClassifyIsNoRevierOnlyWhereTheShellFoundNone(t *testing.T) {
-	err := ssh.Classify("box", []string{"revier", "version"}, "ssh: connect to host x port 22: Connection refused", exitStatus(255))
+	err := ssh.Classify("box", []string{"revier", "version"}, "ssh: connect to host box port 22: Connection refused", exitStatus(255))
 	if errors.Is(err, revier.ErrNoRevier) {
 		t.Errorf("classify = %v, want a refused connection not to be revier.ErrNoRevier", err)
 	}

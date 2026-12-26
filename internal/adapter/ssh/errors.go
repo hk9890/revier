@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/hk9890/revier/internal/sshconfig"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -48,10 +49,8 @@ var sshReasons = []struct{ match, say string }{
 }
 
 // triedPort is ssh's own words, in lower case, for the host and the port it could
-// not connect to, and jumped the ones it adds where that host is a jump host.
+// not connect to.
 var triedPort = regexp.MustCompile(`connect to host (\S+) port (\d+):`)
-
-const jumped = "closed by unknown port"
 
 // shellReasons are what the machine at the other end says when it answers but
 // runs nothing: a git host, which has a shell that takes git and no more.
@@ -68,7 +67,7 @@ func classify(ctx context.Context, host string, args []string, stderr string, er
 	low := strings.ToLower(msg)
 	if status(err) == sshStatus {
 		if say, ok := match(sshReasons, low); ok {
-			return reason(host, withPort(say, low))
+			return reason(host, withPort(host, say, low))
 		}
 	}
 	if say, ok := match(shellReasons, low); ok {
@@ -89,17 +88,36 @@ func classify(ctx context.Context, host string, args []string, stderr string, er
 	return errors.New(host + ": " + strings.Join(args, " ") + ": " + oneLine(msg))
 }
 
-// withPort puts the port ssh tried into a reason, with the jump host where it is
-// that one's, and leaves it out where ssh named none, as behind a jump host.
-func withPort(say, low string) string {
+// withPort puts the port ssh tried into a reason, with the host where that is
+// another one, such as a jump host, and leaves it out where ssh named none, as
+// behind a jump host.
+func withPort(host, say, low string) string {
 	tried := triedPort.FindStringSubmatch(low)
 	switch {
 	case tried == nil:
 		return strings.ReplaceAll(say, " on port PORT", "")
-	case strings.Contains(low, jumped):
+	case !isMachine(tried[1], host):
 		return strings.ReplaceAll(say, "PORT", tried[2]+" of "+tried[1])
 	}
 	return strings.ReplaceAll(say, "PORT", tried[2])
+}
+
+// isMachine reports whether the host ssh tried, in lower case, is the machine the
+// user calls host, by that name or by the one the ssh configuration gives it.
+func isMachine(tried, host string) bool {
+	host = strings.ToLower(host[strings.LastIndex(host, "@")+1:])
+	if tried == host {
+		return true
+	}
+	path, err := sshconfig.Path()
+	if err != nil {
+		return false
+	}
+	file, err := sshconfig.Read(path)
+	if err != nil {
+		return false
+	}
+	return tried == strings.ToLower(strings.ReplaceAll(file.HostName(host), "%h", host))
 }
 
 func match(reasons []struct{ match, say string }, low string) (string, bool) {
