@@ -115,9 +115,9 @@ func helpSections(sf surface) []helpSection {
 		}},
 		{title: "Agents", entries: []helpEntry{
 			{key: "enter", desc: "go to the agent's tab"},
-			{key: k.Close.Help().Key, desc: "close the agent: the tab agent new opened, or in a tab the workspace declares its panel alone; asks first when it works or waits for an answer"},
+			{key: k.Close.Help().Key, desc: "close the agent, with its whole tab when \"revier agent new\" opened that tab, else its panel alone; asks first when it works or waits for an answer"},
 			{key: k.Pause.Help().Key, desc: "pause the agent, after a confirm"},
-			{key: k.Shutdown.Help().Key, desc: "close the agent: the tab agent new opened, or in a tab the workspace declares its panel alone, after a confirm"},
+			{key: k.Shutdown.Help().Key, desc: "close the agent, with its whole tab when \"revier agent new\" opened that tab, else its panel alone; always asks first"},
 			{key: "type", desc: "filter the agents"},
 			{key: "esc", desc: barBack + "clear the filter, or back to the projects"},
 		}},
@@ -131,9 +131,9 @@ func helpSections(sf surface) []helpSection {
 		{title: "Agent list", entries: []helpEntry{
 			{key: switchKey(sf.popup, sf.ui), desc: "switch between the projects and the agents of every project"},
 			{key: "enter", desc: "go to the agent's tab"},
-			{key: k.Close.Help().Key, desc: "close the agent: the tab agent new opened, or in a tab the workspace declares its panel alone; asks first when it works or waits for an answer"},
+			{key: k.Close.Help().Key, desc: "close the agent, with its whole tab when \"revier agent new\" opened that tab, else its panel alone; asks first when it works or waits for an answer"},
 			{key: k.Pause.Help().Key, desc: "pause the agent, after a confirm; the pause button in the pane does the same"},
-			{key: k.Shutdown.Help().Key, desc: "close the agent: the tab agent new opened, or in a tab the workspace declares its panel alone, after a confirm; the close button in the pane does the same"},
+			{key: k.Shutdown.Help().Key, desc: "close the agent, with its whole tab when \"revier agent new\" opened that tab, else its panel alone; always asks first; the close button in the pane does the same"},
 			{key: "type", desc: "filter the agents, by what each is on and by its project"},
 			{key: "wheel", desc: "over the agent's screen, scroll back through it"},
 			{key: "esc", desc: barBack + "clear the filter, or " + leaveWord(sf.popup)},
