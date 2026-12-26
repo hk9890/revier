@@ -352,7 +352,7 @@ func TestDoneIsNeitherAWarningNorWorking(t *testing.T) {
 }
 
 // A stale status is told from a fresh one in every profile: where the two
-// greys are one colour, it is faint.
+// greys are one colour, or the terminal shows none, it is faint.
 func TestAStaleStatusDiffersFromAFreshOne(t *testing.T) {
 	for _, name := range Themes() {
 		th, err := Lookup(name, DefaultGlyphs)
@@ -364,6 +364,12 @@ func TestAStaleStatusDiffersFromAFreshOne(t *testing.T) {
 			if sameColor(in.Stale.GetForeground(), in.Help.GetForeground()) && !in.Stale.GetFaint() {
 				t.Errorf("%s in %v: a stale status is drawn as a fresh one", name, p)
 			}
+		}
+		if !th.In(colorprofile.ASCII).Stale.GetFaint() {
+			t.Errorf("%s with no colour: a stale status is drawn as a fresh one", name)
+		}
+		if th.Stale.GetFaint() {
+			t.Errorf("%s in true colour: a stale status is faint, want its own grey alone", name)
 		}
 	}
 }

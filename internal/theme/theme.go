@@ -59,7 +59,7 @@ type Theme struct {
 	Warning     lipgloss.Style // a status its command says is near a limit, a cache in its last 20 minutes, the mark of a warning line in the logs, and a remote machine's revier version that differs from this machine's
 	Border      lipgloss.Style // pane separators, and the part of the curtain's progress bar still to do
 	Help        lipgloss.Style // every key hint: the legend, a button's key, a target key; also a status segment its command gives no level, the separator between two segments, the build version, and the curtain's button once the walk is cancelled
-	Stale       lipgloss.Style // a status whose command failed since it last answered: a step under a key hint
+	Stale       lipgloss.Style // a status whose command failed since it last answered: a step under a key hint, and faint where the terminal does not show that step
 	Frame       lipgloss.Style // the block the whole surface is rendered in
 	Outside     lipgloss.Style // the name of a project the tag filter hides, on a row that shows because an agent there waits for the user, or because the surface wrote it or starts on it
 
@@ -293,8 +293,8 @@ func Lookup(name, glyphs string) (Theme, error) {
 // that falls on a grey keeps the flavour's own colour, except an agent in a
 // turn, whose blue falls on the greys in 16 colours and so takes the
 // terminal's own blue; a grey that falls on an accent is not lifted, and a
-// stale status that falls on a key hint is drawn faint, so each still reads
-// as what it is.
+// stale status that falls on a key hint, as it does where the terminal shows
+// no colour, is drawn faint, so each still reads as what it is.
 //
 // A missing path is yellow, not red: on a machine that has a third of the
 // checkouts, red on every third row drowned out the red that means an agent
@@ -329,7 +329,7 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 	}
 	step := func(i int) catppuccin.Color { return ladder[min(i, len(ladder)-1)] }
 	stale := fg(step(first - 1))
-	if sameColor(c(step(first-1)), c(step(first))) {
+	if p == colorprofile.ASCII || sameColor(c(step(first-1)), c(step(first))) {
 		stale = fg(step(first)).Faint(true)
 	}
 	// In 16 colours every Catppuccin blue falls on bright blue, the slot the
