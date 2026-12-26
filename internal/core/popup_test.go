@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
@@ -253,6 +254,58 @@ func TestPopupLaunchesAndPlacesByTheWorkarea(t *testing.T) {
 		if !slices.Equal(wm.Focuses, []revier.TargetRef{ref}) {
 			t.Errorf("width %d: focuses = %v, want the new popup", tc.width, wm.Focuses)
 		}
+	}
+}
+
+// A press that comes while another launches the popup waits for it: it opens no
+// second popup, and is the second press of the key, which switches the list.
+func TestAPressDuringALaunchOpensNoSecondPopup(t *testing.T) {
+	wm := hosttest.New("wm")
+	wm.Detached = true
+	surface := &hosttest.FakePopupSurface{Starting: 2}
+	c := &core.Core{Window: wm, Ledger: &hosttest.FakeLedger{}, PopupSurface: surface}
+	second := make(chan error, 1)
+
+	_, err := c.Popup(t.Context(), func(ctx context.Context) []string {
+		go func() {
+			_, err := c.Popup(ctx, popupArgv)
+			second <- err
+		}()
+		// Time for a press that does not wait to list the windows.
+		time.Sleep(50 * time.Millisecond)
+		return popupArgv(ctx)
+	})
+	if err := errors.Join(err, <-second); err != nil {
+		t.Fatalf("Popup: %v", err)
+	}
+	if len(wm.Opened) != 1 || !slices.Equal(surface.Told, []core.PopupMessage{core.PopupSwitch{}}) {
+		t.Errorf("opened %d popups and told %v, want one popup and one switch", len(wm.Opened), surface.Told)
+	}
+	if surface.Starting != 0 {
+		t.Error("the launch let the next press go before its surface listened")
+	}
+}
+
+// A press before that hangs, as a launch whose window never comes does, holds
+// the key no longer than PopupHoldWait.
+func TestAPressDoesNotWaitOutAnotherThatHangs(t *testing.T) {
+	was := core.PopupHoldWait
+	core.PopupHoldWait = 20 * time.Millisecond
+	t.Cleanup(func() { core.PopupHoldWait = was })
+	wm := hosttest.New("wm")
+	open := wm.Add("revier", core.PopupClass)
+	l := &hosttest.FakeLedger{}
+	release, err := l.HoldPopup(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+
+	if _, err := (&core.Core{Window: wm, Ledger: l}).Popup(t.Context(), popupArgv); err != nil {
+		t.Fatalf("Popup: %v", err)
+	}
+	if !slices.Equal(wm.Focuses, []revier.TargetRef{open}) {
+		t.Errorf("focuses = %v, want the popup raised", wm.Focuses)
 	}
 }
 

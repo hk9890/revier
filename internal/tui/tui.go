@@ -582,13 +582,79 @@ func (m *Model) clearForRaise() {
 // The desktop hides the popup by its overlay rule, when another window takes
 // the focus. hiddenByDesktop logs "popup: hidden by the desktop", with no
 // field of its own, at the focus a press gives the popup it raised from
-// minimized, or at a survey, listed since the last blur or focus, that lists
+// minimized, at a switch over the socket that comes before that focus is
+// reported, or at a survey, listed since the last blur or focus, that lists
 // the popup minimized while it has no focus. Until then the popup surveys
 // every blurredRefresh, ten seconds, unless a launch is coming up, and records
 // what it saw. A popup that does not takesHide logs no such line.
 func (m *Model) hiddenByDesktop() {
 	slog.Info("popup: hidden by the desktop")
 	m.sched.hide()
+}
+
+// focused is the focus on the surface. pressed is a raise of the popup from
+// minimized by its key, which raises it as after Esc, whatever hid it: wctl
+// tells of no hide.
+func (m Model) focused(pressed bool) (tea.Model, tea.Cmd) {
+	if pressed && m.takesHide() {
+		m.hiddenByDesktop()
+	}
+	over := m.raisedOver
+	m.raisedOver = ""
+	raised, aged := m.sched.focus()
+	// The popup stays on the machine it showed until the person leaves it.
+	if m.popup && (raised || pressed) && m.keepsRedial() {
+		return m, m.goTo(m.redial)
+	}
+	// A raise, also of a popup still on the screen, is the next errand.
+	// A raise by the key, of a hidden popup or one the press found
+	// minimized, is the user asking for the popup back.
+	m.errands++
+	if raised || pressed {
+		m.raisedAt = m.errands
+	}
+	// The raise: the files again, then one survey, then the chain as
+	// before. A chain still running while hidden goes on by itself.
+	if raised {
+		// The surface opens on the projects, a raise included: the press
+		// that raises it is the one that opened it, on the project of the
+		// window it was pressed over. A press that picked
+		// an agent or a project opens on it, below (takePick). A
+		// delete, or a close a del planned, still asked from before the
+		// hide is not asked again, nor once a plan still out lands.
+		m.agents.shown = false
+		m.clearForRaise()
+		m.raises++
+		m.confirm, m.ctarget = "", ""
+		if m.shut.one && !m.shut.running {
+			m.shut.leave().apply(&m)
+		}
+		m.offerResume()
+		m.mirror.restart()
+		m.mirror.held = true
+		// The project a raise opens on is listed whatever the filter
+		// says until a raise opens on another, so a popup kept open
+		// all day lists no more than one such project.
+		if _, ok := m.project(over); ok && m.pick.IsZero() {
+			m.raisedOn = over
+			m.openOn(over)
+		}
+		// A pick the press told the popup before the raise is shown over
+		// what the raise cleared.
+		return m, tea.Batch(m.reloadFiles(), m.takePick())
+	}
+	if !aged {
+		return m, nil
+	}
+	// The focus is back on a surface that refreshed slowly: it surveys
+	// again at once, and the mirror with it, so nobody reads rows that aged
+	// while nobody looked. The files are read again first, as on the raise: the
+	// assistant beside the surface writes them while it is away, so the
+	// survey runs on what they say now, and a config.toml it left that
+	// does not load is said here, as after the hand-over.
+	m.mirror.restart()
+	// A pick that came while the focus was away is shown now.
+	return m, tea.Batch(m.reloadAssisted(), m.takePick())
 }
 
 // leave is Esc on the list with no query: the popup hides, any other
@@ -724,10 +790,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.keepsRedial() {
 			return m, tea.Batch(m.goTo(m.redial), m.awaitSwitch())
 		}
+		// The mark of a raise is still there when the press comes before the
+		// focus of that raise is reported. The raise comes first: after the
+		// switch, it would put the project list back.
+		var raise tea.Cmd
+		if m.popup && m.core.TakePopupHidden() {
+			var raised tea.Model
+			raised, raise = m.focused(true)
+			m = raised.(Model)
+		}
 		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Mod: tea.ModAlt})
 		switched := next.(Model)
 		switched.raisedAt = switched.errands
-		return switched, tea.Batch(cmd, m.awaitSwitch())
+		return switched, tea.Batch(raise, cmd, m.awaitSwitch())
 	}
 	// A press of the user's drops a pick still waiting: the cursor is theirs.
 	switch msg.(type) {
@@ -1002,68 +1077,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.sched.blur()
 		return m, nil
 	case tea.FocusMsg:
-		// A press that raised the popup from minimized raises it as after
-		// Esc, whatever hid it: wctl tells of no hide.
-		pressed := m.popup && m.core.TakePopupHidden()
-		if pressed && m.takesHide() {
-			m.hiddenByDesktop()
-		}
-		over := m.raisedOver
-		m.raisedOver = ""
-		raised, aged := m.sched.focus()
-		// The popup stays on the machine it showed until the person leaves it.
-		if m.popup && (raised || pressed) && m.keepsRedial() {
-			return m, m.goTo(m.redial)
-		}
-		// A raise, also of a popup still on the screen, is the next errand.
-		// A raise by the key, of a hidden popup or one the press found
-		// minimized, is the user asking for the popup back.
-		m.errands++
-		if raised || pressed {
-			m.raisedAt = m.errands
-		}
-		// The raise: the files again, then one survey, then the chain as
-		// before. A chain still running while hidden goes on by itself.
-		if raised {
-			// The surface opens on the projects, a raise included: the press
-			// that raises it is the one that opened it, on the project of the
-			// window it was pressed over. A press that picked
-			// an agent or a project opens on it, below (takePick). A
-			// delete, or a close a del planned, still asked from before the
-			// hide is not asked again, nor once a plan still out lands.
-			m.agents.shown = false
-			m.clearForRaise()
-			m.raises++
-			m.confirm, m.ctarget = "", ""
-			if m.shut.one && !m.shut.running {
-				m.shut.leave().apply(&m)
-			}
-			m.offerResume()
-			m.mirror.restart()
-			m.mirror.held = true
-			// The project a raise opens on is listed whatever the filter
-			// says until a raise opens on another, so a popup kept open
-			// all day lists no more than one such project.
-			if _, ok := m.project(over); ok && m.pick.IsZero() {
-				m.raisedOn = over
-				m.openOn(over)
-			}
-			// A pick the press told the popup before the raise is shown over
-			// what the raise cleared.
-			return m, tea.Batch(m.reloadFiles(), m.takePick())
-		}
-		if !aged {
-			return m, nil
-		}
-		// The focus is back on a surface that refreshed slowly: it surveys
-		// again at once, and the mirror with it, so nobody reads rows that aged
-		// while nobody looked. The files are read again first, as on the raise: the
-		// assistant beside the surface writes them while it is away, so the
-		// survey runs on what they say now, and a config.toml it left that
-		// does not load is said here, as after the hand-over.
-		m.mirror.restart()
-		// A pick that came while the focus was away is shown now.
-		return m, tea.Batch(m.reloadAssisted(), m.takePick())
+		return m.focused(m.popup && m.core.TakePopupHidden())
 	case reloadedMsg:
 		// The statuses run on whatever was read last: a failed read keeps
 		// the old ones running, as it keeps the old list.

@@ -441,6 +441,39 @@ func TestHoldPressWithNoLockFileLetsThePressRun(t *testing.T) {
 	release()
 }
 
+// One press of the popup's key runs at a time: the next waits for it.
+func TestHoldPopupHoldsOnePress(t *testing.T) {
+	f := ledger.File{Root: t.TempDir()}
+	release, err := f.HoldPopup(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	waited, cancel := context.WithTimeout(t.Context(), 60*time.Millisecond)
+	defer cancel()
+	if _, err := f.HoldPopup(waited); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want the wait to end with its context", err)
+	}
+	release()
+	again, err := f.HoldPopup(t.Context())
+	if err != nil {
+		t.Fatalf("after the release: %v", err)
+	}
+	again()
+}
+
+// A popup lock file that cannot be made does not cost the press.
+func TestHoldPopupWithNoLockFileLetsThePressRun(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "a-file")
+	if err := os.WriteFile(root, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	release, err := ledger.File{Root: root}.HoldPopup(t.Context())
+	if err != nil {
+		t.Fatalf("err = %v, want the press to run unguarded", err)
+	}
+	release()
+}
+
 // One close of a tab of a project runs at a time, and the next does not wait.
 // Another project's runs beside it, and a lock file that cannot be made does
 // not cost the close.
