@@ -118,7 +118,7 @@ func (d sessionDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	cell := func(text string, width int, st lipgloss.Style) string {
 		return style(st).Render(pad(ellipsis(text, width), width+2))
 	}
-	lead := cursor(th, sel) + cell(s.ID, d.idWidth, th.Path)
+	lead := rowCursor(th, sel, index == d.hover) + cell(s.ID, d.idWidth, th.Path)
 	// A list too narrow for the name column cuts the name with a mark, not
 	// the row at the list's edge.
 	nameWidth := d.nameRoom(m.Width() - lipgloss.Width(lead) - 2)

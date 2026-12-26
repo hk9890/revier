@@ -550,6 +550,10 @@ func TestThePointerLightsARowOfEveryScreen(t *testing.T) {
 			t.Errorf("%s: the second row is not lit under the pointer", name)
 			continue
 		}
+		th := theme.Default()
+		if edge := th.OnHover(th.Path).Render("  "); !strings.Contains(lit, edge) {
+			t.Errorf("%s: the light under the pointer does not start at the row's first cell", name)
+		}
 		if ansi.Strip(lit) != ansi.Strip(plain) {
 			t.Errorf("%s: the text moved under the pointer:\n%s\nwas\n%s", name, ansi.Strip(lit), ansi.Strip(plain))
 		}

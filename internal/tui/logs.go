@@ -110,7 +110,7 @@ func (d logDelegate) Render(w io.Writer, m list.Model, index int, item list.Item
 	if l.Level == "ERROR" {
 		mark, level = th.Glyphs.Error, th.Attention
 	}
-	row := cursor(th, sel) + cell(logTime(l.Time, d.today), d.timeWidth, th.Path) +
+	row := rowCursor(th, sel, index == d.hover) + cell(logTime(l.Time, d.today), d.timeWidth, th.Path) +
 		style(level).Render(mark) + style(th.Path).Render(" ")
 	msgWidth, projWidth := d.columns(m.Width() - lipgloss.Width(row))
 	row += cell(firstLine(l.Msg), msgWidth, th.ProjectName)

@@ -757,7 +757,7 @@ func markedLine(th theme.Theme, sel, over bool, label, value, mark, note string,
 	if mark != "" {
 		valueText += style(th.Count).Render(mark)
 	}
-	line := cursor(th, sel) + style(labelStyle).Render(pad(label, configLabelWidth)) + valueText
+	line := rowCursor(th, sel, over) + style(labelStyle).Render(pad(label, configLabelWidth)) + valueText
 	if note != "" && !fragment(note, w-lipgloss.Width(line)-2) {
 		line += style(noteStyle).Render("  " + note)
 	}
