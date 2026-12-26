@@ -76,6 +76,11 @@ type CloseStep struct {
 	// about that instance.
 	Unread string
 
+	// RefusesUnknown counts an agent whose status is unknown as busy: the
+	// close of an agent a script asks for sets it, as nobody looked at what the
+	// agent shows.
+	RefusesUnknown bool
+
 	// Whole marks a target's step of a full close of its project, the one
 	// close after which no instance of that target's rule should be left.
 	Whole bool
@@ -115,10 +120,10 @@ func (s CloseStep) Name() string {
 }
 
 // Busy reports an agent of the step that is working or waiting for an answer:
-// closing it loses the turn it is in.
+// closing it loses the turn it is in. RefusesUnknown adds one that may be.
 func (s CloseStep) Busy() bool { return len(s.BusyAgents()) > 0 }
 
-// BusyAgents are the step's agents that work or wait for an answer. A step
+// BusyAgents are the step's agents that Busy reports. A step
 // the recheck could not read has none: its Agents are the ones the plan was
 // drawn with, and closing nothing ends nobody's turn. That refusal is the
 // step's alone, so the stale reading must not refuse the whole plan.
@@ -128,8 +133,13 @@ func (s CloseStep) BusyAgents() []revier.AgentView {
 	}
 	var out []revier.AgentView
 	for _, a := range s.Agents {
-		if a.State.Status == revier.StatusWorking || a.State.Status == revier.StatusBlocked {
+		switch a.State.Status {
+		case revier.StatusWorking, revier.StatusBlocked:
 			out = append(out, a)
+		case revier.StatusUnknown:
+			if s.RefusesUnknown {
+				out = append(out, a)
+			}
 		}
 	}
 	return out

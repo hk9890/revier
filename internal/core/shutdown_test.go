@@ -678,6 +678,22 @@ func TestShutdownRefusesABusyAgentBesideTheMarkedPanelOfATab(t *testing.T) {
 	}
 }
 
+// An agent whose status turns unknown before the recheck refuses the close of
+// a step that refuses unknown, and of no other: a shutdown closes it.
+func TestAnUnknownAgentRefusesOnlyTheStepThatRefusesUnknown(t *testing.T) {
+	for _, refuses := range []bool{true, false} {
+		c, _, projects := groupTab(t, revier.StatusIdle)
+		plan := c.ClosePlan(survey(t, c, projects), "revier", core.CloseRow{Target: "tickets"})
+		plan[0].RefusesUnknown = refuses
+
+		c.Probes = []revier.AgentProbe{&hosttest.FakeProbe{Harness: "claude", Marker: "claude", State: revier.AgentState{Harness: "claude", Status: revier.StatusUnknown}}}
+		_, err := c.Shutdown(t.Context(), plan, 0, core.ShutdownOpts{Projects: projects})
+		if errors.Is(err, core.ErrAgentBusy) != refuses {
+			t.Errorf("RefusesUnknown %v: err = %v", refuses, err)
+		}
+	}
+}
+
 // A step whose agents the recheck could not read closes nothing and says why:
 // a degraded survey reports no agent, and no agent read is not idle. The
 // state record has no close of a step that was never asked to close.

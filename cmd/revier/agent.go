@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -57,7 +58,7 @@ usage:
   --no-focus leave the focus where it is, and print the new agent's address;
              start a workspace that is not open, with no window
   --force    with close, close an agent that is working or waiting for an
-             answer
+             answer, or whose status is unknown
 
 new opens a tab in an open workspace: the project's agent panel and its
 shell, the tab a restore adds for an agent opened beside the workspace. With
@@ -92,8 +93,9 @@ agent with it; in a tab the workspace declares, the agent's panel closes
 alone.
 It prints which of the two it did. Unless --force is given, it refuses while
 an agent in what it closes, the tab's other agents included, is working or
-waiting for an answer. It refuses a panel that runs no agent, and saves no
-session.
+waiting for an answer, or has the status unknown, since it may be doing
+either: look at it with revier agent read <agent> --screen. It refuses a panel
+that runs no agent, and saves no session.
 
 wait prints the status it ended on, and with --json the id of the
 conversation the agent holds as well: how a script learns it for an agent
@@ -505,10 +507,11 @@ func cmdAgentFocus(out io.Writer, args []string) error {
 
 // cmdAgentClose ends one agent by closing its panel, as del on its row in the
 // TUI does: through app.Close, without a session save, and
-// refused while the agent works or waits for an answer unless forced.
+// refused while the agent works, waits for an answer or is unknown, unless
+// forced.
 func cmdAgentClose(out io.Writer, args []string) error {
 	fs := flag.NewFlagSet("agent close", flag.ContinueOnError)
-	force := fs.Bool("force", false, "close the agent while it works or waits for an answer")
+	force := fs.Bool("force", false, "close the agent while it works, waits for an answer or is unknown")
 	pos, err := parseArgs(fs, args)
 	if err != nil {
 		return err
@@ -555,6 +558,7 @@ func (a *app) closeAgent(ctx context.Context, address string, force bool) error 
 		}
 		return fmt.Errorf("%s: %w; nothing closed", address, core.ErrAgentGone)
 	}
+	plan[0].RefusesUnknown = true
 	if busy := core.Busy(plan); len(busy) > 0 && !force {
 		return busyAgent(address, busy)
 	}
@@ -578,9 +582,14 @@ func (a *app) closeAgent(ctx context.Context, address string, force bool) error 
 	return nil
 }
 
-// busyAgent refuses the close of an agent that works or waits for an answer.
+// busyAgent refuses the close of an agent that works or waits for an answer, or
+// that may, as its status is unknown.
 func busyAgent(address string, busy []core.CloseStep) error {
-	return fmt.Errorf("%s: %s; nothing closed. use --force to close it anyway", address, busyNote(busy[0].BusyAgents()))
+	agents, look := busy[0].BusyAgents(), ""
+	if slices.ContainsFunc(agents, func(a revier.AgentView) bool { return a.State.Status == revier.StatusUnknown }) {
+		look = "an unknown agent may be working: see what it shows with revier agent read <agent> --screen. "
+	}
+	return fmt.Errorf("%s: %s; nothing closed. %suse --force to close it anyway", address, busyNote(agents), look)
 }
 
 // cmdAgentNew adds an agent tab to an open workspace. It is what the kitty
