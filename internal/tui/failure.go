@@ -40,6 +40,31 @@ func failSaid(err error) error {
 	return &failed{err: err, said: true}
 }
 
+// unwritten is a refused write to a file the screen names already. The footer's
+// line is too short for the file's path and the reason, so it shows the reason;
+// Error keeps the path, for the logs.
+type unwritten struct {
+	file string
+	err  error
+}
+
+func (u *unwritten) Error() string { return u.err.Error() }
+func (u *unwritten) Unwrap() error { return u.err }
+
+// reason is the error's text without the file's path in front of the reason.
+func (u *unwritten) reason() string {
+	text := u.err.Error()
+	for _, lead := range []string{"", "not written: "} {
+		if rest, ok := strings.CutPrefix(text, lead+u.file+": "); ok {
+			return lead + rest
+		}
+	}
+	return text
+}
+
+// notWritten is why a write to file was refused.
+func notWritten(file string, err error) error { return &unwritten{file: file, err: err} }
+
 // refused reports an error that is a refusal and not a failure: a target with
 // no host here or no such target, a project with no home, a tab no runtime
 // opens, an agent that is gone, and a target its file refused. Its own text
@@ -82,6 +107,9 @@ func short(err error, withKey bool) (text, key string) {
 		if withKey {
 			key = logsKey
 		}
+	}
+	if u, ok := err.(*unwritten); ok {
+		text = u.reason()
 	}
 	return strings.ReplaceAll(text, "\n", "; "), key
 }

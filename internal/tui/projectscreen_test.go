@@ -352,3 +352,30 @@ func TestTheNextKeyEndsARefusalOnTheProjectScreen(t *testing.T) {
 		}
 	}
 }
+
+// A refusal of a write starts with its reason: the subtitle names the file, and
+// the footer is too short for the path and the reason.
+func TestARefusalOnTheProjectScreenStartsWithItsReason(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	path := configOn(t, m, "Path")
+	path, _ = press(path, "enter")
+	path, _ = press(typeInto(clearField(path), "rel"), "enter")
+
+	// The screen is one value the models share, so its field closes first.
+	form, _ := press(path, "esc")
+	form = configOn(t, form, "add a target")
+	form, _ = press(form, "enter")
+	form = typeInto(form, "home")
+	form = configOn(t, form, "run in the project's directory")
+	form, _ = press(typeInto(form, "true"), "enter")
+
+	for want, m := range map[string]tui.Model{
+		` not written: path "rel" is not absolute; write it in full or from ~`: path,
+		` config.toml declares a target named "home"`:                          form,
+	} {
+		if f := footer(resize(m, 100, 30)); !strings.Contains(f, want) || strings.Contains(f, "demo.toml") {
+			t.Errorf("footer = %q, want %q and no file", f, want)
+		}
+	}
+}

@@ -26,6 +26,27 @@ func TestAnErrorInTheFooterIsOneLine(t *testing.T) {
 	}
 }
 
+// A refused write says its reason first in the footer, and the logs keep the
+// file: the path goes where it stands in front of the reason, and stays where
+// it is what the error is about.
+func TestARefusedWriteLeavesTheFileToTheLogs(t *testing.T) {
+	const file = "/cfg/projects/demo.toml"
+	for text, want := range map[string]string{
+		file + ": target \"web\" has no name":              "target \"web\" has no name",
+		"not written: " + file + ": path \"rel\" is wrong": "not written: path \"rel\" is wrong",
+		file + ": not written: no home":                    "not written: no home",
+		file + " is a link to /dotfiles/demo.toml":         file + " is a link to /dotfiles/demo.toml",
+	} {
+		err := notWritten(file, errors.New(text))
+		if got, _ := short(err, true); got != want {
+			t.Errorf("footer = %q, want %q", got, want)
+		}
+		if err.Error() != text {
+			t.Errorf("logged = %q, want %q", err.Error(), text)
+		}
+	}
+}
+
 // A go to an agent that is gone is a refusal: the footer keeps its own text,
 // which says why.
 func TestAnAgentThatIsGoneIsARefusal(t *testing.T) {

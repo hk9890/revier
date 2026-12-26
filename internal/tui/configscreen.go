@@ -2,7 +2,6 @@ package tui
 
 import (
 	"cmp"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -273,12 +272,9 @@ func (cs *configScreen) set(table, key string, value any) error {
 // write is every write the screen makes to config.toml. The problems are read
 // again after it, as a write can mend one: a theme chosen in place of an
 // unknown one.
-//
-// A refusal says the reason without the path of config.toml in front of it:
-// the subtitle names the file, and the footer's line is too short for both.
 func (cs *configScreen) write(write func(root string) error) error {
 	if err := write(cs.root); err != nil {
-		return errors.New(strings.TrimPrefix(err.Error(), config.File(cs.root)+": "))
+		return notWritten(config.File(cs.root), err)
 	}
 	cs.readProblems()
 	return nil
