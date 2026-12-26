@@ -75,10 +75,13 @@ func (i logItem) FilterValue() string { return i.line.Msg }
 // first line of its error, each column as wide as the widest on the screen.
 // A row too narrow for them cuts the message and the project to share the
 // room, as columns, and leaves out the error.
-// A mark in front of the message carries the level: an ERROR's in the colour
-// of an error, a WARN's in a warning's.
+// A mark in front of the message carries the level: an ERROR's is the glyph and
+// the colour of an error, a WARN's a dot in a warning's, so the two differ where
+// a terminal draws no colour.
+// hover is the row the pointer is on, or -1.
 type logDelegate struct {
 	theme     theme.Theme
+	hover     int
 	today     time.Time // the day a line's time is given without its date
 	timeWidth int
 	msgWidth  int
@@ -96,24 +99,19 @@ func (d logDelegate) Render(w io.Writer, m list.Model, index int, item list.Item
 	}
 	th, l := d.theme, it.line
 	sel := index == m.Index()
-	style := func(st lipgloss.Style) lipgloss.Style {
-		if sel {
-			return th.OnSelection(st)
-		}
-		return st
-	}
+	style := rowStyle(th, sel, index == d.hover)
 	cell := func(text string, width int, st lipgloss.Style) string {
 		return style(st).Render(pad(ellipsis(text, width), width+2))
 	}
 	// The level is a mark in its colour, and the message is text: a column
 	// of messages all in yellow read as one warning, and the red of an error
 	// among them was a step away from it.
-	level := th.Warning
+	mark, level := th.Glyphs.Running, th.Warning
 	if l.Level == "ERROR" {
-		level = th.Attention
+		mark, level = th.Glyphs.Error, th.Attention
 	}
-	row := cursor(th, sel) + cell(logTime(l.Time, d.today), d.timeWidth, th.Path) +
-		style(level).Render(th.Glyphs.Running) + style(th.Path).Render(" ")
+	row := rowCursor(th, sel, index == d.hover) + cell(logTime(l.Time, d.today), d.timeWidth, th.Path) +
+		style(level).Render(mark) + style(th.Path).Render(" ")
 	msgWidth, projWidth := d.columns(m.Width() - lipgloss.Width(row))
 	row += cell(firstLine(l.Msg), msgWidth, th.ProjectName)
 	if projWidth > 0 {
@@ -166,15 +164,17 @@ func firstLine(s string) string {
 // logsScreen is the screen's rows, and whether one line is read in full.
 type logsScreen struct {
 	list    list.Model
-	skipped int    // the lines of the log that did not decode
-	unread  string // why the log, or a part of it, was not read; empty for all read
-	reading bool   // the line under the cursor is shown in full
-	from    screen // the screen it was opened from, which Esc goes back to
-	offset  int    // how far that screen was scrolled, which Esc gives back
+	rows    logDelegate // what draws the list, with its columns measured (open)
+	skipped int         // the lines of the log that did not decode
+	unread  string      // why the log, or a part of it, was not read; empty for all read
+	reading bool        // the line under the cursor is shown in full
+	from    screen      // the screen it was opened from, which Esc goes back to
+	offset  int         // how far that screen was scrolled, which Esc gives back
 }
 
 func newLogsScreen(th theme.Theme) logsScreen {
-	return logsScreen{list: plainList(logDelegate{theme: th})}
+	d := logDelegate{theme: th}
+	return logsScreen{list: plainList(d), rows: d}
 }
 
 // logsClosed goes back to the screen the logs were opened from, scrolled as
@@ -240,6 +240,7 @@ func (sc *logsScreen) open(sf surface, now, at time.Time) {
 	}
 	d.msgWidth = min(d.msgWidth, maxLogMsg)
 	d.projWidth = min(d.projWidth, maxLogProject)
+	sc.rows = d
 	sc.list.SetDelegate(d)
 	_ = sc.list.SetItems(items)
 	sc.list.Select(max(cur, 0))
@@ -296,11 +297,14 @@ func (sc *logsScreen) header(sf surface) header {
 }
 
 // body is a line read in full, whose offset is the reader's: a survey
-// arriving under it must not move it.
+// arriving under it must not move it. Over the lines, it lights the one under
+// the pointer.
 func (sc *logsScreen) body(sf surface) bodyText {
 	if sc.reading {
-		return bodyText{text: sc.full(sf), offset: sf.offset}
+		return bodyText{text: sc.full(sf), offset: sf.offset, more: true}
 	}
+	sc.rows.hover = sf.over.at(hoverRow)
+	sc.list.SetDelegate(sc.rows)
 	return bodyText{text: sc.noLines(sf)}
 }
 
@@ -356,7 +360,7 @@ func (sc *logsScreen) full(sf surface) string {
 		}
 		b.WriteString(hang(head, value, w, th.ProjectName) + "\n")
 	}
-	return b.String()
+	return strings.TrimSuffix(b.String(), "\n")
 }
 
 // help is the footer of the screen. An empty screen has no line to move to

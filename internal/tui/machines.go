@@ -113,7 +113,11 @@ func plainList(d list.ItemDelegate) list.Model {
 	return l
 }
 
-type hostDelegate struct{ theme theme.Theme }
+// hostDelegate draws a machine. hover is the row the pointer is on, or -1.
+type hostDelegate struct {
+	theme theme.Theme
+	hover int
+}
 
 func (d hostDelegate) Height() int                         { return 1 }
 func (d hostDelegate) Spacing() int                        { return 0 }
@@ -126,13 +130,8 @@ func (d hostDelegate) Render(w io.Writer, m list.Model, index int, item list.Ite
 	}
 	th := d.theme
 	sel := index == m.Index()
-	style := func(s lipgloss.Style) lipgloss.Style {
-		if sel {
-			return th.OnSelection(s)
-		}
-		return s
-	}
-	head := cursor(th, sel) + th.Remote.Render(th.Glyphs.Remote) + " "
+	style := rowStyle(th, sel, index == d.hover)
+	head := rowCursor(th, sel, index == d.hover) + th.Remote.Render(th.Glyphs.Remote) + " "
 	// One blank cell before the divider; a name longer than its room ends in
 	// an ellipsis.
 	room := m.Width() - lipgloss.Width(head) - 1
@@ -159,11 +158,15 @@ func (d hostDelegate) Render(w io.Writer, m list.Model, index int, item list.Ite
 }
 
 // cursor is the bar down the left of a row, lit on the selected one.
-func cursor(th theme.Theme, sel bool) string {
+func cursor(th theme.Theme, sel bool) string { return rowCursor(th, sel, false) }
+
+// rowCursor is cursor on a row the pointer can be on (over): the light under
+// the pointer starts at the row's first cell, as the selection does.
+func rowCursor(th theme.Theme, sel, over bool) string {
 	if sel {
 		return th.Cursor.Render(th.Glyphs.Cursor) + th.OnSelection(th.Path).Render(" ")
 	}
-	return th.Path.Render("  ")
+	return rowStyle(th, false, over)(th.Path).Render("  ")
 }
 
 // machinesScreen is the machines screen while it is up.
@@ -481,8 +484,10 @@ func (s *machinesScreen) header(surface) header {
 	return h
 }
 
-// body is the text in the rows' place where there is no machine.
+// body is the text in the rows' place where there is no machine. Over the rows,
+// it lights the one under the pointer.
 func (s *machinesScreen) body(sf surface) bodyText {
+	s.list().SetDelegate(hostDelegate{theme: sf.theme, hover: sf.over.at(hoverRow)})
 	if !s.noMachines() {
 		return bodyText{}
 	}
