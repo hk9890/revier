@@ -1329,25 +1329,19 @@ func (m *Model) keep(st *state.State) {
 	if sd := st.ShutDown; sd != nil && m.uncleanOffer != nil && sd.At.After(m.uncleanOffer.at) {
 		m.uncleanOffer = nil
 	}
-	switch sd := st.ShutDown; {
-	case m.under() == m.resume && !m.resume.unclean && sd == nil:
-		m.setUnder(nil)
-	case sd != nil && !sd.At.Equal(m.resume.at) && (m.plain() || m.under() == m.resume):
+	if sd := st.ShutDown; sd != nil && !sd.At.Equal(m.resume.at) && (m.plain() || m.under() == m.resume) {
 		logs := m.screen == m.logs
 		m.openResume(*sd)
 		if logs {
 			m.screen = m.logs
 		}
 	}
-	// The offer behind the sessions screen ends with its record. One that a
-	// newer shutdown replaced comes up as a new one does, on the plain surface.
+	// The offer ends with its record, wherever its dialog stands. One that a newer
+	// shutdown replaced comes up as a new one does, on the plain surface.
 	if sd := st.ShutDown; m.resume.ended(st) || sd == nil && !m.resume.unclean || sd != nil && !sd.At.Equal(m.resume.at) {
-		m.sessions.back = nil
+		m.dropOffer()
 	}
-	switch {
-	case m.under() == m.resume && m.resume.ended(st):
-		m.setUnder(nil)
-	case m.uncleanOffer != nil && m.uncleanOffer.ended(st):
+	if m.uncleanOffer != nil && m.uncleanOffer.ended(st) {
 		m.uncleanOffer = nil
 	}
 	if u := st.Unclean; u != nil && st.ShutDown == nil && m.uncleanOffer == nil {
@@ -1357,6 +1351,18 @@ func (m *Model) keep(st *state.State) {
 		}
 	}
 	m.offerUnclean()
+}
+
+// dropOffer takes the start dialog off the screen, and out of the ways back to
+// it: from the sessions screen, and from the restore confirm it opened.
+func (m *Model) dropOffer() {
+	m.sessions.back = nil
+	if m.restoreAsk.back == m.resume {
+		m.restoreAsk.back = nil
+	}
+	if m.under() == m.resume {
+		m.setUnder(nil)
+	}
 }
 
 // under is the screen the user is on, or the one the logs screen stands

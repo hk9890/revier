@@ -241,10 +241,8 @@ func (m Model) saved(msg savedMsg) (tea.Model, tea.Cmd) {
 		m.err = err
 	}
 	if msg.err == nil {
-		m.uncleanOffer, m.sessions.back = nil, nil
-		if m.under() == m.resume {
-			m.setUnder(nil)
-		}
+		m.uncleanOffer = nil
+		m.dropOffer()
 		m.said = "saved as session " + msg.stored.ID
 		return m, m.ended()
 	}

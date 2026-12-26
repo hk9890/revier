@@ -901,7 +901,8 @@ func TestEscAfterPickAnotherSessionKeepsTheOfferOfAnUncleanEnd(t *testing.T) {
 
 // A save that ends after Esc went back to the start dialog ends its offer too:
 // the dialog would restore an older session than the one just saved, and Not now
-// would set the old end aside again.
+// would set the old end aside again. The restore confirm over the dialog has the
+// same way back to it.
 func TestASaveThatEndsUnderTheStartDialogTakesItDown(t *testing.T) {
 	root := t.TempDir()
 	uncleanEnd(t, root)
@@ -916,9 +917,24 @@ func TestASaveThatEndsUnderTheStartDialogTakesItDown(t *testing.T) {
 		if bar := barLine(m); strings.Contains(bar, "Sessions") {
 			t.Fatalf("%s: top line = %q, want the dialog while the save runs", name, bar)
 		}
-		m = run(m, saves)
-		if bar, f := barLine(m), footer(m); !strings.Contains(bar, "sessions s") || !strings.Contains(f, "saved as session") {
-			t.Errorf("%s: top line = %q, footer = %q after the save, want the project list and the session", name, bar, f)
+		under, _ := press(m, "up")
+		under, _ = press(under, "enter")
+		if bar := barLine(under); !strings.Contains(bar, "Restore") {
+			t.Fatalf("%s: top line = %q, want the restore confirm over the dialog", name, bar)
+		}
+		// Each surface holds the screens by pointer, so one of them goes on.
+		if name == "unclean" {
+			m = run(under, saves)
+			m, _ = press(m, "esc")
+		} else {
+			m, _ = press(under, "esc")
+			m = run(m, saves)
+			if f := footer(m); !strings.Contains(f, "saved as session") {
+				t.Errorf("%s: footer = %q, want the session", name, f)
+			}
+		}
+		if bar := barLine(m); !strings.Contains(bar, "sessions s") {
+			t.Errorf("%s: top line = %q after the save, want the project list", name, bar)
 		}
 	}
 }
