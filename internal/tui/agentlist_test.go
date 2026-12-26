@@ -808,3 +808,68 @@ func TestAQueryTypedInASilenceChoosesAsAnyQuery(t *testing.T) {
 		t.Errorf("selected %q after a query in the silence, want the whole match", row)
 	}
 }
+
+// ends is the ways to end a query over the agents that hold it to one letter or
+// to a word: Esc, ctrl+u, and a Backspace for each letter.
+var ends = map[string]func(m tui.Model, query string) tui.Model{
+	"esc":    func(m tui.Model, _ string) tui.Model { return step(m, "esc") },
+	"ctrl+u": func(m tui.Model, _ string) tui.Model { return clearField(m) },
+	"backspace": func(m tui.Model, query string) tui.Model {
+		for range query {
+			m = step(m, "backspace")
+		}
+		return m
+	},
+}
+
+// The end of a query leaves the cursor on the agent the query led to, however it
+// ends.
+func TestTheEndOfAnAgentQueryKeepsTheAgentItLedTo(t *testing.T) {
+	for name, end := range ends {
+		m, _ := fourIdle(t)
+		m = step(m, "home")
+		m = end(typeInto(m, "g"), "g")
+		if row := selectedRow(t, m); !strings.Contains(row, "work of gamma") || len(listedRows(m)) != 4 {
+			t.Errorf("%s: selected %q of %d rows, want the match among all four", name, row, len(listedRows(m)))
+		}
+	}
+}
+
+// A query that no agent holds leads nowhere: its end goes back to the agent the
+// cursor was on as the query began, also where the runtime was silent meanwhile,
+// and to that agent's neighbour where it ended.
+func TestTheEndOfAnAgentQueryWithNoMatchGoesBack(t *testing.T) {
+	for name, end := range ends {
+		began, _ := fourIdle(t)
+		if row := selectedRow(t, end(typeInto(began, "zzzz"), "zzzz")); !strings.Contains(row, "work of gamma") {
+			t.Errorf("%s: selected %q, want the agent the query began on", name, row)
+		}
+
+		m, rt := fourIdle(t)
+		m = survey(end(silence(typeInto(m, "zzzz"), rt), "zzzz"))
+		if row := selectedRow(t, m); !strings.Contains(row, "work of gamma") {
+			t.Errorf("%s in a silence: selected %q, want the agent the query began on", name, row)
+		}
+
+		m, rt = fourIdle(t)
+		m = typeInto(m, "zzzz")
+		in, err := rt.Instances(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		rt.Remove(in[2].Ref)
+		if row := selectedRow(t, end(survey(m), "zzzz")); !strings.Contains(row, "work of omega") {
+			t.Errorf("%s after the agent ended: selected %q, want its neighbour", name, row)
+		}
+	}
+}
+
+// The runtime that goes silent under a query takes the match off the list, and
+// not the cursor off its agent.
+func TestAnAgentQueryThatEndsInASilenceKeepsTheAgentItLedTo(t *testing.T) {
+	m, rt := fourIdle(t)
+	m = survey(step(silence(typeInto(m, "omega"), rt), "esc"))
+	if row := selectedRow(t, m); !strings.Contains(row, "work of omega") {
+		t.Errorf("selected %q once the runtime answers, want the match", row)
+	}
+}

@@ -578,7 +578,7 @@ func (m *Model) clearForRaise() {
 		m.query(focusList, "")
 	}
 	if m.agents.filter != "" {
-		m.agents.endSearch()
+		m.agents.setFilter("")
 	}
 	m.toList()
 }
