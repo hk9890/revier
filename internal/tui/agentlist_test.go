@@ -854,9 +854,9 @@ func TestAnAgentQueryThatGetsShorterKeepsTheAgent(t *testing.T) {
 		}
 	}
 	m, _ = fourIdle(t)
-	m = step(typeInto(m, "az"), "backspace")
-	if row := selectedRow(t, m); !strings.Contains(row, "work of gamma") {
-		t.Errorf("selected %q once the letter that matched nothing went, want the agent the query began on", row)
+	m = step(typeInto(m, "omz"), "backspace")
+	if row := selectedRow(t, m); !strings.Contains(row, "work of omega") {
+		t.Errorf("selected %q once the letter that matched nothing went, want the match again", row)
 	}
 }
 
