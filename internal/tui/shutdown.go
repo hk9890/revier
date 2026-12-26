@@ -29,9 +29,9 @@ import (
 // the close del runs (close.go), and always asks. The pane shows the plan of
 // the row under the cursor. The run saves the session when it changed and
 // closes what the plan names, through app.Close, as `revier shutdown` does. A
-// project's shutdown leaves the surface up to say what came of it. A full one
-// says it briefly and quits, the popup included, so the next start offers the
-// restore.
+// project's shutdown leaves the surface up to say what came of it, and so does a
+// full one that left something open. One that did not says it briefly and quits,
+// the popup included, so the next start offers the restore.
 
 // shutdownBarKey opens the confirm.
 const shutdownBarKey = "alt+q"

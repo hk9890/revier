@@ -115,9 +115,9 @@ The popup is the surface in a window revier places and run-or-raises,
 sized by the window host's rules before it is drawn.
 Leaving it hides it, and the next press raises the same process again. A cold start
 on every press — a terminal, the TUI, and a first survey —
-is too slow for the one keystroke the product promises. A full shutdown is the
-exception: it quits the popup, because nothing is left to raise it over, and
-the next press is a cold start that offers the restore.
+is too slow for the one keystroke the product promises. A full shutdown that is
+remembered is the exception: it quits the popup, because nothing is left to
+raise it over, and the next press is a cold start that offers the restore.
 
 Another machine takes the surface's place, whole: its own surface, in the same
 window, until the person leaves it (decisions/0231). The person always knows

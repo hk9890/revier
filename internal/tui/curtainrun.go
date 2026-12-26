@@ -66,7 +66,7 @@ type curtainRun struct {
 	state   curtain.State
 	steps   []stepKey // the step of each row, in the order of state.Rows
 	shown   walk      // the walk's reports, for the line the curtain says
-	after   tea.Cmd   // what runs once the curtains of a walk that ended are gone
+	after   tea.Cmd   // what runs at the curtains' end (finish)
 	hidden  bool      // the user put the curtains away while the walk runs, so the surface can be in sight
 	drawnAt time.Time
 	drawn   chan struct{} // closed once a survey that started at drawnAt or later is on the surface; nil for no wait

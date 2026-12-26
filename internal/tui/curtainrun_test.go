@@ -181,8 +181,7 @@ func restoreUnder(t *testing.T, c *core.Core, projects []core.Project, root stri
 func restoring(m tui.Model) bool { return m.Walking() }
 
 // A restore from the popup opens under the curtains, gives the main curtain
-// the keyboard back once the walk is done, lifts them, and then raises the
-// popup.
+// the keyboard back once the walk is done, raises the popup, and lifts them.
 func TestARestoreFromThePopupRunsUnderACurtainAndRaisesThePopupAfter(t *testing.T) {
 	rt, wm, c, projects, curtains := curtained(t, 3)
 	root := t.TempDir()

@@ -19,6 +19,7 @@ import (
 
 	userguide "github.com/hk9890/revier/docs/user-guide"
 	"github.com/hk9890/revier/internal/adapter/claude"
+	"github.com/hk9890/revier/internal/adapter/hc"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/logging"
@@ -79,7 +80,7 @@ const assistUsage = "usage: revier assist [-p <project>] [--print-brief | --refe
 // the agent keeps beside it lands among the user's configuration.
 func cmdAssist(out io.Writer, args []string) (err error) {
 	// A panel's own arguments can fail too.
-	if slices.Contains(args, "--exec") && os.Getenv("HC_TERMINAL_ID") != "" {
+	if slices.Contains(args, "--exec") && hc.InTerminal() {
 		defer func() { err = saidInPanel(err) }()
 	}
 	fs := flag.NewFlagSet("assist", flag.ContinueOnError)
