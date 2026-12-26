@@ -583,9 +583,9 @@ func validateTargets(p revier.Project, prepared core.Project) []error {
 			// later. Dropped, it costs the target its desktop chord and its
 			// row in `revier setup status`, which is the one place a user
 			// would look to find out what happened to it.
-			chord, err := core.ParseChord(t.Key)
+			chord, err := chordOf(t)
 			if err != nil {
-				errs = append(errs, fmt.Errorf("target %q: %w", t.Name, err))
+				errs = append(errs, err)
 			} else {
 				// Both spellings are named: the two targets may be written
 				// differently and still be the same key, and the file is
