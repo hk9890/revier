@@ -162,6 +162,38 @@ func TestTheConfigScreenReadsTheProblemsAgainAtTheFocus(t *testing.T) {
 	}
 }
 
+// The default filter is read again with the problems: the row shows what the
+// file holds now, and Enter on it writes that back. A filter being typed stays
+// as typed.
+func TestTheConfigScreenReadsTheDefaultFilterAgainAtTheFocus(t *testing.T) {
+	root := configRoot(t, "")
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
+
+	m, _ = press(m, "alt+c")
+	m = configOn(t, m, "Filter")
+	m = rewritten(t, m, root, "[filter]\ndefault = \"type=work\"\n")
+	if row := selectedRow(t, m); !strings.Contains(row, "type=work") {
+		t.Errorf("Filter row = %q, want the filter written while the surface was away", row)
+	}
+	m, _ = press(m, "enter")
+	m, _ = press(m, "enter")
+	if got := fileText(t, config.File(root)); !strings.Contains(got, `default = "type=work"`) {
+		t.Errorf("config.toml = %q after Enter twice, want the filter it held", got)
+	}
+
+	m, _ = press(m, "enter")
+	m = typeInto(clearField(m), "lang=go")
+	m = rewritten(t, m, root, "[filter]\ndefault = \"type=private\"\n")
+	if row := selectedRow(t, m); !strings.Contains(row, "lang=go") {
+		t.Errorf("Filter row = %q, want the text being typed kept", row)
+	}
+	m, _ = press(m, "esc")
+	if row := selectedRow(t, m); !strings.Contains(row, "type=private") {
+		t.Errorf("Filter row = %q after Esc, want what the file holds now", row)
+	}
+}
+
 // A problem wider than the screen is wrapped, not cut: a file that does not
 // decode is named by its path before the reason.
 func TestTheConfigScreenWrapsALongProblem(t *testing.T) {
