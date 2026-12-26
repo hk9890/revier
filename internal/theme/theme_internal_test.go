@@ -13,7 +13,9 @@ import (
 
 // The indices are the ones termenv chose, which revier drew with before it
 // rendered through lipgloss v2: in 16 colours a mocha hover row on bright
-// black, where v2's own choice is black, and dim text in bright blue.
+// black, where v2's own choice is black, and dim text in bright blue. The red
+// of what needs the user and latte's yellow in 16 colours are chosen apart
+// (TestAttentionIsRedInEveryProfile).
 func TestA256Or16ColourTerminalGetsTheIndexRevierAlwaysDrew(t *testing.T) {
 	type pair struct{ c256, c16 int }
 	roles := []struct {
@@ -32,10 +34,10 @@ func TestA256Or16ColourTerminalGetsTheIndexRevierAlwaysDrew(t *testing.T) {
 		{"Meta", func(th Theme) color.Color { return th.Meta.GetForeground() }},
 	}
 	for flavour, want := range map[string][]pair{
-		"catppuccin-mocha":     {{103, 12}, {146, 12}, {59, 8}, {59, 8}, {189, 13}, {183, 13}, {211, 13}, {223, 11}, {117, 14}, {146, 12}},
+		"catppuccin-mocha":     {{103, 12}, {146, 12}, {59, 8}, {59, 8}, {189, 13}, {183, 13}, {211, 9}, {223, 11}, {117, 14}, {146, 12}},
 		"catppuccin-macchiato": {{103, 12}, {146, 12}, {59, 8}, {59, 8}, {189, 13}, {183, 13}, {210, 9}, {223, 11}, {116, 14}, {146, 12}},
 		"catppuccin-frappe":    {{103, 12}, {146, 12}, {59, 8}, {59, 8}, {189, 13}, {182, 13}, {174, 9}, {186, 11}, {116, 14}, {146, 12}},
-		"catppuccin-latte":     {{60, 12}, {60, 12}, {188, 7}, {146, 12}, {59, 8}, {99, 12}, {232, 0}, {137, 9}, {67, 6}, {60, 12}},
+		"catppuccin-latte":     {{60, 12}, {60, 12}, {188, 7}, {146, 12}, {59, 8}, {99, 12}, {161, 9}, {137, 3}, {67, 6}, {60, 12}},
 	} {
 		th, err := Lookup(flavour, DefaultGlyphs)
 		if err != nil {
@@ -52,6 +54,36 @@ func TestA256Or16ColourTerminalGetsTheIndexRevierAlwaysDrew(t *testing.T) {
 		}
 		if got := th.In(colorprofile.TrueColor).Hover.GetBackground(); got != th.Hover.GetBackground() {
 			t.Errorf("%s hover in true colour = %v, want the hex colour %v", flavour, got, th.Hover.GetBackground())
+		}
+	}
+}
+
+// Red is the colour of what needs the user, in every flavour and any number
+// of colours: never a grey, nor the colour of a name or a warning.
+func TestAttentionIsRedInEveryProfile(t *testing.T) {
+	for _, name := range Themes() {
+		th, err := Lookup(name, DefaultGlyphs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in256, in16 := th.In(colorprofile.ANSI256), th.In(colorprofile.ANSI)
+		for role, of := range map[string]func(Theme) lipgloss.Style{
+			"Attention": func(th Theme) lipgloss.Style { return th.Attention },
+			"Expiring":  func(th Theme) lipgloss.Style { return th.Expiring },
+		} {
+			if got := of(in16).GetForeground(); got != ansi.BrightRed {
+				t.Errorf("%s %s in 16 colours = %v, want bright red", name, role, got)
+			}
+			if got, ok := of(in256).GetForeground().(ansi.IndexedColor); !ok || got < 16 || got > 231 {
+				t.Errorf("%s %s in 256 colours = %v, want a colour of the cube", name, role, got)
+			}
+			for _, in := range []Theme{in256, in16} {
+				for other, s := range map[string]lipgloss.Style{"ProjectName": in.ProjectName, "Warning": in.Warning, "PathMissing": in.PathMissing} {
+					if sameColor(of(in).GetForeground(), s.GetForeground()) {
+						t.Errorf("%s: %s is the %s colour %v", name, role, other, s.GetForeground())
+					}
+				}
+			}
 		}
 	}
 }

@@ -33,13 +33,24 @@ func inProfile(hex string, p colorprofile.Profile) color.Color {
 	return lipgloss.Color(hex)
 }
 
-// indexed is the 256-colour index termenv gives a hex colour: the nearer of
-// the nearest cube colour and a grey. Its grey is taken from the average of
-// the cube coordinates, not of the colour, so it is almost always the darkest.
-// That is a termenv bug, kept because it is what revier drew.
-func indexed(hex string) ansi.IndexedColor {
+// attentionRed is the red of what needs the user, for a terminal with profile
+// p. indexed makes latte's red the darkest grey, and basic makes mocha's the
+// colour of a name, so it is the nearest colour of the cube, and bright red.
+func attentionRed(hex string, p colorprofile.Profile) color.Color {
+	switch p {
+	case colorprofile.ANSI256:
+		r, g, b := cube(hex)
+		return cubeIndex(r, g, b)
+	case colorprofile.ANSI:
+		return ansi.BrightRed
+	}
+	return lipgloss.Color(hex)
+}
+
+// cube is the coordinates of the nearest colour of the 256-colour cube.
+func cube(hex string) (r, g, b int) {
 	c, _ := colorful.Hex(hex)
-	cube := func(v float64) int {
+	near := func(v float64) int {
 		switch {
 		case v < 48:
 			return 0
@@ -48,7 +59,18 @@ func indexed(hex string) ansi.IndexedColor {
 		}
 		return int((v - 35) / 40)
 	}
-	r, g, b := cube(c.R*255), cube(c.G*255), cube(c.B*255)
+	return near(c.R * 255), near(c.G * 255), near(c.B * 255)
+}
+
+func cubeIndex(r, g, b int) ansi.IndexedColor { return ansi.IndexedColor(16 + 36*r + 6*g + b) }
+
+// indexed is the 256-colour index termenv gives a hex colour: the nearer of
+// the nearest cube colour and a grey. Its grey is taken from the average of
+// the cube coordinates, not of the colour, so it is almost always the darkest.
+// That is a termenv bug, kept because it is what revier drew.
+func indexed(hex string) ansi.IndexedColor {
+	c, _ := colorful.Hex(hex)
+	r, g, b := cube(hex)
 	level := [6]float64{0, 0x5f, 0x87, 0xaf, 0xd7, 0xff}
 	nearCube := colorful.Color{R: level[r] / 255, G: level[g] / 255, B: level[b] / 255}
 
@@ -60,7 +82,7 @@ func indexed(hex string) ansi.IndexedColor {
 	nearGrey := colorful.Color{R: gv, G: gv, B: gv}
 
 	if c.DistanceHSLuv(nearCube) <= c.DistanceHSLuv(nearGrey) {
-		return ansi.IndexedColor(16 + 36*r + 6*g + b)
+		return cubeIndex(r, g, b)
 	}
 	return ansi.IndexedColor(232 + grey)
 }

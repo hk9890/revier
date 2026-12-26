@@ -55,7 +55,7 @@ type Theme struct {
 	Done        lipgloss.Style // an agent or a program done with a result the user has not seen
 	Idle        lipgloss.Style // an agent or a program at rest
 	Attention   lipgloss.Style // an agent or a program blocked on the user or stopped on an error, errors, a step of a walk that failed, a status its command says is critical, why a default filter being typed does not parse, the count of agents a close would end, a question that deletes something, and a close that left projects open
-	Expiring    lipgloss.Style // a cache in its last 5 minutes: red as an agent that needs you, but not bold, so it does not read as one; bold only where its red and the text share a slot
+	Expiring    lipgloss.Style // a cache in its last 5 minutes: red as an agent that needs you, but not bold, so it does not read as one
 	Warning     lipgloss.Style // a status its command says is near a limit, a cache in its last 20 minutes, the mark of a warning line in the logs, and a remote machine's revier version that differs from this machine's
 	Border      lipgloss.Style // pane separators, and the part of the curtain's progress bar still to do
 	Help        lipgloss.Style // every key hint: the legend, a button's key, a target key; also a status segment its command gives no level, the separator between two segments, the build version, and the curtain's button once the walk is cancelled
@@ -338,11 +338,12 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 	if grey(working.GetForeground()) {
 		working = lipgloss.NewStyle().Foreground(ansi.Blue)
 	}
-	// In 16 colours mocha's red and its text share a slot: there an expiring
-	// cache keeps bold, or its minutes read as a name.
-	expiring := fg(f.Red())
-	if sameColor(c(f.Red()), c(f.Text())) {
-		expiring = expiring.Bold(true)
+	red := lipgloss.NewStyle().Foreground(attentionRed(f.Red().Hex, p))
+	// In 16 colours latte's yellow falls on bright red: a warning takes the
+	// terminal's own yellow there, so it does not read as an error.
+	yellow := accent(f.Yellow())
+	if sameColor(yellow.GetForeground(), red.GetForeground()) {
+		yellow = lipgloss.NewStyle().Foreground(ansi.Yellow)
 	}
 	// A dim name, a note and a label are a step under the text colour.
 	dim := min(first+2, len(ladder)-2)
@@ -363,7 +364,7 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 		ProjectName: fg(f.Text()),
 		NameDim:     fg(step(dim)),
 		Path:        fg(step(first)),
-		PathMissing: accent(f.Yellow()),
+		PathMissing: yellow,
 		Meta:        fg(step(dim)),
 		Label:       fg(step(dim)),
 		Remote:      fg(f.Mauve()),
@@ -372,9 +373,9 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 		Working:     working,
 		Done:        accent(f.Green()),
 		Idle:        accent(f.Sky()),
-		Attention:   fg(f.Red()).Bold(true),
-		Expiring:    expiring,
-		Warning:     accent(f.Yellow()),
+		Attention:   red.Bold(true),
+		Expiring:    red,
+		Warning:     yellow,
 		Border:      fg(f.Surface1()),
 		Help:        fg(step(first)),
 		Stale:       stale,
