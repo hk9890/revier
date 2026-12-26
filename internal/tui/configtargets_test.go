@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -531,5 +532,55 @@ func TestATargetWithNoLaunchNamesItsHostAlone(t *testing.T) {
 		if strings.HasSuffix(strings.TrimSpace(line), ":") {
 			t.Errorf("row %q ends in a colon", line)
 		}
+	}
+}
+
+// A save that finds config.toml changed since the form was opened reads the
+// files again and says how to go on: no restart, and no change of the focus.
+func TestASaveOverAChangedConfigReadsItAgain(t *testing.T) {
+	m, root := targetsSurface(t)
+	m, _ = press(onTargetRow(m, 1), "enter")
+	now := strings.Replace(sharedTargets, `"idea", `, `"zed", `, 1)
+	if err := os.WriteFile(config.File(root), []byte(now), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, cmd := press(m, "enter")
+	m, _ = deliver(m, cmd)
+	if f := footer(m); strings.Contains(f, "restart") || !strings.Contains(f, "config.toml changed since the form was opened; Esc and open it again") {
+		t.Errorf("footer = %q, want it to say how to go on", f)
+	}
+	if got := fileText(t, config.File(root)); got != now {
+		t.Errorf("config.toml =\n%s\nwant it untouched", got)
+	}
+
+	m, _ = press(m, "esc")
+	m, _ = press(m, "enter")
+	if !strings.Contains(screen(m), "zed {{.Path}}") {
+		t.Fatalf("the form does not hold the new launch:\n%s", screen(m))
+	}
+	m = typeInto(clearField(downs(m, 1)), "ctrl-shift-e")
+	m, _ = press(m, "enter")
+	if got, want := fileText(t, config.File(root)), strings.Replace(now, "ctrl-shift-o", "ctrl-shift-e", 1); got != want {
+		t.Errorf("config.toml =\n%s\nwant\n%s\nfooter: %s", got, want, footer(m))
+	}
+}
+
+// A delete that finds config.toml changed since it asked deletes nothing, and
+// the next one is asked over the files read again.
+func TestADeleteOverAChangedConfigReadsItAgain(t *testing.T) {
+	m, root := targetsSurface(t)
+	m, _ = press(onTargetRow(m, 1), "alt+d")
+	if err := os.WriteFile(config.File(root), []byte(notesTarget+sharedTargets), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, cmd := press(m, "y")
+	m, _ = deliver(m, cmd)
+	if f := footer(m); !strings.Contains(f, "config.toml changed since the question; nothing is deleted") {
+		t.Errorf("footer = %q, want it to say that nothing is deleted", f)
+	}
+	m, _ = press(configOn(t, m, "editor"), "alt+d")
+	press(m, "y")
+	if got := fileText(t, config.File(root)); strings.Contains(got, "editor") || !strings.Contains(got, "notes") {
+		t.Errorf("config.toml =\n%s\nwant editor gone and notes kept\nfooter: %s", got, footer(m))
 	}
 }

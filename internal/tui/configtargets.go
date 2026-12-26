@@ -216,6 +216,21 @@ func targetIndex(targets []revier.Target, t revier.Target) int {
 	return slices.IndexFunc(targets, func(have revier.Target) bool { return reflect.DeepEqual(have, t) })
 }
 
+// filesChanged is a write refused because config.toml changed since the surface
+// read it: the files are read again, so the next try is over what they hold.
+type filesChanged struct{}
+
+func (filesChanged) apply(m *Model) tea.Cmd { return m.reloadFiles() }
+
+// targetsRefused is a write of the shared targets that failed with err. changed
+// is what the footer says where the file changed since it was read.
+func targetsRefused(err error, changed string) outcome {
+	if errors.Is(err, config.ErrTargetsChanged) {
+		return outcome{err: errors.New(changed), then: filesChanged{}}
+	}
+	return outcome{err: err}
+}
+
 // saveTarget writes the form's target, and hands back the shared targets and
 // the projects loaded again with it. A target changed that left config.toml
 // is not written, and the form stays.
@@ -240,7 +255,7 @@ func (cs *configScreen) saveTarget(sf surface, edit config.TargetEdit) outcome {
 		return err
 	})
 	if err != nil {
-		return outcome{err: err}
+		return targetsRefused(err, "config.toml changed since the form was opened; Esc and open it again")
 	}
 	cs.tform = targetForm{}
 	cs.row = int(configRows) + i
@@ -270,8 +285,7 @@ func (cs *configScreen) dropTarget(sf surface, msg keyPress) outcome {
 		return err
 	})
 	if err != nil {
-		res.err = err
-		return res
+		return targetsRefused(err, "config.toml changed since the question; nothing is deleted")
 	}
 	res.then = configWritten{targets: &written}
 	return res
