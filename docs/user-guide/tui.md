@@ -32,8 +32,7 @@ the `revier list` table and exits.
   leaves out the target keys: the pane shows each target's key. An error replaces
   them until the next key press; the [logs screen](#screens) has the full
   error. While hc or the window host does not answer, the footer of the project
-  list and of the agent list says so in the same way, and names
-  `hc server start` where that is what brings hc back. A footer too narrow for all
+  list and of the agent list says so in the same way. A footer too narrow for all
   keys ends in `…` and the key that quits; on a screen it keeps Esc too.
 
 A [status](extending/status.md#places) can show on the rule under the top

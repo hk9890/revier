@@ -1076,7 +1076,7 @@ func loggedAlready(msg tea.Msg) bool {
 
 // isOutcome reports a message whose plain error is what a walk or a save came to,
 // such as a target a restore skipped or a cancel: a normal end, at INFO in the
-// log. One that failed is a *failed, and is in the log as an error.
+// log. One that failed is a *failed, and is in the log as a warning or an error.
 func isOutcome(msg tea.Msg) bool {
 	switch msg.(type) {
 	case restoredMsg, savedMsg, shutdownMsg:
