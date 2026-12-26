@@ -143,7 +143,8 @@ workspace. A TUI in a terminal window of your own stays where it is.
 Closing a whole project saves the session first. You cannot rename a project
 while something in it runs: close it first.
 
-**Mouse.** A click selects, a double click acts as Enter. A click on the
+**Mouse.** A click selects, a double click acts as Enter, on a row of a list
+and on a choice of a question or of the start dialog. A click on the
 error in the footer opens the logs screen, as alt+l does. The wheel
 scrolls the pane or an agent's terminal. A drag copies the text of a box to the
 clipboard (OSC 52, works over ssh), without the TUI's own rules and the empty

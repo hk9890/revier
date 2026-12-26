@@ -21,6 +21,7 @@ import (
 // lands under the confirm moves it.
 type restoreConfirm struct {
 	row      int
+	choices  choiceList
 	back     screen
 	sessions *sessionsScreen
 }
@@ -101,7 +102,7 @@ func (r *restoreConfirm) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 // shape is a text with the sessions screen's pane, which holds the restore
 // plan of the session.
 func (r *restoreConfirm) shape() shape {
-	return shape{pane: r.sessions.detail}
+	return shape{pane: r.sessions.detail, at: r.choices.at}
 }
 
 func (r *restoreConfirm) header(sf surface) header {
@@ -129,12 +130,21 @@ func (r *restoreConfirm) question(sf surface) string {
 // body is the choices, and that nothing closes.
 func (r *restoreConfirm) body(sf surface) bodyText {
 	th, w := sf.theme, sf.list
-	return bodyText{text: choiceRows(th, []string{"Restore", "Cancel"}, r.row, w) + "\n\n" +
+	return bodyText{text: r.choices.draw(sf, "", []string{"Restore", "Cancel"}, r.row, -1) + "\n\n" +
 		sayIn(th.Meta, "Nothing closes: the projects open now that the session does not hold stay open.", w)}
 }
 
-func (r *restoreConfirm) mouse(sf surface, _ pointing) (outcome, tea.Cmd) {
-	return outcome{err: sf.err}, nil
+// mouse is a click on a choice, which puts the cursor on it, and the second one
+// of a double click, which is Enter.
+func (r *restoreConfirm) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
+	if p.over.kind != hoverChoice {
+		return outcome{err: sf.err}, nil
+	}
+	r.row = p.over.index
+	if !p.twice {
+		return outcome{err: sf.err}, nil
+	}
+	return r.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter}))
 }
 
 // help is the confirm's footer.

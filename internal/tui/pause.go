@@ -35,6 +35,7 @@ type pauseScreen struct {
 	scope  core.PauseScope
 	rows   []core.PauseRow
 	row    int
+	list   choiceList
 	asking bool
 	back   screen
 }
@@ -211,7 +212,7 @@ func pauseWhat(s core.PauseScope) string {
 
 // shape is a text with the plan in the pane.
 func (p *pauseScreen) shape() shape {
-	return shape{pane: p.detail}
+	return shape{pane: p.detail, at: p.list.at}
 }
 
 func (p *pauseScreen) header(sf surface) header {
@@ -225,9 +226,19 @@ func (p *pauseScreen) body(sf surface) bodyText {
 	return bodyText{text: p.choices(sf), offset: sf.offset}
 }
 
-// mouse is the wheel, which scrolls the body.
+// mouse is the wheel, which scrolls the body, and a click on a choice, which
+// puts the cursor on it. The second one of a double click is Enter, unless a
+// survey took the cursor off the choice since the first.
 func (p *pauseScreen) mouse(sf surface, at pointing) (outcome, tea.Cmd) {
-	return outcome{err: sf.err, scroll: at.wheel}, nil
+	if at.over.kind != hoverChoice {
+		return outcome{err: sf.err, scroll: at.wheel}, nil
+	}
+	enter := at.twice && p.row == at.over.index
+	p.row = at.over.index
+	if enter {
+		return p.enter(sf)
+	}
+	return outcome{err: sf.err}, nil
 }
 
 // summary is the line over the choices: how many agents the pause asks,
@@ -263,13 +274,14 @@ func (p *pauseScreen) choices(sf surface) string {
 	th, w := sf.theme, sf.list
 	out := sayIn(th.Meta, p.summary(sf), w)
 	if p.asking {
+		p.list = choiceList{}
 		return out
 	}
 	off := -1
 	if !p.offered(sf) {
 		off = 0
 	}
-	out += "\n" + offChoiceRows(th, []string{"Pause " + pauseWhat(p.scope), "Cancel"}, p.row, off, w)
+	out = p.list.draw(sf, out+"\n", []string{"Pause " + pauseWhat(p.scope), "Cancel"}, p.row, off)
 	if sf.pane <= 0 {
 		out += "\n\n" + p.planRows(sf) + "\n" + sayIn(th.Meta, core.StopPrompt, w)
 	}

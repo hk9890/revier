@@ -30,6 +30,7 @@ type resumeScreen struct {
 	at       time.Time
 	session  session.Session
 	row      int
+	choices  choiceList
 	unclean  bool
 	setAside bool
 }
@@ -173,7 +174,7 @@ func (notNow) apply(m *Model) tea.Cmd {
 
 // shape is a text with the session the dialog offers in the pane.
 func (r *resumeScreen) shape() shape {
-	return shape{pane: r.detail}
+	return shape{pane: r.detail, at: r.choices.at}
 }
 
 func (r *resumeScreen) header(sf surface) header {
@@ -190,11 +191,20 @@ func (r *resumeScreen) body(sf surface) bodyText {
 	for _, row := range r.rows() {
 		labels = append(labels, row.label)
 	}
-	return bodyText{text: choiceRows(sf.theme, labels, r.row, sf.list)}
+	return bodyText{text: r.choices.draw(sf, "", labels, r.row, -1)}
 }
 
-func (r *resumeScreen) mouse(sf surface, _ pointing) (outcome, tea.Cmd) {
-	return outcome{err: sf.err}, nil
+// mouse is a click on a choice, which puts the cursor on it, and the second one
+// of a double click, which is Enter.
+func (r *resumeScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
+	if p.over.kind != hoverChoice {
+		return outcome{err: sf.err}, nil
+	}
+	r.row = p.over.index
+	if !p.twice {
+		return outcome{err: sf.err}, nil
+	}
+	return r.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter}))
 }
 
 func (r *resumeScreen) help(sf surface) []key.Binding {

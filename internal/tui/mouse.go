@@ -37,8 +37,8 @@ func clicked(it list.Item) any {
 // screen holds; anywhere else it moves the selection, one row a notch, the
 // way the arrow keys do.
 //
-// A row of the list or of the pane is chosen with one click and opened with a
-// second, as a row of a file manager is: choosing it costs nothing and opening
+// A row of the list or of the pane, or a choice of a confirm, is chosen with one
+// click and opened with a second, as a row of a file manager is: choosing it costs nothing and opening
 // it opens a window. The project's name over the pane, its tags row, the
 // footer's error, a button on the bar and one of the agent list's pane are
 // not rows but things to do, and one click does them, on release, so a drag

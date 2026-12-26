@@ -65,6 +65,7 @@ var projectParts = []core.ShutdownScope{core.ShutdownAll, core.ShutdownAgents, c
 type shutdown struct {
 	step shutStep
 	row  int
+	list choiceList
 	// reading is a body the reader scrolled, which stays where they left it
 	// until the cursor moves.
 	reading bool
@@ -266,11 +267,11 @@ func (s *shutdown) move(by int) {
 	}
 }
 
-// offersPause reports a confirm whose plan ends an agent in a turn and has a
+// offersPause reports a confirm with a plan that ends an agent in a turn and a
 // scope to pause first, whose pause asks at least one agent: agents a pause
 // skips, it cannot ask.
-func (s *shutdown) offersPause(sf surface) bool {
-	return s.pauses != nil && s.step == shutConfirm && s.planned && !s.running && len(core.Busy(s.plan)) > 0 &&
+func (s *shutdown) offersPause(sf surface, plan []core.CloseStep) bool {
+	return s.pauses != nil && s.step == shutConfirm && s.planned && !s.running && len(core.Busy(plan)) > 0 &&
 		sf.settled.Surveyed && pauseAsks(sf.core.PausePlan(sf.report, *s.pauses)) > 0
 }
 
@@ -288,7 +289,7 @@ func (s *shutdown) help(sf surface) []key.Binding {
 		return []key.Binding{helpKey("esc", "back"), sf.keys.Quit}
 	}
 	keys := []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", "confirm")}
-	if s.offersPause(sf) {
+	if s.offersPause(sf, s.plan) {
 		keys = append(keys, helpKey(pauseKey, "pause first"))
 	}
 	keys = append(keys, helpKey("esc", "back"))
@@ -349,7 +350,7 @@ func (s *shutdown) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		s.move(1)
 	case key.Matches(msg, sf.keys.Enter):
 		return s.enter(sf), nil
-	case key.Matches(msg, sf.keys.Pause) && s.offersPause(sf):
+	case key.Matches(msg, sf.keys.Pause) && s.offersPause(sf, s.plan):
 		s.declined()
 		res.then = pausesFirst{scope: *s.pauses, to: s.back}
 		*s = shutdown{}
@@ -731,7 +732,7 @@ func closeKey(c core.CloseStep) stepKey {
 
 // shape is a text with the plan in the pane.
 func (s *shutdown) shape() shape {
-	return shape{pane: s.detail}
+	return shape{pane: s.detail, at: s.list.at}
 }
 
 func (s *shutdown) header(sf surface) header {
@@ -755,11 +756,22 @@ func (s *shutdown) body(sf surface) bodyText {
 	return bodyText{text: text, offset: offset, more: true}
 }
 
-// mouse is the wheel, which scrolls the body. A click does nothing but hold
-// the body where it is.
+// mouse is the wheel, which scrolls the body, and a click on a choice, which
+// puts the cursor on it. The second one of a double click is Enter, unless a
+// survey took the cursor off the choice since the first. Each holds the body
+// where it is, so the second click finds the row the first one did.
 func (s *shutdown) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
+	if p.over.kind != hoverChoice {
+		s.reading = true
+		return outcome{err: sf.err, scroll: p.wheel}, nil
+	}
+	enter := p.twice && s.row == p.over.index
+	s.move(p.over.index - s.row)
 	s.reading = true
-	return outcome{err: sf.err, scroll: p.wheel}, nil
+	if enter {
+		return s.enter(sf), nil
+	}
+	return outcome{err: sf.err}, nil
 }
 
 // question is what the confirm asks, on the line over the rule.
@@ -788,6 +800,7 @@ func (s *shutdown) text(sf surface) (string, int) {
 	say := func(st lipgloss.Style, text string) string {
 		return sayIn(st, text, w)
 	}
+	s.list = choiceList{}
 	switch s.step {
 	case shutConfirm:
 		switch {
@@ -799,19 +812,9 @@ func (s *shutdown) text(sf surface) (string, int) {
 		case s.rows() == 0:
 			return say(th.NameDim, "Nothing to close."), 0
 		}
-		// The agents a close ends are said on a line of their own over the
-		// choices, where it wraps: in the choice's label a narrow list cut
-		// the count before its last words.
-		ask := ""
-		if busy := core.Busy(s.plan); len(busy) > 0 {
-			line := styledWords(th.Attention, busyLine(busy))
-			if s.offersPause(sf) {
-				line += " " + styledWords(th.Help, "· "+pauseKey+" pauses them first")
-			}
-			ask = say(th.Attention, line) + "\n"
-		}
-		at := strings.Count(ask, "\n") + s.row
-		ask += choiceRows(th, s.choices(), s.row, w)
+		ask := s.ends(sf)
+		at := lineCount(ask) + s.row
+		ask = s.list.draw(sf, ask, s.choices(), s.row, -1)
 		// With no pane beside the list, the plan the pane would show goes
 		// under the choices, a line a project.
 		if sf.pane <= 0 {
@@ -849,6 +852,33 @@ func (s *shutdown) text(sf surface) (string, int) {
 		return done, 0
 	}
 	return "", 0
+}
+
+// ends is the lines over the choices, which count the agents that the plan in
+// view ends in a turn: in the choice's label a narrow list cut the count before
+// its last words. They are none while no row ends one. Otherwise they are as
+// many for every row, so that no choice moves as the cursor does.
+func (s *shutdown) ends(sf surface) string {
+	of := func(plan []core.CloseStep) string {
+		busy := core.Busy(plan)
+		if len(busy) == 0 {
+			return ""
+		}
+		line := styledWords(sf.theme.Attention, busyLine(busy))
+		if s.offersPause(sf, plan) {
+			line += " " + styledWords(sf.theme.Help, "· "+pauseKey+" pauses them first")
+		}
+		return sayIn(sf.theme.Attention, line, sf.list) + "\n"
+	}
+	tallest := 0
+	for i := range s.cancelRow() {
+		tallest = max(tallest, lineCount(of(s.planOf(i))))
+	}
+	said := of(s.plan)
+	if said == "" && tallest > 0 {
+		said = sayIn(sf.theme.Meta, "ends no agent in a turn", sf.list) + "\n"
+	}
+	return said + strings.Repeat("\n", tallest-lineCount(said))
 }
 
 // shortPlan is the plan on a terminal too narrow for the pane: a line a
