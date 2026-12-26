@@ -79,6 +79,7 @@ type shutdown struct {
 	// close surveys again. A project's shutdown keeps the plan of each part
 	// in plans, and plan is the one of the row under the cursor.
 	planned  bool
+	planAt   time.Time // when the plan was made: a survey asked for before it is older
 	projects []core.Project
 	plan     []core.CloseStep
 	plans    [][]core.CloseStep
@@ -398,24 +399,86 @@ func (s *shutdown) enter(sf surface) outcome {
 	return outcome{then: s.run(sf, true)}
 }
 
-// survey surveys what is open now, and makes the plan
-// of each of the confirm's rows from it.
+// survey surveys what is open now, and makes the plan of each of the
+// confirm's rows from it. The surface's own surveys make them again (refresh).
 func (s *shutdown) survey(c *core.Core, projects []core.Project) tea.Cmd {
 	s.projects = projects
-	asked := plannedMsg{whole: s.whole, project: s.project}
-	scopes := projectParts
-	if s.whole {
-		scopes = []core.ShutdownScope{core.ShutdownAll}
-	}
+	of := *s
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), shutdownWait)
 		defer cancel()
-		r := c.Survey(ctx, projects)
-		for _, scope := range scopes {
-			asked.plans = append(asked.plans, c.ShutdownPlan(r, asked.project, scope))
-		}
-		return asked
+		return plannedMsg{whole: of.whole, project: of.project, plans: of.plansOf(c, c.Survey(ctx, projects))}
 	}
+}
+
+// plansOf is the plan of each of the confirm's rows that closes something, as
+// a survey finds it.
+func (s *shutdown) plansOf(c *core.Core, r core.Report) [][]core.CloseStep {
+	switch {
+	case s.parts():
+		var plans [][]core.CloseStep
+		for _, scope := range projectParts {
+			plans = append(plans, c.ShutdownPlan(r, s.project, scope))
+		}
+		return plans
+	case s.pick != core.CloseRow{}:
+		return [][]core.CloseStep{c.ClosePlan(r, s.project, s.pick)}
+	}
+	return [][]core.CloseStep{c.ShutdownPlan(r, s.project, core.ShutdownAll)}
+}
+
+// refresh makes the plan again from the surface's survey, which was asked for
+// at asked over projects, so that the question, the choices and the pane say
+// what the agents do now. The cursor keeps its row, and goes to Cancel when the
+// plan now ends an agent in a turn that it did not before: an Enter on its way
+// was for the plan without it.
+//
+// A plan keeps standing over a survey asked for before it was made, and over
+// one in which a host of its steps did not answer: such a host is unknown, not
+// empty (decisions/0206). So does the plan of a delete whose project closed
+// meanwhile: there is nothing left to close, and the delete still runs.
+func (s *shutdown) refresh(c *core.Core, r core.Report, asked time.Time, projects []core.Project) {
+	if s.step != shutConfirm || !s.planned || s.running || asked.Before(s.planAt) {
+		return
+	}
+	for _, step := range s.planOf(0) {
+		if r.Failed[step.Ref.Host] != nil {
+			return
+		}
+	}
+	plans := s.plansOf(c, r)
+	if s.drop && len(plans[0]) == 0 {
+		return
+	}
+	had, before := s.rows() > 0, busyAgents(s.plan)
+	if (s.pick == core.CloseRow{}) {
+		s.projects = projects
+	}
+	s.planAt, s.plans, s.plan = asked, plans, plans[0]
+	if i := slices.Index(projectParts, s.scope); s.parts() {
+		s.plan = plans[i]
+	}
+	turned := false
+	for agent := range busyAgents(s.plan) {
+		turned = turned || !before[agent]
+	}
+	switch {
+	case !had:
+		s.row = s.startRow()
+	case turned:
+		s.row, s.reading = s.cancelRow(), false
+	}
+}
+
+// busyAgents are the agents a plan ends in a turn, each by its panel.
+func busyAgents(plan []core.CloseStep) map[stepKey]bool {
+	busy := map[stepKey]bool{}
+	for _, step := range plan {
+		for _, a := range step.BusyAgents() {
+			busy[stepKey{host: a.Ref.Host, id: a.Ref.ID, panel: a.Panel}] = true
+		}
+	}
+	return busy
 }
 
 // planned takes the plan's survey. An answer for a confirm that has gone, or
@@ -434,7 +497,7 @@ func (m Model) planned(msg plannedMsg) (tea.Model, tea.Cmd) {
 // takePlans is the survey's plan of each of the confirm's rows, with the
 // cursor on the row it starts on.
 func (s *shutdown) takePlans(plans [][]core.CloseStep) {
-	s.planned, s.plans, s.plan, s.scope = true, plans, plans[0], core.ShutdownAll
+	s.planned, s.planAt, s.plans, s.plan, s.scope = true, time.Now(), plans, plans[0], core.ShutdownAll
 	s.row = s.startRow()
 }
 
@@ -612,7 +675,7 @@ func (m Model) shutDown(msg shutdownMsg) (tea.Model, tea.Cmd) {
 // at once asks here instead, so its second press is the force too. That force
 // surveys again like any other close, so it carries no listing from here.
 func (s *shutdown) asksAgain(plan []core.CloseStep) {
-	s.plan, s.step = plan, shutConfirm
+	s.plan, s.planAt, s.step = plan, time.Now(), shutConfirm
 	if i := slices.Index(projectParts, s.scope); s.parts() && i < len(s.plans) {
 		s.plans[i] = plan
 	}

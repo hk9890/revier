@@ -198,7 +198,7 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	*m.shut = shutdown{
-		step: shutConfirm, planned: true, projects: msg.projects, plan: msg.plan, pauses: msg.pauses,
+		step: shutConfirm, planned: true, planAt: time.Now(), projects: msg.projects, plan: msg.plan, pauses: msg.pauses,
 		one: true, project: msg.project, pick: msg.row, label: msg.label, drop: msg.drop, agent: msg.agent,
 	}
 	m.shut.row = m.shut.startRow()

@@ -1003,8 +1003,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.closeNote.text != "" && !msg.asked.Before(m.closeNote.since) {
 			m.said, m.closeNote = m.closeNote.text, heldNote{}
 		}
-		if m.under() == m.pause {
+		switch m.under() {
+		case m.pause:
 			m.pause.plan(m.surface())
+		case m.shut:
+			m.shut.refresh(m.core, msg.report, msg.asked, m.projects)
 		}
 		seen := m.observe()
 		// The desktop hid the popup while it had no focus: it stops
