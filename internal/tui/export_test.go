@@ -226,3 +226,9 @@ func (m Model) Core() *core.Core { return m.core }
 
 // Projects is the projects the surface holds.
 func (m Model) Projects() []core.Project { return m.projects }
+
+// Clipboard is the answer of the clipboard to a ctrl+v pressed on the screen in
+// view: its text, or why it could not be read.
+func (m Model) Clipboard(text string, err error) tea.Msg {
+	return clipboardMsg{from: m.screen, text: text, err: err}
+}

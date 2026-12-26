@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -210,5 +211,81 @@ func TestTheFooterNamesACtrlShiftKeyTheTerminalTellsApart(t *testing.T) {
 	m := disambiguating(resize(refreshed(t, c, projects, emptyState(t)), 99, 20))
 	if f := footer(m); !strings.Contains(f, "ctrl+shift+u home") {
 		t.Errorf("footer = %q, want home's key", f)
+	}
+}
+
+// ctrl+v in a text field of a screen puts the clipboard's text into that
+// field, as a paste by the terminal does, and leaves the query of the list
+// under the screen as it is.
+func TestCtrlVPastesIntoTheFieldWithTheCursor(t *testing.T) {
+	ctrlV := tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl}
+	form := func(m tui.Model) tui.Model {
+		m, _ = press(configOn(t, m, "add a target"), "enter")
+		return m
+	}
+	for name, open := range map[string]func(tui.Model) tui.Model{
+		"a new project's field": func(m tui.Model) tui.Model { return step(m, "alt+n") },
+		"the project's path": func(m tui.Model) tui.Model {
+			m, _ = press(m, "alt+e")
+			m, _ = press(configOn(t, m, "Path"), "enter")
+			return m
+		},
+		"a target's name on the project screen": func(m tui.Model) tui.Model {
+			m, _ = press(m, "alt+e")
+			return form(m)
+		},
+		"the trigger key": func(m tui.Model) tui.Model {
+			m, _ = press(m, "alt+c")
+			m, _ = press(configOn(t, m, "Trigger key"), "enter")
+			return m
+		},
+		"the default filter": func(m tui.Model) tui.Model {
+			m, _ = press(m, "alt+c")
+			m, _ = press(configOn(t, m, "Filter"), "enter")
+			return m
+		},
+		"a panel's title on the config screen": func(m tui.Model) tui.Model {
+			m, _ = press(m, "alt+c")
+			m, _ = press(downs(form(m), 11), "enter")
+			return downs(m, 1)
+		},
+	} {
+		m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+		m = open(m)
+		m, cmd := send(m, ctrlV)
+		if cmd == nil {
+			t.Errorf("%s: ctrl+v reads no clipboard", name)
+		}
+		m, _ = update(m, m.Clipboard("pasted\n", nil))
+		if s := screen(m); !strings.Contains(s, "pasted") {
+			t.Errorf("%s: the text is not in the field:\n%s", name, s)
+		}
+		for range 3 {
+			m, _ = press(m, "esc")
+			if strings.Contains(barLine(m), "agents") {
+				break
+			}
+		}
+		if q := query(m); strings.Contains(q, "pasted") {
+			t.Errorf("%s: the project query = %q, want it as it was", name, q)
+		}
+	}
+}
+
+// A clipboard that answers after its screen closed goes nowhere, and one that
+// cannot be read says so.
+func TestAClipboardThatAnswersLateOrNotAtAll(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m = step(m, "alt+n")
+	answer := m.Clipboard("pasted", nil)
+	m, _ = press(m, "esc")
+	m, _ = update(m, answer)
+	if q := query(m); strings.Contains(q, "pasted") {
+		t.Errorf("query = %q after the screen closed, want nothing pasted", q)
+	}
+	m = step(m, "alt+n")
+	m, _ = update(m, m.Clipboard("", errors.New("no clipboard tool")))
+	if f := footer(m); !strings.Contains(f, "no clipboard tool") {
+		t.Errorf("footer = %q, want why nothing was pasted", f)
 	}
 }

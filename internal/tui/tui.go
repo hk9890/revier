@@ -32,6 +32,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"slices"
@@ -814,7 +815,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// meant for that machine.
 	if m.visit.is() {
 		switch msg.(type) {
-		case tea.KeyPressMsg, tea.MouseClickMsg, tea.MouseWheelMsg, tea.PasteMsg, tea.FocusMsg, tea.BlurMsg:
+		case tea.KeyPressMsg, tea.MouseClickMsg, tea.MouseWheelMsg, tea.PasteMsg, clipboardMsg, tea.FocusMsg, tea.BlurMsg:
 			return m, nil
 		case switchMsg, goMsg, focusedMsg:
 			return m, m.awaitSwitch()
@@ -1243,6 +1244,17 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.PasteMsg:
 		m.errands++
 		return m.keyIn(pastedText(msg.Content))
+	case clipboardMsg:
+		// The screen can have closed since the press: its field is gone, and no
+		// other one was meant.
+		if m.screen != msg.from {
+			return m, nil
+		}
+		if msg.err != nil {
+			m.err = fmt.Errorf("paste: %w", msg.err)
+			return m, nil
+		}
+		return m.keyIn(pastedText(msg.text))
 	case tea.MouseMsg:
 		switch msg.(type) {
 		case tea.MouseClickMsg, tea.MouseWheelMsg:
@@ -1458,6 +1470,9 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 		return m.openLogs()
 	}
 	if s := m.screen; s != nil {
+		if msg.String() == "ctrl+v" {
+			return m, readClipboard(s)
+		}
 		return m.take(s.key(m.surface(), msg))
 	}
 	if key.Matches(msg, m.keys.Filter) {

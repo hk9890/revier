@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -115,6 +116,28 @@ func typedView(in textinput.Model, width int, style func(lipgloss.Style) lipglos
 	st.Focused.Suggestion = style(st.Focused.Suggestion)
 	in.SetStyles(st)
 	return inputView(in)
+}
+
+// clipboardMsg is what the clipboard holds, read for a ctrl+v on the screen
+// from.
+type clipboardMsg struct {
+	from screen
+	text string
+	err  error
+}
+
+// readClipboard reads the clipboard for a ctrl+v on the screen from. A text
+// field reads it on ctrl+v too, but hands its answer to the surface as a
+// message of its own type, which no field but the project query was given. That
+// message is text, or an error.
+func readClipboard(from screen) tea.Cmd {
+	return func() tea.Msg {
+		answer := textinput.Paste()
+		if err, failed := answer.(error); failed {
+			return clipboardMsg{from: from, err: err}
+		}
+		return clipboardMsg{from: from, text: fmt.Sprint(answer)}
+	}
 }
 
 // typedGap is the blank between a field typed in place and its note: one,
