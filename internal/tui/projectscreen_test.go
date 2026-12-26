@@ -1045,6 +1045,50 @@ func TestATargetOfAKnownNameIsSurveyingWhenItIsNew(t *testing.T) {
 	add("build")
 }
 
+// A target that another program or the config screen adds is surveying as well, also
+// after a survey from before it, and holds a delete of the project up. One that is
+// gone leaves the pane.
+func TestTheRowsFollowTheTargetsOfTheFiles(t *testing.T) {
+	const docs = "\n[[target]]\nname = \"docs\"\n  [target.runtime]\n  name = \"docs\"\n  launch = [\"sh\"]\n  match = { title = \"^docs$\" }\n"
+	rt := hosttest.NewRuntime("rt")
+	m, file, _ := projectSurface(t, demoProject, rt)
+	before := m.Survey()()
+	written := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		m = refocused(m)
+	}
+	written(demoProject + docs)
+	m, _ = update(m, before)
+	if p := pane(m); strings.Count(p, "surveying") != 1 || !strings.Contains(p, "docs") {
+		t.Errorf("pane =\n%s\nwant docs alone surveying", p)
+	}
+	asked, _ := press(m, "alt+delete")
+	if f := footer(asked); !strings.Contains(f, "no survey has looked for all of demo yet") {
+		t.Errorf("footer = %q after alt+del, want it refused", f)
+	}
+	m = survey(m)
+	written(demoProject)
+	if p := pane(m); strings.Contains(p, "docs") || strings.Contains(p, "surveying") {
+		t.Errorf("pane =\n%s\nwant docs gone", p)
+	}
+
+	m = resize(m, 140, 60)
+	m = onTargetRow(m, 3) // the row that adds a shared target
+	m, _ = press(m, "enter")
+	m = typeInto(m, "notes")
+	m = typeInto(downs(m, 3), "notes")
+	m = typeInto(downs(m, 1), "make")
+	m = typeInto(downs(m, 1), "^notes$")
+	m, _ = press(m, "enter")
+	m, _ = press(m, "esc")
+	if p := pane(m); !strings.Contains(p, "notes") || strings.Count(p, "surveying") != 1 {
+		t.Errorf("pane =\n%s\nwant the shared target notes alone surveying", p)
+	}
+}
+
 // A command target holds nothing to look for: its row says so at once, and names no
 // missing host.
 func TestACommandTargetJustAddedNeedsNoHost(t *testing.T) {

@@ -99,7 +99,7 @@ type Model struct {
 
 	views    []revier.ProjectView                 // the ones that wait for the user first, then config order
 	surveyed bool                                 // whether a survey has answered: the counts are real
-	writes   int                                  // the writes of the surface to the files it reads: a read of them, or a survey, that began before the last one is out of date
+	writes   int                                  // the times the projects changed, by a write of the surface or a read of the files: a read, or a survey, that began before the last one is out of date
 	bound    map[revier.ProjectName]core.Bindings // where targets last landed, from state
 	pending  *state.Launch                        // the launch still coming up, from state
 	late     []state.Launch                       // the late launches still awaiting a window, from state
@@ -461,8 +461,8 @@ func (m *Model) setFiles(shared, agents []map[string]any, projects []core.Projec
 // reloadViews puts the projects as read again on the screen before the
 // survey answers, as the first frame does: a project removed goes, one
 // added gets the row its file alone gives, and the cursor stays on its
-// project by name. A row that stayed keeps what the last survey found until
-// the next one answers.
+// project by name. A row that stayed keeps what the last survey found of the
+// targets its file still declares until the next one answers.
 func (m *Model) reloadViews() {
 	have := make(map[revier.ProjectName]bool, len(m.views))
 	for _, v := range m.views {
@@ -477,7 +477,12 @@ func (m *Model) reloadViews() {
 	for _, p := range added {
 		m.report.Views = withoutView(m.report.Views, p.Name)
 	}
-	m.views = m.sorted(append(m.known(m.views), m.core.Unsurveyed(added)...))
+	kept := m.known(m.views)
+	for i, v := range kept {
+		p, _ := m.project(v.Project.Name)
+		kept[i] = m.provisional(v, p)
+	}
+	m.views = m.sorted(append(kept, m.core.Unsurveyed(added)...))
 	m.reload()
 }
 
@@ -1134,8 +1139,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, mirrorTick(m.mirrorEvery(), m.mirror.gen)
 	case surveyMsg:
-		// The surface wrote a project since the survey began, and the survey can
-		// hold it as it was: the next one says what is true of it now.
+		// The projects changed since the survey began, and it can hold one as it was:
+		// the next survey says what is true of it now.
 		if msg.writes != m.writes {
 			return m, m.Survey()
 		}
@@ -1272,8 +1277,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.inSight(true)
 		return m.focused(m.popup && m.core.TakePopupHidden())
 	case reloadedMsg:
-		// The surface wrote since the read began, and the read can lack that: a
-		// project just added or renamed would leave the list.
+		// The projects changed since the read began, and the read can lack that: one
+		// just added or renamed would leave the list.
 		if msg.writes != m.writes {
 			return m, m.readFiles(msg.assisted)
 		}
@@ -1289,6 +1294,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// is read here once more: a screen can have written it since
 			// the read this message answers.
 			m.setFiles(msg.shared, msg.agents, msg.projects)
+			m.writes++
 			m.config.refused = msg.refused
 			m.config.readProblems()
 			if m.under() == m.proj && !m.proj.reread(m.projects, m.usable) {
