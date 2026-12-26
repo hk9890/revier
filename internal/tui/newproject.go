@@ -104,7 +104,6 @@ func (m *Model) addProject(p core.Project) {
 		at = len(rest)
 	}
 	m.projects = slices.Insert(rest, at, p)
-	m.unseen = append(slices.Clone(m.unseen), p.Name)
 	m.writes++
 	m.setKeys()
 	m.report.Views = withoutView(m.report.Views, p.Name)
@@ -439,7 +438,7 @@ func (s *createScreen) refusal(projects []core.Project, faults newFaults) (until
 // err already as the reason that Enter does nothing.
 func (s *createScreen) saysRefusal(sf surface, err error) bool {
 	_, said := s.refusal(sf.projects, sf.newFaults)
-	inView := sf.offset == 0 && drawnLines([]string{sayIn(sf.theme.Attention, err.Error(), sf.list)}) <= sf.room
+	inView := sf.offset == 0 && drawnLines([]string{sayIn(sf.theme.Attention, err.Error(), sf.list)}) < sf.room
 	return inView && said != nil && said.Error() == err.Error()
 }
 

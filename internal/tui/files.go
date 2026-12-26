@@ -65,12 +65,7 @@ func (m *Model) replaceProject(name revier.ProjectName, p core.Project) {
 	if m.assistant.Name != "" {
 		projects = config.WithBuiltin(projects, m.assistant)
 	}
-	m.projects, m.views = projects, m.rewritten(views, name, p)
-	if name != p.Name {
-		// A survey looked for the project, else its rename is refused; what had the
-		// new name is gone.
-		m.unseen = slices.DeleteFunc(slices.Clone(m.unseen), func(q revier.ProjectName) bool { return q == p.Name })
-	}
+	m.projects, m.views, m.report.Views = projects, m.rewritten(views, name, p), surveyedAs(m.report.Views, name, p)
 	m.writes++
 	m.setKeys()
 	m.keepListed(p.Name)
@@ -97,6 +92,23 @@ func (m Model) rewritten(views []revier.ProjectView, name revier.ProjectName, p 
 		if out[i].Project.Name == name {
 			out[i] = m.provisional(out[i], p)
 		}
+	}
+	return out
+}
+
+// surveyedAs is the views of the last survey with the project called name as p:
+// under its new name, and without what the survey said of a target that is gone,
+// so that one added later under its name is not taken for it.
+func surveyedAs(views []revier.ProjectView, name revier.ProjectName, p core.Project) []revier.ProjectView {
+	out := slices.Clone(views)
+	for i, v := range out {
+		if v.Project.Name != name {
+			continue
+		}
+		out[i].Project = p.Project
+		out[i].Targets = slices.DeleteFunc(slices.Clone(v.Targets), func(tv revier.TargetView) bool {
+			return !slices.ContainsFunc(p.Targets, func(t revier.Target) bool { return t.Name == tv.Name })
+		})
 	}
 	return out
 }
@@ -168,24 +180,28 @@ func (m Model) askDelete() (tea.Model, tea.Cmd) {
 // looked reports a project that a survey looked for. One written or found in the
 // files since then can run, and nothing says so yet.
 func (m Model) looked(name revier.ProjectName) bool {
-	return settledFor(m.settled(), m.unseen, name).Surveyed
+	return covers(m.report.Views, name)
 }
 
-// lookedFor reports a target that a survey looked for: one its file declares since
-// then is in no view of the last one.
+// lookedFor is looked for one target of a project.
 func (m Model) lookedFor(project revier.ProjectName, target revier.TargetName) bool {
-	i := slices.IndexFunc(m.report.Views, func(v revier.ProjectView) bool { return v.Project.Name == project })
-	return m.looked(project) && (i < 0 || hasTarget(m.report.Views[i], target))
+	return slices.ContainsFunc(m.report.Views, func(v revier.ProjectView) bool {
+		return v.Project.Name == project && hasTarget(v, target)
+	})
+}
+
+func covers(views []revier.ProjectView, name revier.ProjectName) bool {
+	return slices.ContainsFunc(views, func(v revier.ProjectView) bool { return v.Project.Name == name })
 }
 
 func hasTarget(v revier.ProjectView, name revier.TargetName) bool {
 	return slices.ContainsFunc(v.Targets, func(t revier.TargetView) bool { return t.Name == name })
 }
 
-// settledFor is s for a change to the project called name: not surveyed while it
-// is unseen (Model.unseen).
-func settledFor(s core.Settled, unseen []revier.ProjectName, name revier.ProjectName) core.Settled {
-	s.Surveyed = s.Surveyed && !slices.Contains(unseen, name)
+// settledFor is s for a change to the project called name: not surveyed while the
+// last survey r does not hold it.
+func settledFor(s core.Settled, r core.Report, name revier.ProjectName) core.Settled {
+	s.Surveyed = covers(r.Views, name)
 	return s
 }
 
@@ -250,7 +266,7 @@ func (m Model) askDropTarget(v revier.ProjectView) (tea.Model, tea.Cmd) {
 // appear.
 func (m Model) targetOpen(project revier.ProjectName, tv revier.TargetView) (bool, error) {
 	switch {
-	case !m.lookedFor(project, tv.Name):
+	case !tv.Command && !m.lookedFor(project, tv.Name):
 		return false, fmt.Errorf("no survey has looked for %s yet; wait for it before deleting it", tv.Name)
 	case tv.Unknown != "":
 		return false, fmt.Errorf("%s: %s; wait for the host before deleting it", tv.Name, tv.Unknown)
@@ -345,7 +361,7 @@ func (m Model) refuseDelete(v revier.ProjectView) error {
 	if err := stillCloning(m.cloning, v.Project.Name); err != nil {
 		return err
 	}
-	return m.core.RefuseDelete(v, settledFor(m.settled(), m.unseen, v.Project.Name))
+	return m.core.RefuseDelete(v, settledFor(m.settled(), m.report, v.Project.Name))
 }
 
 // settled is what the surface knows of what runs here beside its views.

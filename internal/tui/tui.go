@@ -99,7 +99,6 @@ type Model struct {
 
 	views    []revier.ProjectView                 // the ones that wait for the user first, then config order
 	surveyed bool                                 // whether a survey has answered: the counts are real
-	unseen   []revier.ProjectName                 // the projects that came since a survey answered, until one holds them
 	writes   int                                  // the writes of the surface to the files it reads: a read of them that began before the last one is out of date
 	bound    map[revier.ProjectName]core.Bindings // where targets last landed, from state
 	pending  *state.Launch                        // the launch still coming up, from state
@@ -469,9 +468,8 @@ func (m *Model) reloadViews() {
 			added = append(added, p)
 		}
 	}
-	m.unseen = slices.Clone(m.unseen)
 	for _, p := range added {
-		m.unseen = append(m.unseen, p.Name)
+		m.report.Views = withoutView(m.report.Views, p.Name)
 	}
 	m.views = m.sorted(append(m.known(m.views), m.core.Unsurveyed(added)...))
 	m.reload()
@@ -854,6 +852,22 @@ func (m *Model) hushOutages(hushed bool) {
 	m.outages = outages
 }
 
+// sinceWritten is the views of a survey that can have begun before the surface
+// wrote a project. One of an older project of the name of one added since says
+// nothing of it, and a project renamed since keeps what the survey before said.
+func (m *Model) sinceWritten(views []revier.ProjectView) []revier.ProjectView {
+	out := slices.DeleteFunc(slices.Clone(views), func(v revier.ProjectView) bool {
+		p, _ := m.project(v.Project.Name)
+		return !m.looked(v.Project.Name) && p.Path != v.Project.Path
+	})
+	for _, v := range m.known(m.report.Views) {
+		if !covers(out, v.Project.Name) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
 // show puts the last survey on the screen.
 func (m *Model) show() {
 	views := m.known(m.uncovered(m.report.Views))
@@ -1146,15 +1160,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// the core's, on the state on disk: the launch may have been
 		// written by another process.
 		m.keep(m.core.Settle(msg.report, m.projects, m.now()))
-		// A survey from before a project was added can hold an older one of its name.
-		msg.report.Views = slices.DeleteFunc(slices.Clone(msg.report.Views), func(v revier.ProjectView) bool {
-			p, _ := m.project(v.Project.Name)
-			return slices.Contains(m.unseen, v.Project.Name) && p.Path != v.Project.Path
-		})
+		msg.report.Views = m.sinceWritten(msg.report.Views)
 		m.report, m.surveyed = msg.report, true
-		m.unseen = slices.DeleteFunc(slices.Clone(m.unseen), func(name revier.ProjectName) bool {
-			return slices.ContainsFunc(msg.report.Views, func(v revier.ProjectView) bool { return v.Project.Name == name })
-		})
 		if !m.pick.IsZero() && !msg.asked.Before(m.pick.at) {
 			m.pick.surveyed = true
 		}

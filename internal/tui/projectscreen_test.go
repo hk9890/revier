@@ -990,6 +990,53 @@ func TestATargetJustAddedIsSurveyingUntilASurveyHoldsIt(t *testing.T) {
 	}
 }
 
+// A target is told from another by more than its name: one added in the place of a
+// deleted one, and one added to a project just renamed, are surveying too.
+func TestATargetOfAKnownNameIsSurveyingWhenItIsNew(t *testing.T) {
+	const docs = "\n[[target]]\nname = \"docs\"\n  [target.runtime]\n  name = \"docs\"\n  launch = [\"sh\"]\n  match = { title = \"^docs$\" }\n"
+	m, _, _ := projectSurface(t, demoProject+docs, hosttest.NewRuntime("rt"))
+	before := m.Survey()()
+	to := func(row string) {
+		t.Helper()
+		for range 20 {
+			if strings.Contains(cursorOn(m), row) {
+				return
+			}
+			m, _ = press(m, "down")
+		}
+		t.Fatalf("no row %q:\n%s", row, screen(m))
+	}
+	add := func(name string) {
+		t.Helper()
+		m, _ = press(m, "alt+e")
+		to("add a target")
+		m, _ = press(m, "enter")
+		m = typeInto(m, name)
+		m = typeInto(downs(m, 3), name)
+		m = typeInto(downs(m, 1), "make")
+		m = typeInto(downs(m, 1), "^"+name+"$")
+		m, _ = press(m, "enter")
+		m, _ = press(m, "esc")
+		if p := pane(m); strings.Count(p, "surveying") != 1 {
+			t.Errorf("pane =\n%s\nwant %s alone surveying", p, name)
+		}
+	}
+	m, _ = press(m, "alt+e")
+	to("docs")
+	m, _ = press(m, "alt+delete")
+	m, _ = press(m, "y")
+	m, _ = press(m, "esc")
+	add("docs")
+
+	m = survey(m)
+	m, _ = press(m, "alt+e")
+	m, _ = press(m, "enter")
+	m, _ = press(typeInto(clearField(m), "gadget"), "enter")
+	m, _ = press(m, "esc")
+	m, _ = update(m, before)
+	add("build")
+}
+
 // A command target holds nothing to look for: its row says so at once, and names no
 // missing host.
 func TestACommandTargetJustAddedNeedsNoHost(t *testing.T) {
@@ -1005,11 +1052,15 @@ func TestACommandTargetJustAddedNeedsNoHost(t *testing.T) {
 	m, _ = press(typeInto(m, "make"), "enter")
 	m, _ = press(m, "esc")
 	for _, line := range strings.Split(pane(m), "\n") {
-		if strings.Contains(line, "build") && strings.Contains(line, "command") {
-			return
+		if strings.Contains(line, "build") && !strings.Contains(line, "command") {
+			t.Errorf("row = %q, want build as a command", line)
 		}
 	}
-	t.Errorf("pane =\n%s\nwant build as a command", pane(m))
+	m, _ = press(m, "alt+t")
+	m, _ = press(downs(m, 9), "alt+delete")
+	if f := footer(m); !strings.Contains(f, `delete target "build"`) {
+		t.Errorf("footer = %q after alt+del, want the delete asked", f)
+	}
 }
 
 // The note of the row that adds a panel counts config.toml's panels in words.
