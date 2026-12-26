@@ -190,7 +190,7 @@ func helpSections(sf surface) []helpSection {
 			{key: sessionsBarKey, desc: "save the projects open now, under an optional name"},
 			{key: k.Pause.Help().Key, desc: "pause every agent of " + sf.here + ", after a confirm"},
 			{key: k.Shutdown.Help().Key, desc: "shut down every project: save the session when it changed, then close them all, after a confirm"},
-			{key: "esc", desc: "back to the projects"},
+			{key: "esc", desc: "back to the projects, or to the start dialog you came from"},
 		}},
 		{title: "Pause", entries: []helpEntry{
 			{key: k.Pause.Help().Key, desc: "pause what the cursor is on: the agent of an agent row, the project of a project row, every agent of " + sf.here + " on the sessions screen. A confirm shows which agents are asked, and nothing is typed before Enter. Enter types one message into each working agent that asks it to finish its step and stop; revier keeps nothing, and you restart an agent yourself"},
@@ -202,7 +202,7 @@ func helpSections(sf surface) []helpSection {
 			{key: k.Shutdown.Help().Key, desc: "shut down what the cursor is on: close the agent of an agent row, shut down the project of a project row, every project on the sessions screen. A confirm shows the plan, and nothing closes before Enter"},
 			{key: "↑↓", desc: "choose: of a project all of it, only its agents or only its targets with no agent, or Cancel; the plan follows the row"},
 			{key: "enter", desc: "shut down, or back on Cancel"},
-			{key: k.Pause.Help().Key, desc: "where the plan ends a working or waiting agent, pause them first: the pause confirm of the same agent, project or every agent"},
+			{key: k.Pause.Help().Key, desc: "where the plan ends a working agent that a pause can ask, pause it first: the pause confirm of the same agent, project or every agent"},
 			{key: "esc", desc: "back, with nothing closed"},
 			{key: "any key", desc: "after a full shutdown, " + k.quitWord() + " at once rather than after its result"},
 		}},
