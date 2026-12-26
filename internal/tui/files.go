@@ -65,7 +65,7 @@ func (m *Model) replaceProject(name revier.ProjectName, p core.Project) {
 	if m.assistant.Name != "" {
 		projects = config.WithBuiltin(projects, m.assistant)
 	}
-	m.projects, m.views = projects, rewritten(views, name, p)
+	m.projects, m.views = projects, m.rewritten(views, name, p)
 	if name != p.Name {
 		// A survey looked for the project, else its rename is refused; what had the
 		// new name is gone.
@@ -91,11 +91,11 @@ func withoutView(views []revier.ProjectView, name revier.ProjectName) []revier.P
 
 // rewritten is the views with the one of the project called name as its file
 // was just written.
-func rewritten(views []revier.ProjectView, name revier.ProjectName, p core.Project) []revier.ProjectView {
+func (m Model) rewritten(views []revier.ProjectView, name revier.ProjectName, p core.Project) []revier.ProjectView {
 	out := slices.Clone(views)
 	for i := range out {
 		if out[i].Project.Name == name {
-			out[i] = provisional(out[i], p)
+			out[i] = m.provisional(out[i], p)
 		}
 	}
 	return out
@@ -103,26 +103,21 @@ func rewritten(views []revier.ProjectView, name revier.ProjectName, p core.Proje
 
 // provisional is the view of a project as its file was just written, until
 // the next survey answers: the row the survey found for a target the file
-// still declares, a bare row for one it now declares, and the file's own
-// reason. A target the file no longer declares has no row to run.
-func provisional(v revier.ProjectView, p core.Project) revier.ProjectView {
+// still declares, the row the file alone gives for one it now declares, and the
+// file's own reason. A target the file no longer declares has no row to run.
+func (m Model) provisional(v revier.ProjectView, p core.Project) revier.ProjectView {
 	found := map[revier.TargetName]revier.TargetView{}
 	for _, tv := range v.Targets {
 		found[tv.Name] = tv
 	}
-	targets := make([]revier.TargetView, 0, len(p.Targets))
-	for _, t := range p.Targets {
-		tv, ok := found[t.Name]
-		if !ok {
-			tv = revier.TargetView{Name: t.Name}
+	file := m.core.Unsurveyed([]core.Project{p})[0]
+	for i, t := range file.Targets {
+		if tv, ok := found[t.Name]; ok {
+			tv.Key = t.Key
+			file.Targets[i] = tv
 		}
-		tv.Key = t.Key
-		targets = append(targets, tv)
 	}
-	v.Project, v.Targets, v.Invalid = p.Project, targets, ""
-	if p.Invalid != nil {
-		v.Invalid = p.Invalid.Error()
-	}
+	v.Project, v.Targets, v.Invalid = file.Project, file.Targets, file.Invalid
 	return v
 }
 
@@ -174,6 +169,17 @@ func (m Model) askDelete() (tea.Model, tea.Cmd) {
 // files since then can run, and nothing says so yet.
 func (m Model) looked(name revier.ProjectName) bool {
 	return settledFor(m.settled(), m.unseen, name).Surveyed
+}
+
+// lookedFor reports a target that a survey looked for: one its file declares since
+// then is in no view of the last one.
+func (m Model) lookedFor(project revier.ProjectName, target revier.TargetName) bool {
+	i := slices.IndexFunc(m.report.Views, func(v revier.ProjectView) bool { return v.Project.Name == project })
+	return m.looked(project) && (i < 0 || hasTarget(m.report.Views[i], target))
+}
+
+func hasTarget(v revier.ProjectView, name revier.TargetName) bool {
+	return slices.ContainsFunc(v.Targets, func(t revier.TargetView) bool { return t.Name == name })
 }
 
 // settledFor is s for a change to the project called name: not surveyed while it
@@ -240,12 +246,12 @@ func (m Model) askDropTarget(v revier.ProjectView) (tea.Model, tea.Cmd) {
 
 // targetOpen reports a target running here, by the last survey or by where
 // state says it landed. It refuses while that is not known: before a survey
-// looked for the project, while its host cannot list, or while its window is still to
+// looked for the target, while its host cannot list, or while its window is still to
 // appear.
 func (m Model) targetOpen(project revier.ProjectName, tv revier.TargetView) (bool, error) {
 	switch {
-	case !m.looked(project):
-		return false, fmt.Errorf("no survey has looked for %s yet; wait for it before deleting %s", project, tv.Name)
+	case !m.lookedFor(project, tv.Name):
+		return false, fmt.Errorf("no survey has looked for %s yet; wait for it before deleting it", tv.Name)
 	case tv.Unknown != "":
 		return false, fmt.Errorf("%s: %s; wait for the host before deleting it", tv.Name, tv.Unknown)
 	case m.pending.Pending(m.now()) && m.pending.Project == project && m.pending.Target == tv.Name:

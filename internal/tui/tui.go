@@ -857,6 +857,13 @@ func (m *Model) hushOutages(hushed bool) {
 // show puts the last survey on the screen.
 func (m *Model) show() {
 	views := m.known(m.uncovered(m.report.Views))
+	// A survey from before a target was added answers without it.
+	for i, v := range views {
+		p, _ := m.project(v.Project.Name)
+		if slices.ContainsFunc(p.Targets, func(t revier.Target) bool { return !hasTarget(v, t.Name) }) {
+			views[i] = m.provisional(v, p)
+		}
+	}
 	heard := make(map[revier.ProjectName]revier.ProjectView, len(views))
 	for _, v := range views {
 		heard[v.Project.Name] = m.recall(v)
@@ -1764,7 +1771,7 @@ type targetRow struct {
 	target     revier.TargetView
 	kind       targetKind
 	last       bool
-	unsurveyed bool // no survey has looked for its project (Model.looked)
+	unsurveyed bool // no survey has looked for it (Model.lookedFor)
 }
 
 // allRows is a move past either end of any section, which the cursor stops
@@ -1868,7 +1875,7 @@ func (m Model) targetRows() []targetRow {
 	p, _ := m.project(v.Project.Name)
 	rows := treeRows(v.Targets, p.Targets)
 	for i := range rows {
-		rows[i].unsurveyed = !m.looked(v.Project.Name)
+		rows[i].unsurveyed = !m.lookedFor(v.Project.Name, rows[i].target.Name)
 	}
 	return rows
 }

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -933,6 +934,82 @@ func TestTheTargetFormsCursorGoesRound(t *testing.T) {
 			t.Errorf("%s on the last field is on %q, want name", keys[1], row)
 		}
 	}
+}
+
+// No survey has looked for a target just added: its row says surveying, also after
+// the answer of a survey from before it, a delete of it waits, and the other rows
+// stay as the last survey saw them.
+func TestATargetJustAddedIsSurveyingUntilASurveyHoldsIt(t *testing.T) {
+	const windowed = "\n[[target]]\nname = \"docs\"\n  [target.runtime]\n  name = \"docs\"\n  launch = [\"sh\"]\n  match = { title = \"^docs$\" }\n"
+	m, _, _ := projectSurface(t, demoProject+windowed, hosttest.NewRuntime("rt"))
+	state := func(name string) string {
+		for _, line := range strings.Split(pane(m), "\n") {
+			if f := strings.Fields(line); slices.Contains(f, name) {
+				return line
+			}
+		}
+		return ""
+	}
+	before := m.Survey()()
+	m, _ = press(m, "alt+e")
+	for !strings.Contains(cursorOn(m), "add a target") {
+		m, _ = press(m, "down")
+	}
+	m, _ = press(m, "enter")
+	m = typeInto(m, "build")
+	m = typeInto(downs(m, 3), "build")
+	m = typeInto(downs(m, 1), "make")
+	m = typeInto(downs(m, 1), "^build$")
+	m, _ = press(m, "enter")
+	if f := footer(m); !strings.Contains(f, "move") {
+		t.Fatalf("footer = %q, want build saved", f)
+	}
+	m, _ = press(m, "esc")
+
+	for _, when := range []string{"at once", "after a survey from before"} {
+		if row := state("build"); !strings.Contains(row, "surveying") {
+			t.Errorf("%s: row = %q, want build surveying:\n%s", when, row, screen(m))
+		}
+		if row := state("docs"); !strings.Contains(row, "stopped") {
+			t.Errorf("%s: row = %q, want docs as the last survey saw it", when, row)
+		}
+		on, _ := press(m, "alt+t")
+		on = downs(on, 9)
+		if !strings.Contains(paneCursor(on), "build") {
+			t.Fatalf("%s: the pane's last target is not build:\n%s", when, screen(on))
+		}
+		on, _ = press(on, "alt+delete")
+		if f := footer(on); !strings.Contains(f, "no survey has looked for build yet") {
+			t.Errorf("%s: footer = %q after alt+del, want it refused", when, f)
+		}
+		m, _ = update(m, before)
+	}
+	m = survey(m)
+	if row := state("build"); !strings.Contains(row, "stopped") {
+		t.Errorf("row = %q, want build stopped once a survey looked", row)
+	}
+}
+
+// A command target holds nothing to look for: its row says so at once, and names no
+// missing host.
+func TestACommandTargetJustAddedNeedsNoHost(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	for !strings.Contains(cursorOn(m), "add a target") {
+		m, _ = press(m, "down")
+	}
+	m, _ = press(m, "enter")
+	m = typeInto(m, "build")
+	m, _ = press(m, "shift+tab")
+	m, _ = press(m, "shift+tab")
+	m, _ = press(typeInto(m, "make"), "enter")
+	m, _ = press(m, "esc")
+	for _, line := range strings.Split(pane(m), "\n") {
+		if strings.Contains(line, "build") && strings.Contains(line, "command") {
+			return
+		}
+	}
+	t.Errorf("pane =\n%s\nwant build as a command", pane(m))
 }
 
 // The note of the row that adds a panel counts config.toml's panels in words.
