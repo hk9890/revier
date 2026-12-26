@@ -379,3 +379,19 @@ func TestARefusalOnTheProjectScreenStartsWithItsReason(t *testing.T) {
 		}
 	}
 }
+
+// End goes to the last row, home to the first, and a page is the rows the
+// body shows.
+func TestThePageKeysMoveTheProjectScreensCursor(t *testing.T) {
+	m, _, _ := projectSurface(t, manyTagsProject, hosttest.NewRuntime("rt"))
+	m = resize(m, 80, 14)
+	m, _ = press(m, "alt+e")
+	for _, tc := range []struct{ key, row string }{
+		{"end", "add a tag"}, {"home", "Name"}, {"pgdown", "add a target"}, {"pgup", "Name"},
+	} {
+		m, _ = press(m, tc.key)
+		if row := cursorOn(m); !strings.Contains(row, tc.row) {
+			t.Errorf("cursor on %q after %s, want the row %s:\n%s", row, tc.key, tc.row, screen(m))
+		}
+	}
+}

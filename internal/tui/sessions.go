@@ -294,7 +294,7 @@ func (sc *sessionsScreen) load(root string, th theme.Theme, id string) error {
 }
 
 // key is every press on the screen: Enter, the pause and the shutdown are
-// asked of the surface, up and down walk the sessions, the save key names a
+// asked of the surface, the movement keys walk the sessions, the save key names a
 // new one, and Esc leaves.
 func (sc *sessionsScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	var res outcome
@@ -319,15 +319,14 @@ func (sc *sessionsScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 func (sc *sessionsScreen) listKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	var res outcome
 	var cmd tea.Cmd
+	by, moves := sf.keys.move(msg, func(int) int { return sf.page })
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back):
 		res.then = goes{}
-	case key.Matches(msg, sf.keys.Up):
-		sc.list.CursorUp()
-	case key.Matches(msg, sf.keys.Down):
-		sc.list.CursorDown()
+	case moves:
+		moveRow(&sc.list, by)
 	case msg.String() == sessionsBarKey:
 		cmd, res.err = sc.openName()
 	}

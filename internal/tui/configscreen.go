@@ -145,6 +145,7 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	var res outcome
 	t, onTarget := cs.targetRow(sf)
 	tag, onTag := cs.tagRow(sf)
+	by, moves := sf.keys.move(msg, rowsOnPage(cs.lines, cs.row, sf.room))
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
@@ -154,10 +155,8 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case cs.row == int(rowTheme) && key.Matches(msg, sf.keys.Up):
 		cs.reading = true
 		res.scroll = -1
-	case key.Matches(msg, sf.keys.Up):
-		cs.row = max(cs.row-1, 0)
-	case key.Matches(msg, sf.keys.Down):
-		cs.row = min(cs.row+1, cs.lastRow(sf))
+	case moves:
+		cs.row = clampRow(cs.row+by, cs.lastRow(sf)+1)
 	case cs.row == cs.filterRow(sf) && key.Matches(msg, sf.keys.Enter):
 		return res, cs.startText(sf, cs.filter, nil)
 	case onTag && key.Matches(msg, sf.keys.Enter):
@@ -321,6 +320,27 @@ func overSetting(rowAt func(line int) (int, bool)) func(x, line int) hovered {
 			return hovered{}
 		}
 		return hovered{kind: hoverSetting, index: row}
+	}
+}
+
+// rowsOnPage is a page of a settings screen for keyMap.move: how many rows
+// after the cursor's row, or before it, are drawn in the next room lines. The
+// headings, a form and wrapped text between the rows are lines and no rows.
+func rowsOnPage(lines map[int]int, row, room int) func(dir int) int {
+	return func(dir int) int {
+		at := 0
+		for line, r := range lines {
+			if r == row {
+				at = line
+			}
+		}
+		page := 1
+		for line, r := range lines {
+			if away := (line - at) * dir; away > 0 && away <= room {
+				page = max(page, (r-row)*dir)
+			}
+		}
+		return page
 	}
 }
 

@@ -178,15 +178,14 @@ func (ps *projectScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	var res outcome
 	i, onTarget := ps.targetRow()
 	tag, onTag := ps.tagRow()
+	by, moves := sf.keys.move(msg, rowsOnPage(ps.lines, ps.row, sf.room))
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back, sf.keys.Edit):
 		res.then = goes{layout: true}
-	case key.Matches(msg, sf.keys.Up):
-		ps.row = max(ps.row-1, 0)
-	case key.Matches(msg, sf.keys.Down):
-		ps.row = min(ps.row+1, ps.addTagRow())
+	case moves:
+		ps.row = clampRow(ps.row+by, ps.addTagRow()+1)
 	case onTag && key.Matches(msg, sf.keys.Delete):
 		ps.dropping = true
 	case onTag && key.Matches(msg, sf.keys.Enter):

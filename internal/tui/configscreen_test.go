@@ -303,3 +303,38 @@ func TestTheNextKeyEndsARefusalOnTheConfigScreen(t *testing.T) {
 		}
 	}
 }
+
+// The page keys, home and end move the cursor as on every list. A page is the
+// rows the body shows, not its lines: the headings are no rows.
+func TestThePageKeysMoveTheConfigScreensCursor(t *testing.T) {
+	m, _ := taggedWorld(t, "")
+	m = resize(m, 80, 14)
+	m, _ = press(m, "alt+c")
+	for _, tc := range []struct{ key, row string }{
+		{"end", "For the employer."}, {"home", "Theme"}, {"pgdown", "editor"}, {"pgdown", "Who the work is for."}, {"pgup", "editor"}, {"pgup", "Theme"}, {"pgup", "Theme"},
+	} {
+		m, _ = press(m, tc.key)
+		if row := cursorOn(m); !strings.Contains(row, tc.row) {
+			t.Errorf("cursor on %q after %s, want the row %s:\n%s", row, tc.key, tc.row, screen(m))
+		}
+	}
+}
+
+// Home goes to the first row. Up on it still scrolls to the problems over it.
+func TestUpOnTheFirstRowScrollsToTheProblems(t *testing.T) {
+	configRoot(t, "[ui]\ntheme = \"dracula\"\nglyphs = \"none\"\n")
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 80, 12)
+	m, _ = press(m, "alt+c")
+	m, _ = press(m, "end")
+	m, _ = press(m, "home")
+	if strings.Contains(screen(m), "dracula") {
+		t.Fatalf("the problems are in view on the first row already:\n%s", screen(m))
+	}
+	for range 5 {
+		m, _ = press(m, "up")
+	}
+	if !strings.Contains(screen(m), "dracula") {
+		t.Errorf("up on the first row does not reach the problems:\n%s", screen(m))
+	}
+}
