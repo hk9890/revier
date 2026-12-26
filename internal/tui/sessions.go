@@ -737,12 +737,11 @@ func (sc *sessionsScreen) nameScreen(sf surface) string {
 	say := func(s lipgloss.Style, text string) string {
 		return sayIn(s, text, w)
 	}
-	open := len(openHere(sf))
-	_, unknown := openNow(sf.core, sf.report)
-	found := core.Count(open, "project") + " open at the last survey"
+	saves, unknown := toSave(sf)
+	found := core.Count(len(saves), "project") + " open at the last survey"
 	switch {
-	case open == 0 && unknown > 0:
-		found = openUnknown
+	case len(saves) == 0:
+		found = noneToSave(unknown)
 	case unknown > 0:
 		found += fmt.Sprintf(", %d unknown", unknown)
 	}
@@ -751,19 +750,27 @@ func (sc *sessionsScreen) nameScreen(sf surface) string {
 		say(th.Meta, "a restore finds it by name too")
 }
 
-// openUnknown is what the name step says while no project is seen open and
-// the last survey could not tell of every one.
-const openUnknown = "what is open now is unknown"
-
-// openHere is the projects a save records: those open at the last survey.
-func openHere(sf surface) []revier.ProjectName {
-	var open []revier.ProjectName
+// toSave is the projects a save records, those the runtime held at the last
+// survey, and how many more it could hold, as it did not answer for them.
+func toSave(sf surface) (saves []revier.ProjectName, unknown int) {
 	for _, v := range sf.views {
-		if v.Held() {
-			open = append(open, v.Project.Name)
+		switch {
+		case sf.core.RuntimeHolds(v):
+			saves = append(saves, v.Project.Name)
+		case sf.core.RuntimeUnsaid(v):
+			unknown++
 		}
 	}
-	return open
+	return saves, unknown
+}
+
+// noneToSave is what the name step says with no project seen open to save, and
+// unknown of them that could be.
+func noneToSave(unknown int) string {
+	if unknown > 0 {
+		return "what is open now is unknown"
+	}
+	return "nothing is open to save"
 }
 
 // detail is the pane on the screen: what the session under the cursor
@@ -958,15 +965,11 @@ func (sc *sessionsScreen) savePlan(sf surface) string {
 	var b strings.Builder
 	b.WriteString(th.Header.Render(ellipsis("New session", w)) + "\n")
 	b.WriteString(heading(th, "Saves", w))
-	open := openHere(sf)
-	if len(open) == 0 {
-		none := "nothing is open"
-		if _, unknown := openNow(sf.core, sf.report); unknown > 0 {
-			none = openUnknown
-		}
-		b.WriteString(hang("", none, w, th.Meta) + "\n")
+	saves, unknown := toSave(sf)
+	if len(saves) == 0 {
+		b.WriteString(hang("", noneToSave(unknown), w, th.Meta) + "\n")
 	}
-	for _, name := range open {
+	for _, name := range saves {
 		b.WriteString(hang("", ellipsis(string(name), w), w, th.ProjectName) + "\n")
 	}
 	b.WriteString(hang("", "\nEnter: save", w, th.Meta) + "\n")

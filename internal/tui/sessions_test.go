@@ -554,7 +554,7 @@ func TestASilentWindowHostLeavesTheSessionsScreenSure(t *testing.T) {
 	m, _ = press(m, "alt+s")
 
 	name, _ := press(m, "alt+s")
-	if view := screen(name); strings.Contains(view, "unknown") || !strings.Contains(view, "0 projects open") || !strings.Contains(pane(name), "nothing is open") {
+	if view := screen(name); strings.Contains(view, "unknown") || strings.Count(view, "nothing is open to save") != 2 {
 		t.Errorf("name step = %q, want nothing open said for sure", view)
 	}
 	m, _ = press(name, "esc")
@@ -762,6 +762,33 @@ func TestTheRestoreConfirmKeepsTheOpenCountBesideALongName(t *testing.T) {
 				t.Errorf("at %v the confirm asks %q, want the open projects counted and %q cut only where it must be", size, line, name)
 			}
 		}
+	}
+}
+
+// A save records what runs in the runtime alone, so the name step neither
+// lists nor counts a project that only a window holds.
+func TestTheNameStepLeavesOutAProjectOnlyAWindowHolds(t *testing.T) {
+	rt, wm, c, projects := world(t, 2)
+	wm.Add("Code", "code-project-00")
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	naming := step(step(m, "alt+s"), "alt+s")
+	if p := pane(naming); strings.Contains(p, "project-00") || !strings.Contains(p, "project-01") {
+		t.Errorf("pane = %q, want the workspace's project alone", p)
+	}
+	if s := listColumn(naming); !strings.Contains(s, "1 project open") {
+		t.Errorf("name step = %q, want one project counted", s)
+	}
+
+	closeAll(t, rt)
+	naming = step(step(survey(m), "alt+s"), "alt+s")
+	if s, p := listColumn(naming), pane(naming); !strings.Contains(s, "nothing is open to save") || !strings.Contains(p, "nothing is open to save") {
+		t.Errorf("name step = %q, pane = %q, want nothing open to save", s, p)
+	}
+
+	// Whether its workspace runs too is unknown while the runtime is silent.
+	naming = step(step(silence(m, rt), "alt+s"), "alt+s")
+	if s := oneLine(naming); strings.Contains(s, "nothing is open") || !strings.Contains(s, "what is open now is unknown") {
+		t.Errorf("name step = %q while the runtime is silent, want what is open unknown", s)
 	}
 }
 
