@@ -290,20 +290,8 @@ func TestThePopupIsRaisedOnceItShowsWhatTheRestoreOpened(t *testing.T) {
 
 	l := restoreUnder(t, c, projects, root, curtains)
 	tui.CurtainDrawWait(t, time.Minute)
-	// The walk gives the main curtain the keyboard back at its end, so every
-	// listing of the runtime from then on is a survey's.
 	release := make(chan struct{})
-	rt.OnInstances = func() {
-		focuses := 0
-		for _, op := range wm.Ops() {
-			if strings.HasPrefix(op, "focus ") {
-				focuses++
-			}
-		}
-		if focuses > 1 {
-			<-release
-		}
-	}
+	heldSurveys(rt, wm, release)
 	l.until("the restore's end", func(m tui.Model) bool { return !restoring(m) })
 	start := time.Now()
 	l.until("a raise with no survey", func(tui.Model) bool { return time.Since(start) > 300*time.Millisecond })
@@ -375,19 +363,106 @@ func TestThePopupDrawsTheWalkOnceTheCurtainIsHidden(t *testing.T) {
 	l.until("the project list", func(m tui.Model) bool { return !restoring(m) && strings.Contains(screen(m), "filter projects") })
 }
 
+// heldSurveys makes each survey after the walk wait for release: the walk gives
+// the main curtain the keyboard back at its end, so every listing of the runtime
+// from then on is a survey's.
+func heldSurveys(rt *hosttest.FakeRuntime, wm *hosttest.Fake, release <-chan struct{}) {
+	rt.OnInstances = func() {
+		focuses := 0
+		for _, op := range wm.Ops() {
+			if strings.HasPrefix(op, "focus ") {
+				focuses++
+			}
+		}
+		if focuses > 1 {
+			<-release
+		}
+	}
+}
+
 // The popup draws again once the curtain lifted, also where no survey came in
 // time.
 func TestThePopupDrawsAgainWithNoSurveyInTime(t *testing.T) {
-	rt, _, c, projects, curtains := curtained(t, 2)
+	rt, wm, c, projects, curtains := curtained(t, 2)
 	root := t.TempDir()
 	saved(t, root, "", 10, homeOf("project-00"))
 	var seen *watcher
 	rt.OnOpen = func(revier.Realization) { seen = mainOf(t, curtains) }
+	release := make(chan struct{})
+	heldSurveys(rt, wm, release)
+	defer close(release)
 	l := restoreUnder(t, c, projects, root, curtains)
 	l.until("the restore's end", func(m tui.Model) bool { return !restoring(m) })
+	if s := strings.TrimSpace(screen(l.m)); s != "" {
+		t.Errorf("screen before the survey = %q, want nothing", s)
+	}
 	l.until("the project list after the lift", func(m tui.Model) bool {
 		_, ended := seen.last()
 		return ended && strings.Contains(screen(m), "filter projects")
+	})
+}
+
+// A curtain that the popup's key brought back covers the popup again, which then
+// draws nothing.
+func TestThePopupDrawsNothingOnceTheCurtainIsBack(t *testing.T) {
+	rt, _, c, projects, curtains := curtained(t, 2)
+	root := t.TempDir()
+	saved(t, root, "", 10, homeOf("project-00"))
+	release := make(chan struct{})
+	seen := make(chan *watcher, 1)
+	rt.OnOpen = func(revier.Realization) { seen <- mainOf(t, curtains); <-release }
+	l := restoreUnder(t, c, projects, root, curtains)
+	defer close(release)
+	var w *watcher
+	l.until("the curtain", func(tui.Model) bool {
+		select {
+		case w = <-seen:
+		default:
+		}
+		return w != nil
+	})
+	for _, step := range []struct {
+		cmd   curtain.Command
+		drawn bool
+	}{{curtain.Hide, true}, {curtain.Shown, false}} {
+		if err := w.client.Send(step.cmd); err != nil {
+			t.Fatal(err)
+		}
+		l.until(string(step.cmd), func(m tui.Model) bool { return (strings.TrimSpace(screen(m)) != "") == step.drawn })
+	}
+}
+
+// slowRaise is a window host whose raise of the popup hangs until release.
+type slowRaise struct {
+	*hosttest.Fake
+	release chan struct{}
+}
+
+func (h slowRaise) Focus(ctx context.Context, ref revier.TargetRef) error {
+	if ref.ID == "1" {
+		<-h.release
+	}
+	return h.Fake.Focus(ctx, ref)
+}
+
+// A window host that hangs on the raise does not keep the curtain over the
+// screen: a curtain of a restore that went well takes no key.
+func TestARaiseThatHangsDoesNotHoldTheCurtain(t *testing.T) {
+	rt, wm, c, projects, curtains := curtained(t, 2)
+	root := t.TempDir()
+	saved(t, root, "", 10, homeOf("project-00"))
+	var seen *watcher
+	rt.OnOpen = func(revier.Realization) { seen = mainOf(t, curtains) }
+	host := slowRaise{Fake: wm, release: make(chan struct{})}
+	defer close(host.release)
+	c.Window = host
+	l := restoreUnder(t, c, projects, root, curtains)
+	l.until("the curtains lifted", func(m tui.Model) bool {
+		if restoring(m) {
+			return false
+		}
+		_, ended := seen.last()
+		return ended
 	})
 }
 

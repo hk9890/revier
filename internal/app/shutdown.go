@@ -84,7 +84,7 @@ type CloseResult struct {
 // still runs.
 //
 // A workspace an agent started is not the person's open (decisions/0234). One
-// that the check finds takes nothing back. A full shutdown that closes nothing
+// that stays open, or that the check finds, takes nothing back. A full shutdown that closes nothing
 // else keeps the earlier end on record (endOnRecord) when that one has a session
 // to restore, and saves as a project's close, which a plain restore steps over.
 func Close(ctx context.Context, req CloseRequest) (CloseResult, error) {
@@ -154,11 +154,8 @@ func Close(ctx context.Context, req CloseRequest) (CloseResult, error) {
 		}
 		st := c.Ledger.State()
 		if slices.ContainsFunc(closed, func(r core.CloseResult) bool {
-			if r.Action == core.CloseUnplanned {
-				_, unreached := st.UnreachedSince(r.Ref)
-				return !unreached
-			}
-			return r.Err != nil || r.Open || r.Action.Leaves()
+			_, unreached := st.UnreachedSince(r.Ref)
+			return !unreached && (r.Err != nil || r.Open || r.Action.Leaves())
 		}) {
 			record.withdraw()
 		}

@@ -788,3 +788,27 @@ func TestAWorkspaceAnAgentStartsDuringAShutdownKeepsTheRecord(t *testing.T) {
 		t.Error("no shutdown on record, want it kept")
 	}
 }
+
+// A workspace an agent started and that does not close is no reason to forget
+// what the person had open: the restore leaves it as it is (decisions/0234).
+func TestAnAgentsWorkspaceThatStaysOpenKeepsTheRecord(t *testing.T) {
+	c, rt, projects := closedDemo(t)
+	projects = append(projects, core.PrepareProject(revier.Project{Name: "mine", Path: t.TempDir(), Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{Name: "mine", Match: revier.Match{Title: "^mine$"}}},
+	}}))
+	rt.Add("mine", "kitty")
+	agentStarts(t, c, projects)
+	plan := c.ShutdownPlan(surveyed(t, c, projects), "", core.ShutdownAll)
+	i := slices.IndexFunc(plan, func(s core.CloseStep) bool { return s.Project == "demo" })
+	if len(plan) != 2 || i < 0 {
+		t.Fatalf("plan = %+v, want both workspaces", plan)
+	}
+	rt.Refuses = map[string]bool{plan[i].Ref.ID: true}
+	res, err := app.Close(t.Context(), fullShutdown(c, t.TempDir(), plan, projects))
+	if err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if _, open, _ := res.Closed.Counts(); open != 1 || !res.Recorded || !shutDownOnRecord(c) {
+		t.Errorf("result = %+v, want the agent's workspace open and the shutdown on record", res)
+	}
+}

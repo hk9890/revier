@@ -227,6 +227,7 @@ func TestARaiseOverAProjectWhoseFileIsNewOpensOnIt(t *testing.T) {
 	}{
 		{"new file", "new", "", "new"},
 		{"a press before the files", "new", "down", "beta"},
+		{"a wheel turn before the files", "new", "wheel", "beta"},
 		{"no such file", "nosuch", "", "alpha"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -253,7 +254,11 @@ func TestARaiseOverAProjectWhoseFileIsNewOpensOnIt(t *testing.T) {
 			add("new")
 			m, _ = update(m, tui.FocusedOn(revier.ProjectName(tc.over)))
 			m, files := update(m, tea.FocusMsg{})
-			if tc.press != "" {
+			switch tc.press {
+			case "":
+			case "wheel":
+				m = wheel(m, 5, tea.MouseWheelDown)
+			default:
 				m, _ = press(m, tc.press)
 			}
 			m, _ = deliver(m, files)

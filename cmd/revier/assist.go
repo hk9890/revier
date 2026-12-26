@@ -79,10 +79,6 @@ const assistUsage = "usage: revier assist [-p <project>] [--print-brief | --refe
 // conversation held there is the one the next start continues, and nothing
 // the agent keeps beside it lands among the user's configuration.
 func cmdAssist(out io.Writer, args []string) (err error) {
-	// A panel's own arguments can fail too.
-	if slices.Contains(args, "--exec") && hc.InTerminal() {
-		defer func() { err = saidInPanel(err) }()
-	}
 	fs := flag.NewFlagSet("assist", flag.ContinueOnError)
 	project := projectFlag(fs)
 	printBrief := fs.Bool("print-brief", false, "print what the agent is told, and start none")
@@ -95,6 +91,10 @@ func cmdAssist(out io.Writer, args []string) (err error) {
 		if on {
 			modes++
 		}
+	}
+	// A panel's own arguments can fail too.
+	if (*beside || slices.Contains(args, "--exec")) && hc.InTerminal() {
+		defer func() { err = saidInPanel(err) }()
 	}
 	if err != nil || len(rest) != 0 || modes > 1 || *session != "" && !*beside {
 		return fmt.Errorf("%s", assistUsage)

@@ -385,6 +385,29 @@ func TestAFailedCloseSaysItsReasonOnce(t *testing.T) {
 	}
 }
 
+// Two projects that share the start of a long name stay two on a narrow result.
+func TestANarrowResultKeepsTheEndOfALongName(t *testing.T) {
+	var plan []core.CloseStep
+	for _, end := range []string{"collector", "dashboard"} {
+		plan = append(plan, core.CloseStep{Project: revier.ProjectName("observability-platform-metrics-and-tracing-" + end), Target: "home", Ref: revier.TargetRef{Host: "rt", ID: end}})
+	}
+	m := shutdownOver(t, shutdown{step: shutDone, whole: true, plan: plan, walk: walk{cancelled: true}}, 40, 20)
+	if rows := ansi.Strip(shutRowsText(m)); !strings.Contains(rows, "collector:") || !strings.Contains(rows, "dashboard:") {
+		t.Errorf("rows:\n%s\nwant the end of both names", rows)
+	}
+}
+
+// A full shutdown on record that left a workspace of an agent open keeps its
+// result up until a key, and that key quits.
+func TestAFullShutdownWithAStepLeftWaitsForAKey(t *testing.T) {
+	m := shutdownOver(t, shutdown{step: shutConfirm, running: true, whole: true, plan: []core.CloseStep{homeStep}}, 120, 40)
+	next, cmd := m.shutDown(shutdownMsg{closed: core.Closed{{CloseStep: homeStep, Open: true}}, recorded: true})
+	m = next.(Model)
+	if cmd != nil || !m.shut.quitting {
+		t.Errorf("command %v, quitting %v; want no timed quit, and a quit on the next key", cmd != nil, m.shut.quitting)
+	}
+}
+
 // A project folded to one row keeps the end of its name, which tells it from
 // the projects that share its start: cut to the line from its end, four
 // projects with a 43-letter prefix folded to four identical rows. What it

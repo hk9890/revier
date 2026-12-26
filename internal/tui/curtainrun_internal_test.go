@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 
@@ -209,5 +210,24 @@ func TestARenamedStepMarksItsPlannedRow(t *testing.T) {
 	want := []curtain.Row{{Project: "alpha", Label: "claude", State: curtain.RowDone}}
 	if !slices.Equal(r.state.Rows, want) {
 		t.Errorf("rows = %+v, want %+v", r.state.Rows, want)
+	}
+}
+
+// The survey at the end of a restore lists the popup minimized, as the curtain
+// hid it: that is no hide by the desktop. One with no curtain waiting is.
+func TestTheSurveyUnderACurtainTellsOfNoHide(t *testing.T) {
+	for _, waits := range []bool{true, false} {
+		m := onTerminal(t, nil, t.TempDir(), 120, 30)
+		m.popup, m.sched.blurred = true, true
+		r := &curtainRun{opened: make(chan struct{})}
+		m.sessions.walk.curtain = r
+		if waits {
+			r.awaitSurvey()
+		}
+		report := core.Report{Windows: []revier.Instance{{Class: core.PopupClass, Minimized: true}}}
+		next, _ := m.update(surveyMsg{report: report, look: m.sched.look, asked: time.Now()})
+		if hidden := next.(Model).sched.hidden; hidden == waits {
+			t.Errorf("curtain waits %v: hidden %v", waits, hidden)
+		}
 	}
 }

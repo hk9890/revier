@@ -124,6 +124,8 @@ func (m curtainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case curtainTickMsg:
 		m.frame++
 		return m, curtainTick()
+	case tea.FocusMsg:
+		return m, m.send(curtain.Shown)
 	case tea.KeyPressMsg:
 		return m.key(msg.String())
 	case tea.MouseClickMsg:
@@ -182,6 +184,7 @@ func (m curtainModel) View() tea.View {
 	v := tea.NewView(m.layout().text)
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
+	v.ReportFocus = true
 	return v
 }
 

@@ -104,28 +104,29 @@ type Model struct {
 	// activation ran into, and it stays until the next key: a refusal that
 	// the next refresh wiped would be on screen for under a second.
 	// surveyErr is the last refresh's, and the next refresh replaces it.
-	err       error
-	errAt     time.Time // when err was set: the logs screen opens on the newest line this process wrote at or before it
-	surveyErr error
-	focus     focus
-	tcursor   int                // the target row the pane's cursor is on
-	tlines    []int              // the pane line each target row is on, for the cursor and a click
-	acursor   int                // the agent row the pane's cursor is on
-	aorderAt  time.Time          // the moment the pane last ordered its agent rows at: a press acts on the rows as drawn, not as a cache gone cold since reorders them
-	afilter   string             // the query over the agent rows
-	ainput    textinput.Model    // the agent query, with its own cursor
-	alines    []lineSpan         // the pane lines each agent row takes, for the cursor and a click
-	afield    int                // the pane line the agent query is on, -1 with no Agents section
-	actionsAt int                // the agent list's pane line its Actions stand on, -1 with none
-	copyAt    []copySpot         // the copy buttons of the agent list's pane
-	tagspan   lineSpan           // the pane lines of the tags row while a click on it opens or closes it, empty otherwise
-	tagsOpen  bool               // the tags row shows every tag, one to a line
-	before    revier.ProjectName // the project the cursor was on when the query began, for when it is cleared
-	confirm   revier.ProjectName // the project a delete is waiting on an answer for
-	ctarget   revier.TargetName  // the target of confirm whose entry the delete removes, empty for the file
-	screen    screen             // the dialog standing over the surface; nil is the surface itself, where it is nearly always
-	width     int
-	height    int
+	err        error
+	restoreErr error     // what the last restore that did not go well said, which the next start dialog drops
+	errAt      time.Time // when err was set: the logs screen opens on the newest line this process wrote at or before it
+	surveyErr  error
+	focus      focus
+	tcursor    int                // the target row the pane's cursor is on
+	tlines     []int              // the pane line each target row is on, for the cursor and a click
+	acursor    int                // the agent row the pane's cursor is on
+	aorderAt   time.Time          // the moment the pane last ordered its agent rows at: a press acts on the rows as drawn, not as a cache gone cold since reorders them
+	afilter    string             // the query over the agent rows
+	ainput     textinput.Model    // the agent query, with its own cursor
+	alines     []lineSpan         // the pane lines each agent row takes, for the cursor and a click
+	afield     int                // the pane line the agent query is on, -1 with no Agents section
+	actionsAt  int                // the agent list's pane line its Actions stand on, -1 with none
+	copyAt     []copySpot         // the copy buttons of the agent list's pane
+	tagspan    lineSpan           // the pane lines of the tags row while a click on it opens or closes it, empty otherwise
+	tagsOpen   bool               // the tags row shows every tag, one to a line
+	before     revier.ProjectName // the project the cursor was on when the query began, for when it is cleared
+	confirm    revier.ProjectName // the project a delete is waiting on an answer for
+	ctarget    revier.TargetName  // the target of confirm whose entry the delete removes, empty for the file
+	screen     screen             // the dialog standing over the surface; nil is the surface itself, where it is nearly always
+	width      int
+	height     int
 
 	// The project list. Cursor, paging and filtering are the component's;
 	// the order of the rows a query leaves is ranked's, and what a row looks
@@ -863,6 +864,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg.(type) {
 	case tea.KeyPressMsg, tea.MouseClickMsg:
 		m.pick, m.raiseWaits = popupPick{}, ""
+	case tea.MouseWheelMsg, tea.PasteMsg:
+		m.raiseWaits = ""
 	}
 	if csi, ok := msg.(uv.UnknownCsiEvent); ok {
 		m.consoleF = csi == consoleF
@@ -1043,6 +1046,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.pick.surveyed = true
 		}
 		m.show()
+		// The curtain hid the popup, and not the desktop.
+		curtained := m.sessions.walk.curtain.awaits()
 		for _, r := range m.curtains() {
 			r.surveyed(msg.asked)
 		}
@@ -1059,7 +1064,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		seen := m.observe()
 		// The desktop hid the popup while it had no focus: it stops
 		// surveying, as after Esc.
-		if m.sched.tellsOfHide(msg.look) && m.takesHide() && msg.report.PopupMinimized() {
+		if !curtained && m.sched.tellsOfHide(msg.look) && m.takesHide() && msg.report.PopupMinimized() {
 			m.hiddenByDesktop()
 		}
 		after, again := m.sched.surveyAnswered(m.claiming())

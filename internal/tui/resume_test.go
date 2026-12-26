@@ -252,6 +252,22 @@ func TestTheStartDialogOpensWithNoMessageOfAnEarlierRestore(t *testing.T) {
 	}
 }
 
+// The start dialog keeps an error that is not an earlier restore's: a press can
+// fail just before a refresh finds the shutdown, and nothing else says so.
+func TestTheStartDialogKeepsTheErrorOfAPress(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	root := emptyState(t)
+	m := resize(refreshed(t, c, projects, root), 150, 30).WithErr(errors.New("go failed: project-00"))
+	shutDownAt(t, root, time.Now(), "")
+	m = survey(m)
+	if sub := lines(m)[2]; !strings.Contains(sub, "revier was shut down") {
+		t.Fatalf("subtitle = %q, want the dialog", sub)
+	}
+	if foot := footer(m); !strings.Contains(foot, "go failed: project-00") {
+		t.Errorf("footer = %q, want the failed press", foot)
+	}
+}
+
 // Where the runtime cannot be used, a restore opens nothing and says why once,
 // and the shutdown stays on record: the next start offers it again.
 func TestARestoreWithNoUsableRuntimeSaysWhyAndKeepsTheOffer(t *testing.T) {

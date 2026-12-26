@@ -258,7 +258,7 @@ func (m Model) saved(msg savedMsg) (tea.Model, tea.Cmd) {
 // restore that started nothing it stays.
 func (m Model) restored(msg restoredMsg) (tea.Model, tea.Cmd) {
 	if err := m.sessions.restored(msg); err != nil {
-		m.err = err
+		m.err, m.restoreErr = err, err
 	}
 	m.screen = nil
 	if msg.err == nil {

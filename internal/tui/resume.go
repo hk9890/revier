@@ -69,10 +69,14 @@ func (m *Model) openResume(sd state.ShutDown) {
 	m.showResume(resumeScreen{at: sd.At, session: s})
 }
 
-// showResume puts the dialog r up over the surface. An error of what the user
-// did before goes: in the dialog's footer it reads as the dialog's own.
+// showResume puts the dialog r up over the surface. The error of an earlier
+// restore goes: in the dialog's footer it reads as the dialog's own. Another
+// error stays, as a press can fail just before a refresh puts the dialog up.
 func (m *Model) showResume(r resumeScreen) {
-	*m.resume, m.screen, m.err = r, m.resume, nil
+	*m.resume, m.screen = r, m.resume
+	if m.err == m.restoreErr {
+		m.err = nil
+	}
 }
 
 // rows are the dialog's choices. With no session saved there is

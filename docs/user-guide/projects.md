@@ -307,8 +307,10 @@ you open first ends that offer. A full shutdown is not remembered when:
 - you opened something while it ran;
 - you stopped it before its last step;
 - something it closes failed to close, or stayed open;
-- a second copy of a closed workspace is still open after it, unless an agent
-  started that copy with no window while the shutdown ran.
+- a second copy of a closed workspace is still open after it.
+
+A workspace that an agent started with no window, and that you did not go to,
+does not count in the last two.
 
 One you stopped before it saved the session leaves an earlier full shutdown
 remembered. So does one that closes only projects that agents started with no

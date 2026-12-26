@@ -118,7 +118,8 @@ func (m Model) View() tea.View {
 // raised, which would say that the walk still runs or that the projects are
 // stopped.
 func (m Model) draw() string {
-	if w := m.runningWalk(); w != nil && w.curtain.coming() || m.sessions.walk.curtain.awaits() {
+	restore := m.sessions.walk.curtain
+	if w := m.runningWalk(); w != nil && w.curtain.coming() || restore.awaits() && restore.coming() {
 		return ""
 	}
 	if m.sel.active {

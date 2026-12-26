@@ -700,6 +700,10 @@ func (m Model) shutDown(msg shutdownMsg) (tea.Model, tea.Cmd) {
 		// The quit counts from the end, beside the curtains' lift: it ends
 		// them too.
 		return m, tea.Batch(quit, s.walk.curtain.finish(m.core, end, m.curtainLift, nil))
+	case !s.walk.curtain.up():
+		// An agent's workspace stayed open: the result says so until a key, which
+		// quits.
+		return m, nil
 	}
 	// The summary of what went wrong stays until the user closed it, and the
 	// quit counts from then.
@@ -956,7 +960,7 @@ func shortRow(th theme.Theme, project revier.ProjectName, said string, w int, st
 	if lipgloss.Width(name) <= w/2 || lipgloss.Width(name+said) < w {
 		return " " + hang(th.ProjectName.Render(name), said, w-1, style)
 	}
-	return " " + th.ProjectName.Render(ellipsis(string(project)+":", w-2)) + "\n" + hang(strings.Repeat(" ", planRestIndent), said, w-1, style)
+	return " " + th.ProjectName.Render(elide(string(project), w-3)+":") + "\n" + hang(strings.Repeat(" ", planRestIndent), said, w-1, style)
 }
 
 // shortLeft is what the shutdown left open, on a terminal too narrow for the

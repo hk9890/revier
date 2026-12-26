@@ -121,12 +121,14 @@ func TestAssistExecInAPanelSaysOnceWhyItFailed(t *testing.T) {
 	t.Cleanup(func() { panelStays = was })
 	panelStays = 100 * time.Millisecond
 
-	start := time.Now()
-	printed, err := stderrOf(t, func() error { return run(&strings.Builder{}, []string{"assist", "--exec"}) })
-	if took := time.Since(start); took < panelStays {
-		t.Errorf("the program ended after %v, want it to stay %v", took, panelStays)
-	}
-	if status, say := outcome(err); status != exitNoAssistant || say || strings.Count(printed, errNoAssistant.Error()) != 1 {
-		t.Errorf("outcome = %d, %v, printed %q; want %d and the reason once", status, say, printed, exitNoAssistant)
+	for _, exec := range []string{"--exec", "-exec", "--exec=true"} {
+		start := time.Now()
+		printed, err := stderrOf(t, func() error { return run(&strings.Builder{}, []string{"assist", exec}) })
+		if took := time.Since(start); took < panelStays {
+			t.Errorf("%s: the program ended after %v, want it to stay %v", exec, took, panelStays)
+		}
+		if status, say := outcome(err); status != exitNoAssistant || say || strings.Count(printed, errNoAssistant.Error()) != 1 {
+			t.Errorf("%s: outcome = %d, %v, printed %q; want %d and the reason once", exec, status, say, printed, exitNoAssistant)
+		}
 	}
 }

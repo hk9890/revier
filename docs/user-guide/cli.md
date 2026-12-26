@@ -81,7 +81,7 @@ doctor` says why), `?` its host did not answer.
 | Code | Means |
 |---|---|
 | `0` | Success. |
-| `1` | Failure. A `-p` or an address that names no project exits `1`, and a name too on commands that act on an existing project; `revier open` and `revier new` create the project instead. `revier doctor` also exits `1` when a file has a problem or no workspace opens, `revier shutdown` when a target is still open or ctrl+c left a step, `revier session restore` when a target did not open or ctrl+c left one, and `revier pause` when its message did not reach an agent. |
+| `1` | Failure. A `-p` or an address that names no project exits `1`, and a name too on commands that act on an existing project; `revier open` and `revier new` create the project instead. `revier doctor` also exits `1` when a file has a problem or no workspace opens, `revier shutdown` when a target is still open or ctrl+c left a step, `revier session restore` when a target failed to open or ctrl+c left one, and `revier pause` when its message did not reach an agent. |
 | `2` | `revier agent wait` timed out. |
 | `3` | No project found: not from the directory, the focused window, the last workspace or the last project. For `revier agent new` and `revier shell new` without `-p` or `--panel`: the directory is in no project. |
 | `4` | `revier setup install`, `refresh` or `uninstall`: some key, rule or the top-bar button is not as asked, or install skipped a part this machine does not have, such as the button where GNOME's settings switch off your extensions. |

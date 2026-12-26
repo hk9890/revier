@@ -37,6 +37,10 @@ var curtainDrawWait = 2 * time.Second
 // the raise and again before the lift.
 const curtainDraw = 100 * time.Millisecond
 
+// curtainRaiseWait bounds the wait for that raise: a curtain of a walk that went
+// well takes no key, so a window host that hangs must not hold it up.
+const curtainRaiseWait = time.Second
+
 // curtainOpenWait bounds the opening of the curtains: the walk waits for them,
 // and never longer than this. A test shortens it.
 var curtainOpenWait = 3 * time.Second
@@ -67,7 +71,7 @@ type curtainRun struct {
 	steps   []stepKey // the step of each row, in the order of state.Rows
 	shown   walk      // the walk's reports, for the line the curtain says
 	after   tea.Cmd   // what runs at the curtains' end (finish)
-	hidden  bool      // the user put the curtains away while the walk runs, so the surface can be in sight
+	hidden  bool      // the user put the curtains away while the walk runs, so the surface can be in sight, until the popup's key brings them back
 	drawnAt time.Time
 	drawn   chan struct{} // closed once a survey that started at drawnAt or later is on the surface; nil for no wait
 }
@@ -251,6 +255,13 @@ func (r *curtainRun) coming() bool {
 	}
 }
 
+// cover says whether the curtains stand over the screen.
+func (r *curtainRun) cover(covers bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.hidden = !covers
+}
+
 // finish sends the walk's end. A walk that went well lifts the curtains a moment
 // later; any other brings a hidden curtain back for its summary, and the
 // curtains stay until the user closes them, every curtain has gone, or the
@@ -287,8 +298,13 @@ func (r *curtainRun) finish(c *core.Core, end curtain.End, lift time.Duration, a
 			raise := r.takeAfter()
 			r.mu.Unlock()
 			if raise != nil {
-				raise()
-				time.Sleep(curtainDraw)
+				raised := make(chan struct{})
+				go func() { raise(); close(raised) }()
+				select {
+				case <-raised:
+					time.Sleep(curtainDraw)
+				case <-time.After(curtainRaiseWait):
+				}
 			}
 			r.lift()
 			return liftedMsg{}
@@ -331,14 +347,14 @@ func (r *curtainRun) awaitSurvey() {
 	r.drawnAt, r.drawn = time.Now(), make(chan struct{})
 }
 
-// awaits reports curtains that cover the screen and wait for a survey.
+// awaits reports curtains that wait for a survey.
 func (r *curtainRun) awaits() bool {
 	if r == nil {
 		return false
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.drawn != nil && !r.hidden
+	return r.drawn != nil
 }
 
 // surveyed says that a survey which started at asked is on the surface.
@@ -464,10 +480,10 @@ func (m Model) curtained(msg curtainMsg) (tea.Model, tea.Cmd) {
 			return m.quitWalk()
 		}
 	case curtain.Hide:
-		msg.from.mu.Lock()
-		msg.from.hidden = true
-		msg.from.mu.Unlock()
+		msg.from.cover(false)
 		return m, tea.Batch(next, msg.from.hide(m.core))
+	case curtain.Shown:
+		msg.from.cover(true)
 	case curtain.Close, curtain.Gone:
 		return m, msg.from.lift()
 	}
