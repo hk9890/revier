@@ -304,6 +304,44 @@ func TestAGrowingTerminalKeepsTheRowsItHad(t *testing.T) {
 	}
 }
 
+// The list opened on a project far down stands still as the terminal is resized
+// for the first time.
+func TestTheFirstResizeKeepsTheRowsOfTheStart(t *testing.T) {
+	_, _, c, projects := world(t, 90)
+	m := resize(tui.NewWithoutWaits(c, projects, emptyState(t), configHome(), &config.Config{}, time.Second, theme.Default(), "project-60"), 140, 40)
+	for when, m := range map[string]tui.Model{"before the survey": m, "after it": survey(m)} {
+		was := listedOrderOf(m)
+		if got := listedOrderOf(resize(m, 141, 40)); !slices.Equal(got, was) {
+			t.Errorf("%s: rows = %q one column wider, want %q", when, got, was)
+		}
+		if got := listedOrderOf(resize(resize(m, 140, 20), 140, 40)); !slices.Equal(got, was) {
+			t.Errorf("%s: rows = %q back at the first size, want %q", when, got, was)
+		}
+	}
+}
+
+// The logs over a list change nothing of what a resize makes of it, whether the
+// list's height is odd or even, and in the middle of a run of resizes too.
+func TestAResizeUnderTheLogsIsTheResizeOfTheList(t *testing.T) {
+	_, m, _ := openWorld(t, 90)
+	for _, height := range []int{40, 41} {
+		for _, then := range []int{height + 1, height + 2, height + 3, height - 1, height - 7, 12} {
+			on := downs(resize(m, 140, height), 60)
+			for range 14 {
+				on, _ = press(on, "up")
+			}
+			for when, on := range map[string]tui.Model{"at rest": on, "after a shrink": resize(on, 140, 16)} {
+				want := listedOrderOf(resize(on, 140, then))
+				logs, _ := press(on, "alt+l")
+				logs, _ = press(resize(logs, 140, then), "esc")
+				if got := listedOrderOf(logs); !slices.Equal(got, want) {
+					t.Errorf("%d to %d lines, %s: rows = %q after the logs, want %q", height, then, when, got, want)
+				}
+			}
+		}
+	}
+}
+
 // A cursor moved between two resizes starts from the view it is in: the rows
 // above it stay where they fit, though an earlier size had them scrolled away.
 func TestAShrinkAfterAMoveKeepsTheRowsThatFit(t *testing.T) {

@@ -128,15 +128,14 @@ type resizedView struct {
 	cursor int
 }
 
-// beginResize notes the view a resize starts from. A screen over the lists has
-// a scroll of its own.
-func (m *Model) beginResize() {
+// noteView notes the list's view, which a resize starts from. A screen over the
+// lists has a scroll of its own, so the note stands under it.
+func (m *Model) noteView() {
 	switch {
 	case m.screen != nil:
 	case m.resized.agents != m.agents.shown || m.resized.left != m.body.YOffset() || m.resized.cursor != m.bodyList().Index():
 		m.resized = resizedView{offset: m.body.YOffset(), height: m.body.Height()}
 	}
-	m.resizing = m.screen == nil
 }
 
 // offsetAt is the first line in view with a body of height lines: the lines a
@@ -227,9 +226,11 @@ const startContext = 10
 // alone on the last line. The row keeps startContext rows above it, fewer
 // when the list is shorter than that or the screen has no room for them - and
 // then the row is the last one in view, because a row the user was taken to
-// and cannot see is worse than no context at all.
+// and cannot see is worse than no context at all. The next resize starts from
+// the placed view, also where the list was placed as it was resized.
 func (m *Model) place(top, height int) {
 	m.body.SetYOffset(rowUp(max(top-startContext*height, top+height-m.body.Height(), 0), height))
+	m.resized.offset, m.resized.height = m.body.YOffset(), m.body.Height()
 }
 
 // listWidth is the room the list has once the detail pane has taken its

@@ -1080,11 +1080,9 @@ func isOutcome(msg tea.Msg) bool {
 func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.beginResize()
-		_, was := m.inner()
+		m.noteView()
+		m.resizing = m.screen == nil
 		m.width, m.height = msg.Width, msg.Height
-		_, now := m.inner()
-		m.logs.grown += now - was
 		// Another width splits the buttons into other pages.
 		m.barTurn = 0
 		m.layout()
