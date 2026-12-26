@@ -109,8 +109,8 @@ func (m *Model) syncBody() {
 
 // underRows is the text the screen in view puts under its rows, for a body of h
 // lines whose rows take rows lines, each of its lines after a line break. The
-// rows keep half of the body where the two do not both fit, and the text ends
-// in the mark that says it goes on.
+// rows keep half of the body where the two do not both fit, and the text is cut
+// with an ellipsis.
 func (m Model) underRows(rows, h int) string {
 	s := m.shape()
 	if s.under == nil || m.paneWidth() > 0 {
@@ -126,7 +126,7 @@ func (m Model) underRows(rows, h int) string {
 		return ""
 	}
 	if len(lines) > room {
-		lines = append(lines[:room-1], m.theme.Meta.Render(m.theme.Glyphs.More+" more"))
+		lines = append(lines[:room-1], clipTo(lines[room-1], m.listWidth()-2)+"…")
 	}
 	return "\n\n " + strings.Join(lines, "\n ")
 }

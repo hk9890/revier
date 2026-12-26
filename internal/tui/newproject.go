@@ -597,7 +597,12 @@ func (s *createScreen) pathFault(projects []core.Project) error {
 func (s *createScreen) shape() shape { return shape{} }
 
 func (s *createScreen) header(sf surface) header {
-	return header{title: "Add a project on " + sf.here, subtitle: " " + inputView(s.path)}
+	title := "Add a project"
+	if sf.here == thisMachine {
+		// Another one's name stands in front of the title.
+		title += " on " + thisMachine
+	}
+	return header{title: title, subtitle: " " + inputView(s.path)}
 }
 
 // body keeps the chosen row in view, from the top of the step. With no row

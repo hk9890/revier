@@ -24,7 +24,6 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/hk9890/revier/internal/adapter/hc"
 	"github.com/hk9890/revier/internal/adapter/kitty"
 	"github.com/hk9890/revier/internal/adapter/relay"
 	"github.com/hk9890/revier/internal/adapter/ssh"
@@ -104,7 +103,10 @@ func cmdVisit(out io.Writer, args []string, presses io.Reader) error {
 	defer stop()
 	ctx, leave := context.WithCancel(ctx)
 	defer leave()
-	page := showConnecting(out, args[0], leave)
+	page, err := showConnecting(out, args[0], leave)
+	if err != nil {
+		return err
+	}
 	defer page.end()
 	pressed := make(chan string, 8)
 	greeted := make(chan struct{})
@@ -120,11 +122,11 @@ func cmdVisit(out io.Writer, args []string, presses io.Reader) error {
 			}
 		}
 	}()
-	err := awayRun{host: args[0], out: out, visit: true, desktop: func(d *relay.Desktop) {
+	err = awayRun{host: args[0], in: page.keys, out: out, visit: true, desktop: func(d *relay.Desktop) {
 		if args[1] == visitPopup {
 			d.Popup, d.Presses = &core.Core{Window: d.Window}, pressed
 		}
-	}, greeted: func() { page.stop(); close(greeted) }}.on(ctx)
+	}, greeted: func() { page.give(); close(greeted) }}.on(ctx)
 	if page.left.Load() {
 		return farEnd(tui.LeftConnecting)
 	}
@@ -176,6 +178,7 @@ type awayRun struct {
 	front   string
 	host    string
 	command []string
+	in      *os.File // what the command reads; nil is this one's own
 	out     io.Writer
 	errOut  io.Writer // what the command writes to stderr; nil is this one's own
 	visit   bool
@@ -234,7 +237,7 @@ func (r awayRun) on(ctx context.Context) error {
 	if r.errOut != nil {
 		said.out = r.errOut
 	}
-	c.Stdin, c.Stdout, c.Stderr = os.Stdin, r.out, said
+	c.Stdin, c.Stdout, c.Stderr = cmp.Or(r.in, os.Stdin), r.out, said
 	err = procgroup.Spec{Place: procgroup.RevierGroup, End: syscall.SIGTERM}.Run(c)
 	select {
 	case <-greeted:
@@ -477,10 +480,6 @@ func cmdThere(out io.Writer, args []string) error {
 	}
 	relayed = view
 	config.WorkForDesktop()
-	if len(command) == 0 {
-		// The desktop still showed that it connects as this was typed.
-		hc.DropTyped(os.Stdin)
-	}
 	go endWithDesktop(view)
 	err = run(out, command)
 	if _, say := outcome(err); err != nil && say {
