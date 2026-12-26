@@ -191,8 +191,8 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	return res, nil
 }
 
-// chordKey is a press while the trigger key is typed. Enter writes it, Esc
-// leaves it as it was.
+// chordKey is a press while the trigger key is typed. Enter writes it, an empty
+// one for the default that the empty field shows; Esc leaves it as it was.
 func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	var res outcome
 	switch {
@@ -203,13 +203,15 @@ func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		return res, nil
 	case key.Matches(msg, sf.keys.Enter):
 		raw := strings.TrimSpace(cs.chord.Value())
-		if raw != "" && raw == cs.opened {
+		if raw == cs.opened {
 			// The file can hold another key by now, which nobody asked to lose.
 			cs.chord.Blur()
 			return res, nil
 		}
-		if _, res.err = core.ParseChord(raw); res.err != nil {
-			return res, nil
+		if raw != "" {
+			if _, res.err = core.ParseChord(raw); res.err != nil {
+				return res, nil
+			}
 		}
 		if res.err = cs.set("ui", "trigger_key", raw); res.err != nil {
 			return res, nil
@@ -586,7 +588,7 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	heading(first)
 	row(int(rowTheme), "Theme", cs.stepped(rowTheme), "", false)
 	row(int(rowGlyphs), "Glyphs", cs.stepped(rowGlyphs), "", false)
-	trigger, triggerNote := cmp.Or(cs.ui.TriggerKey, config.DefaultTriggerKey), "the desktop key that opens revier"
+	trigger, triggerNote := keyLabel(cmp.Or(cs.ui.TriggerKey, config.DefaultTriggerKey)), "the desktop key that opens revier"
 	if cs.chord.Focused() {
 		trigger, triggerNote = typedSetting(th, cs.chord, triggerNote, w)
 	}

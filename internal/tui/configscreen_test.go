@@ -29,7 +29,7 @@ func TestAltCOpensTheConfigScreen(t *testing.T) {
 	if head := barLine(m); !strings.Contains(head, "Configuration") {
 		t.Fatalf("top line = %q, want the config screen", head)
 	}
-	for _, want := range []string{"catppuccin-mocha", "nerd", "alt-space", "wm", "detected at start"} {
+	for _, want := range []string{"catppuccin-mocha", "nerd", "alt+space", "wm", "detected at start"} {
 		if !strings.Contains(screen(m), want) {
 			t.Errorf("config screen does not say %q:\n%s", want, screen(m))
 		}
@@ -259,8 +259,44 @@ func TestTheConfigScreenWritesTheTriggerKey(t *testing.T) {
 	if got, want := fileText(t, config.File(root)), "[ui]\ntrigger_key = \"alt-j\"\n"; got != want {
 		t.Errorf("config.toml = %q, want %q", got, want)
 	}
-	if !strings.Contains(screen(m), "alt-j") {
-		t.Errorf("config screen does not show the new key:\n%s", screen(m))
+	if row := selectedRow(t, m); !strings.Contains(row, "alt+j") {
+		t.Errorf("Trigger key row = %q, want the new key as every key is spelled", row)
+	}
+	m, _ = press(m, "enter")
+	if row := selectedRow(t, m); !strings.Contains(row, "alt-j") {
+		t.Errorf("Trigger key field = %q, want the text of the file", row)
+	}
+}
+
+// An empty trigger key is the default, which the empty field shows.
+func TestAnEmptyTriggerKeyIsTheDefault(t *testing.T) {
+	root := configRoot(t, "[ui]\ntrigger_key = \"alt-j\"\n")
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
+
+	m, _ = press(m, "alt+c")
+	m = configOn(t, m, "Trigger key")
+	m, _ = press(m, "enter")
+	m, _ = press(clearField(m), "enter")
+	if row := selectedRow(t, m); !strings.Contains(row, "alt+space") {
+		t.Errorf("Trigger key row = %q, want the default key", row)
+	}
+	if f := footer(m); !strings.Contains(f, "enter edit") {
+		t.Errorf("footer = %q, want the field closed with no error", f)
+	}
+	cfg, err := config.Read(root)
+	if err != nil || len(cfg.Problems) > 0 {
+		t.Errorf("config.toml = %q reads as %v, problems %v; want none", fileText(t, config.File(root)), err, cfg.Problems)
+	}
+}
+
+// A trigger key that is no key is shown as it is written.
+func TestATriggerKeyThatIsNoKeyIsShownAsWritten(t *testing.T) {
+	configRoot(t, "[ui]\ntrigger_key = \"alt-foo-bar\"\n")
+	_, _, c, projects := world(t, 1)
+	m, _ := press(resize(refreshed(t, c, projects, emptyState(t)), 120, 20), "alt+c")
+	if row := selectedRow(t, configOn(t, m, "Trigger key")); !strings.Contains(row, "alt-foo-bar") {
+		t.Errorf("Trigger key row = %q, want the text of the file", row)
 	}
 }
 
@@ -310,7 +346,7 @@ func TestTheConfigScreenKeepsTheTypedKeyWhenTheWriteFails(t *testing.T) {
 // typed, as everywhere on the surface.
 func TestTheNextKeyEndsARefusalOnTheConfigScreen(t *testing.T) {
 	for _, tc := range []struct{ row, typed, refusal string }{
-		{"Trigger key", "", "empty key"},
+		{"Trigger key", "frob-q", "frob"},
 		{"Filter", "type=work and", "default filter: at 14"},
 	} {
 		m, _ := targetsSurface(t)
@@ -429,7 +465,7 @@ func TestTheConfigScreenReadsTheUISettingsAgainAtTheFocus(t *testing.T) {
 	m, _ = press(m, "alt+c")
 	now := fmt.Sprintf(text, "catppuccin-latte", "ascii", "alt-r")
 	m = rewritten(t, m, root, now)
-	for _, want := range []string{"catppuccin-latte", "ascii", "alt-r"} {
+	for _, want := range []string{"catppuccin-latte", "ascii", "alt+r"} {
 		if !strings.Contains(screen(m), want) {
 			t.Errorf("config screen does not show %q, which config.toml holds now:\n%s", want, screen(m))
 		}
