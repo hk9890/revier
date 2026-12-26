@@ -80,8 +80,9 @@ func (w walk) line(lead string, width int) string {
 	return ansi.Truncate(lead+does, room, "") + sep + keys
 }
 
-// now says what the walk does now. A restore step names its project beside
-// its target, since every project's first target is its home.
+// now says what the walk does now. A step of a shutdown or of a restore names
+// its project beside its target, since every project's first target is its
+// home.
 func (w walk) now() string {
 	p := w.last
 	switch {
@@ -98,7 +99,7 @@ func (w walk) now() string {
 	case p.Done:
 		return fmt.Sprintf("%d of %d done", p.N, p.Of)
 	case p.Phase == core.PhaseClose:
-		return fmt.Sprintf("closing %d of %d: %s", p.N, p.Of, p.Label)
+		return fmt.Sprintf("closing %d of %d: %s %s", p.N, p.Of, p.Closed.Project, p.Label)
 	}
 	return fmt.Sprintf("opening %d of %d: %s %s", p.N, p.Of, p.Restored.Project, p.Label)
 }

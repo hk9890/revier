@@ -86,7 +86,7 @@ func TestAShutdownShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 	}
 	// The recheck, the save, and project-00's close begun.
 	m = readReports(t, m, wait, 3)
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "closing 1 of 2: home") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "closing 1 of 2: project-00 home") {
 		t.Errorf("rows = %q, want the step that runs named", body)
 	}
 	if p := pane(m); !strings.Contains(p, "Closing") || !strings.Contains(p, "closing") || !strings.Contains(p, "1 step to go") {
@@ -103,7 +103,7 @@ func TestAShutdownShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 		t.Error("a click while the shutdown runs did something, want it held")
 	}
 	rt.SetInstancesErr(errors.New("hc went away"))
-	if foot := footer(survey(m)); !strings.Contains(foot, "closing 1 of 2: home") || !strings.Contains(foot, "ctrl+c cancels") {
+	if foot := footer(survey(m)); !strings.Contains(foot, "closing 1 of 2: project-00 home") || !strings.Contains(foot, "ctrl+c cancels") {
 		t.Errorf("footer after a survey failed = %q, want the walk and its cancel kept", foot)
 	}
 	rt.SetInstancesErr(nil)

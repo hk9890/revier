@@ -78,8 +78,8 @@ func TestAPlannedCloseIsNotMarkedAsASkip(t *testing.T) {
 // wrapped its last word alone.
 func TestARunningCloseSaysItsKeyOnlyInTheFooter(t *testing.T) {
 	m := shutdownOver(t, shutdown{step: shutConfirm, running: true, plan: []core.CloseStep{homeStep},
-		walk: walk{last: core.Progress{Phase: core.PhaseClose, N: 1, Of: 1, Label: "home"}}}, 120, 40)
-	if rows := ansi.Strip(shutRowsText(m)); strings.Contains(rows, "ctrl+c") || !strings.Contains(rows, "closing 1 of 1: home") {
+		walk: walk{last: core.Progress{Phase: core.PhaseClose, N: 1, Of: 1, Label: "home", Closed: core.CloseResult{CloseStep: homeStep}}}}, 120, 40)
+	if rows := ansi.Strip(shutRowsText(m)); strings.Contains(rows, "ctrl+c") || !strings.Contains(rows, "closing 1 of 1: demo home") {
 		t.Errorf("rows = %q, want what runs and no key", rows)
 	}
 	if foot := ansi.Strip(m.footer()); !strings.Contains(foot, "ctrl+c cancels") {
