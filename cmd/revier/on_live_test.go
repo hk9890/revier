@@ -82,11 +82,12 @@ func TestACommandOnAnotherMachineDrawsItsWindowsHere(t *testing.T) {
 }
 
 // A connection that ended before the revier there came up leaves its socket: the
-// next one removes it, and not that of a connection made a moment ago.
+// next one removes it, and not that of a connection made a moment ago, nor
+// another socket of revier's.
 func TestTheNextConnectionRemovesASocketThatWasLeft(t *testing.T) {
 	farMachine(t)
-	old, young := farSocket(farSockets, "old"), farSocket(farSockets, "young")
-	for _, path := range []string{old, young} {
+	old, young, popup := farSocket(farSockets, "0123456789abcdef"), farSocket(farSockets, "fedcba9876543210"), farSocket(farSockets, "popup")
+	for _, path := range []string{old, young, popup} {
 		ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path})
 		if err != nil {
 			t.Fatal(err)
@@ -95,15 +96,19 @@ func TestTheNextConnectionRemovesASocketThatWasLeft(t *testing.T) {
 		_ = ln.Close()
 	}
 	long := time.Now().Add(-time.Hour)
-	if err := os.Chtimes(old, long, long); err != nil {
-		t.Fatal(err)
+	for _, path := range []string{old, popup} {
+		if err := os.Chtimes(path, long, long); err != nil {
+			t.Fatal(err)
+		}
 	}
 	capture(t, "--on", "box", "list")
 	if _, err := os.Lstat(old); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the old socket: %v, want it gone", err)
 	}
-	if _, err := os.Lstat(young); err != nil {
-		t.Errorf("the young socket: %v, want it left", err)
+	for _, path := range []string{young, popup} {
+		if _, err := os.Lstat(path); err != nil {
+			t.Errorf("%s: %v, want it left", path, err)
+		}
 	}
 }
 

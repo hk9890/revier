@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -370,7 +371,7 @@ func relaySockets() (here, there string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	b := make([]byte, 16)
+	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	name := hex.EncodeToString(b)
 	return filepath.Join(dir, "on-"+name[:8]), farSocket(farSockets, name), nil
@@ -381,6 +382,10 @@ func relaySockets() (here, there string, err error) {
 var farSockets = "/tmp"
 
 func farSocket(dir, name string) string { return filepath.Join(dir, "revier-"+name+".sock") }
+
+// relayName is the name of a socket relaySockets made, here or in an older
+// revier, and of no other socket of revier's.
+var relayName = regexp.MustCompile(`^revier-[0-9a-f]{16,32}\.sock$`)
 
 // leftSocketAge is far longer than a machine takes from the connection to its
 // revier.
@@ -393,6 +398,9 @@ const leftSocketAge = 10 * time.Minute
 func removeLeftSockets(dir string) {
 	left, _ := filepath.Glob(farSocket(dir, "*"))
 	for _, path := range left {
+		if !relayName.MatchString(filepath.Base(path)) {
+			continue
+		}
 		if info, err := os.Lstat(path); err == nil && info.Mode().Type() == os.ModeSocket && time.Since(info.ModTime()) > leftSocketAge {
 			_ = os.Remove(path)
 		}

@@ -53,12 +53,12 @@ func TestTheKeysAreThePagesUntilTheMachinesSurfaceDraws(t *testing.T) {
 	page, _, _ := onPage(t)
 	take := func(keys string) {
 		t.Helper()
-		if page.typed([]byte(keys)) {
+		if page.typed([]byte(keys), page.surfaceShown()) {
 			t.Errorf("%q left the page", keys)
 		}
 	}
 	take("early")
-	if _, err := page.Write([]byte("message of the day")); err != nil || page.shown {
+	if _, err := page.Write([]byte("message of the day")); err != nil || page.surfaceShown() {
 		t.Errorf("the page went at the output of a login shell: %v", err)
 	}
 	page.greeted.Store(true)
@@ -95,6 +95,7 @@ func TestAKeyInTwoPartsDoesNotLeaveTheConnectingPage(t *testing.T) {
 		if _, err := master.WriteString(part); err != nil {
 			t.Fatal(err)
 		}
+		time.Sleep(escWait / 3)
 	}
 	select {
 	case <-left:

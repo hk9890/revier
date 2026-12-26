@@ -173,12 +173,11 @@ func (c *connecting) watch(ended *os.File, leave func()) {
 			return
 		}
 		n, err := unix.Read(in, b)
-		if n > 0 && escAlone(b[:n]) {
-			// The rest of a key that starts with Esc can come a moment later.
-			if more, _ := unix.Poll(wait[:1], int(escWait.Milliseconds())); more > 0 {
-				rest, _ := unix.Read(in, b[n:])
-				n += max(rest, 0)
-			}
+		// The key is for what the person saw as it was typed.
+		shown := c.surfaceShown()
+		if !shown && n > 0 && escAlone(b[:n]) && moreWithin(in, escWait) {
+			rest, _ := unix.Read(in, b[n:])
+			n += max(rest, 0)
 		}
 		switch {
 		case errors.Is(err, unix.EINTR) || errors.Is(err, unix.EAGAIN):
@@ -186,19 +185,33 @@ func (c *connecting) watch(ended *os.File, leave func()) {
 			// The terminal is gone, and ssh does not see that.
 			leave()
 			return
-		case c.typed(b[:n]):
+		case c.typed(b[:n], shown):
 			leave()
 			return
 		}
 	}
 }
 
-// typed takes keys, as one read gave them, and reports whether the person left
-// with them.
-func (c *connecting) typed(keys []byte) (left bool) {
+// surfaceShown reports whether the machine's surface has the terminal.
+func (c *connecting) surfaceShown() bool {
 	c.drawing.Lock()
-	shown := c.shown
-	c.drawing.Unlock()
+	defer c.drawing.Unlock()
+	return c.shown
+}
+
+// moreWithin reports whether in has more to read within d.
+func moreWithin(in int, d time.Duration) bool {
+	for until := time.Now().Add(d); ; {
+		n, err := unix.Poll([]unix.PollFd{{Fd: int32(in), Events: unix.POLLIN}}, int(max(time.Until(until), 0).Milliseconds()))
+		if !errors.Is(err, unix.EINTR) {
+			return n > 0
+		}
+	}
+}
+
+// typed takes whole keys, typed at the machine's surface or, with shown false,
+// at the page, and reports whether the person left with them.
+func (c *connecting) typed(keys []byte, shown bool) (left bool) {
 	switch {
 	case shown:
 		_, _ = c.master.Write(keys)
@@ -218,7 +231,8 @@ func leavesConnecting(keys []byte) bool {
 // with the byte of Esc.
 func escAlone(keys []byte) bool { return len(keys) > 0 && len(bytes.Trim(keys, "\x1b")) == 0 }
 
-// escWait is how long the rest of a key can take after its Esc byte.
+// escWait is how long the rest of a key can take after its Esc byte, as over a
+// slow line.
 const escWait = 50 * time.Millisecond
 
 // Write is what ssh writes. The first of it after the greeting is the machine's
