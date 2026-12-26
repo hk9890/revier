@@ -299,11 +299,12 @@ func (r *curtainRun) finish(c *core.Core, end curtain.End, lift time.Duration, a
 	r.send()
 	r.mu.Unlock()
 	if end.OK {
+		drawWait := curtainDrawWait // the tick can outlive the test that set it
 		return tea.Tick(lift, func(time.Time) tea.Msg {
 			if drawn != nil {
 				select {
 				case <-drawn:
-				case <-time.After(curtainDrawWait):
+				case <-time.After(drawWait):
 				}
 				time.Sleep(curtainDraw)
 			}

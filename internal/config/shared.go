@@ -273,12 +273,3 @@ func recode(tables any, into any) error {
 	_, err := toml.Decode(b.String(), into)
 	return err
 }
-
-// inherited is what a project gets from the config.toml under root.
-func inherited(root string) (Inherited, error) {
-	cfg, err := Read(root)
-	if err != nil {
-		return Inherited{}, err
-	}
-	return cfg.Inherited(), nil
-}

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -53,6 +54,7 @@ type createScreen struct {
 	rows []string        // what the screen lists under the field
 	row  int             // the chosen one of rows, -1 for none
 	dir  string          // the folder the screen asks to create
+	list choiceList      // where the rows are drawn, for a click
 }
 
 func newCreateScreen(th theme.Theme) createScreen {
@@ -132,7 +134,8 @@ func (s *createScreen) open() tea.Cmd {
 
 // key is every press on the screen: it closes, or writes a project. A step
 // with no row to choose is text, which ↑ and ↓ scroll: on a short terminal
-// it runs past the body. Each step is read from its top.
+// it runs past the body. Each step is read from its top, and so is the text
+// over the rows of what is typed.
 func (s *createScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	if !s.choosing() {
 		switch {
@@ -142,9 +145,9 @@ func (s *createScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 			return outcome{scroll: 1}, nil
 		}
 	}
-	step := s.step
+	step, typed := s.step, s.path.Value()
 	res, cmd := s.stepKey(sf, msg)
-	if s.step != step {
+	if s.step != step || s.path.Value() != typed {
 		res.scroll = -allRows
 	}
 	return res, cmd
@@ -174,20 +177,19 @@ func (s *createScreen) stepKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		s.completePath()
 		return res, nil
 	case key.Matches(msg, sf.keys.Down):
-		s.row = min(s.row+1, len(s.rows)-1)
-		return res, nil
+		return s.choose(+1), nil
 	case key.Matches(msg, sf.keys.Up):
-		if s.row > 0 {
-			s.row--
-		}
-		return res, nil
+		return s.choose(-1), nil
 	}
 	if altRune(msg) {
 		return res, nil
 	}
-	in, cmd := s.path.Update(msg.input())
+	before := s.path.Value()
+	in, cmd := typeIn(s.path, msg, sf)
 	s.path = in
-	s.syncRows()
+	if in.Value() != before {
+		s.syncRows()
+	}
 	return res, cmd
 }
 
@@ -202,11 +204,26 @@ func (s *createScreen) rootKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Enter):
 		return s.addOrMake(sf, s.rootTarget(s.row)), nil
 	case key.Matches(msg, sf.keys.Down):
-		s.row = min(s.row+1, len(s.rows)-1)
+		return s.choose(+1), nil
 	case key.Matches(msg, sf.keys.Up):
-		s.row = max(s.row-1, 0)
+		return s.choose(-1), nil
 	}
 	return res, nil
+}
+
+// choose moves the choice a row, where there is one. The first row is read
+// with the text over it. Over it, the choice is the path typed, in the field's
+// step.
+func (s *createScreen) choose(step int) outcome {
+	first := 0
+	if s.step == newField {
+		first = -1
+	}
+	s.row = min(max(s.row+step, first), len(s.rows)-1)
+	if s.row > 0 {
+		return outcome{}
+	}
+	return outcome{scroll: -allRows}
 }
 
 // addOrMake adds dir when it is a folder, and clones into it or creates it
@@ -289,6 +306,12 @@ func (s *createScreen) fieldPath() string {
 	return s.typed()
 }
 
+// fieldDir is fieldPath in full.
+func (s *createScreen) fieldDir() string { return fullDir(s.fieldPath()) }
+
+// fullDir is a path as typed in full, with the home directory for its ~.
+func fullDir(path string) string { return filepath.Clean(config.ExpandHome(path)) }
+
 // syncRows lists the subdirectories that complete a full path. A name lists
 // nothing until Enter asks where it goes.
 func (s *createScreen) syncRows() {
@@ -323,27 +346,90 @@ func (s *createScreen) completePath() {
 
 // submitField is Enter in the field: a full path is added, or asked about;
 // a name or a clone URL goes on to choose its folder.
+//
+// config.toml is read again for it: another window can have mended it since the
+// surface read it, or broken it. The surface then takes what it says now too.
 func (s *createScreen) submitField(sf surface) outcome {
-	typed := s.typed()
-	switch {
-	case typed == "":
+	if s.typed() == "" {
 		return outcome{err: errors.New("give a full path, a name, or a clone URL")}
-	case isFullPath(typed):
-		typed = s.fieldPath()
-		dir := config.ExpandHome(typed)
-		if !filepath.IsAbs(dir) {
-			return outcome{err: fmt.Errorf("%s is not a full path", typed)}
-		}
-		return s.addOrAsk(sf, filepath.Clean(dir))
 	}
-	if err := s.nameFault(sf.projects); err != nil {
+	cfg, err := config.Read(sf.configRoot)
+	if err != nil {
 		return outcome{err: err}
+	}
+	res := s.submit(sf, cfg)
+	if sameTables(cfg.Targets, sf.shared) && sameTables(cfg.Agents, sf.named) {
+		return res
+	}
+	if res.then == nil {
+		res.then = filesChanged{}
+	} else {
+		res.then = overChangedFiles{res.then}
+	}
+	return res
+}
+
+func sameTables(a, b []map[string]any) bool {
+	return slices.EqualFunc(a, b, func(a, b map[string]any) bool { return reflect.DeepEqual(a, b) })
+}
+
+// overChangedFiles is an effect of a press that found config.toml changed too
+// (filesChanged).
+type overChangedFiles struct{ then effect }
+
+func (o overChangedFiles) apply(m *Model) tea.Cmd {
+	return tea.Batch(o.then.apply(m), filesChanged{}.apply(m))
+}
+
+// submit is Enter in a field that holds something, under cfg.
+func (s *createScreen) submit(sf surface, cfg *config.Config) outcome {
+	if _, err := s.refusal(sf.projects, newFaultsOf(cfg.Targets, cfg.Inherited())); err != nil {
+		return outcome{err: err}
+	}
+	if isFullPath(s.typed()) {
+		return s.addOrAsk(sf, s.fieldDir())
 	}
 	s.step = newRoot
 	s.rows = projectRoots(sf.projects)
 	s.row = 0
 	s.path.Blur()
 	return outcome{}
+}
+
+// newFaults is why a config.toml makes no new project (config.SharedFault): any,
+// with a git URL or none, and bare, with none. The check loads a project, so it
+// runs when the file is read and not when the screen is drawn.
+type newFaults struct{ any, bare error }
+
+func newFaultsOf(shared []map[string]any, inh config.Inherited) newFaults {
+	return newFaults{any: config.SharedFault(shared, inh, "https://example.com/new"), bare: config.SharedFault(shared, inh, "")}
+}
+
+// refusal is why Enter refuses what the field holds, nil when it takes it, and
+// what has to change first: the field, or config.toml when no path, no name and
+// no clone URL makes a project.
+//
+// A shared target can need the project's git URL. A clone has one, and a folder
+// that is there can have one, which Enter reads: only a full path that is not
+// there is known to have none. A name goes into a folder still to be chosen.
+func (s *createScreen) refusal(projects []core.Project, faults newFaults) (until string, err error) {
+	path := isFullPath(s.typed())
+	fault := s.nameFault
+	if path {
+		fault = s.pathFault
+	}
+	if err := fault(projects); err != nil {
+		return "the field", err
+	}
+	if faults.any != nil {
+		return "config.toml", faults.any
+	}
+	if path {
+		if there, _ := folderThere(s.fieldDir()); !there {
+			return "the field", faults.bare
+		}
+	}
+	return "", nil
 }
 
 // nameFault is why Enter refuses the name or the clone URL in the field, nil
@@ -372,20 +458,32 @@ func (s *createScreen) addOrAsk(sf surface, dir string) outcome {
 	if err := config.CanCreate(sf.projects, config.NameFor(dir), dir); err != nil {
 		return outcome{err: err}
 	}
+	there, err := folderThere(dir)
+	switch {
+	case err != nil:
+		return outcome{err: err}
+	case there:
+		return s.addFolder(sf, dir)
+	}
+	s.dir = dir
+	s.step = newMkdir
+	s.path.Blur()
+	return outcome{}
+}
+
+// folderThere reports whether dir is a folder, or nothing yet. Anything else
+// there is an error.
+func folderThere(dir string) (bool, error) {
 	info, err := os.Stat(dir)
 	switch {
 	case os.IsNotExist(err):
-		s.dir = dir
-		s.step = newMkdir
-		s.path.Blur()
+		return false, nil
 	case err != nil:
-		return outcome{err: err}
+		return false, err
 	case !info.IsDir():
-		return outcome{err: fmt.Errorf("%s is not a folder", config.ContractHome(dir))}
-	default:
-		return s.addFolder(sf, dir)
+		return false, fmt.Errorf("%s is not a folder", config.ContractHome(dir))
 	}
-	return outcome{}
+	return true, nil
 }
 
 // addFolder writes the project for a folder that is there. Its origin is
@@ -459,6 +557,39 @@ func (s *createScreen) newName() string {
 // rootTarget is the folder the name goes to in the i-th listed folder.
 func (s *createScreen) rootTarget(i int) string {
 	return filepath.Join(config.ExpandHome(s.rows[i]), s.newName())
+}
+
+// rootRows is the listed folders as rows, w wide: the path the name goes to in
+// each, and whether something is there already. A path too wide keeps its folder,
+// the one part the rows differ in, and the name, which every row has, is cut
+// first, to no less than a third of the row.
+func (s *createScreen) rootRows(w int) []string {
+	name := s.newName()
+	folders := make([]string, len(s.rows))
+	for i, folder := range s.rows {
+		folders[i] = strings.TrimSuffix(folder, "/")
+	}
+	const alreadyThere = "  (already there)"
+	cuts := map[string]map[string]string{}
+	for _, note := range []string{"", alreadyThere} {
+		room := w - lipgloss.Width(note)
+		cuts[note] = cutApart(folders, room-1-min(lipgloss.Width(name), room/3))
+	}
+	rows := make([]string, len(s.rows))
+	for i, folder := range folders {
+		note := ""
+		if _, err := os.Stat(s.rootTarget(i)); err == nil {
+			note = alreadyThere
+		}
+		room := w - lipgloss.Width(note)
+		rows[i] = folder + "/" + name
+		if lipgloss.Width(rows[i]) > room {
+			cut := cuts[note][folder]
+			rows[i] = cut + "/" + ellipsis(name, room-1-lipgloss.Width(cut))
+		}
+		rows[i] += note
+	}
+	return rows
 }
 
 // projectRoots is the folders the projects live in, the one holding the most
@@ -561,6 +692,7 @@ func (s *createScreen) help(sf surface) []key.Binding {
 	k := sf.keys
 	back := helpKey("esc", "back")
 	typed := s.typed()
+	refused := func() bool { _, err := s.refusal(sf.projects, sf.newFaults); return err != nil }
 	switch {
 	case s.step == newMkdir:
 		// One word, so a 40-column footer keeps esc: the screen says what
@@ -570,11 +702,11 @@ func (s *createScreen) help(sf surface) []key.Binding {
 		return []key.Binding{helpKey("enter", "add the project"), helpKey("↑↓", "choose"), back, k.Quit}
 	case isFullPath(typed):
 		keys := []key.Binding{helpKey("tab", "complete"), helpKey("↑↓", "choose"), back, k.Quit}
-		if s.pathFault(sf.projects) != nil {
+		if refused() {
 			return keys
 		}
 		return append([]key.Binding{helpKey("enter", "add the project")}, keys...)
-	case typed == "" || s.nameFault(sf.projects) != nil:
+	case typed == "" || refused():
 		return []key.Binding{back, k.Quit}
 	}
 	return []key.Binding{helpKey("enter", "choose its folder"), back, k.Quit}
@@ -583,16 +715,30 @@ func (s *createScreen) help(sf surface) []key.Binding {
 // pathFault is why Enter refuses the full path in the field, or in the row
 // chosen under it, nil when it adds it.
 func (s *createScreen) pathFault(projects []core.Project) error {
-	dir := filepath.Clean(config.ExpandHome(s.fieldPath()))
-	if !filepath.IsAbs(dir) {
-		return fmt.Errorf("%s is not a full path", s.fieldPath())
+	if err := takenFault(projects, s.fieldPath()); err != nil {
+		return err
 	}
-	return config.CanCreate(projects, config.NameFor(dir), dir)
+	_, err := folderThere(s.fieldDir())
+	return err
+}
+
+// takenFault is why path, as typed, can be no project whatever is there, or nil.
+// It reads no disk: the screen asks it for every folder listed.
+func takenFault(projects []core.Project, path string) error {
+	dir := fullDir(path)
+	if !filepath.IsAbs(dir) {
+		return fmt.Errorf("%s is not a full path", path)
+	}
+	name := config.NameFor(dir)
+	if err := config.CanCreate(projects, name, dir); err != nil {
+		return err
+	}
+	return config.ValidateName(name)
 }
 
 // shape is text over the whole width: a new project's pane had nothing to
 // show, and the split cut the screen's sentences.
-func (s *createScreen) shape() shape { return shape{} }
+func (s *createScreen) shape() shape { return shape{at: s.list.at} }
 
 func (s *createScreen) header(sf surface) header {
 	title := "Add a project"
@@ -603,23 +749,35 @@ func (s *createScreen) header(sf surface) header {
 	return header{title: title, subtitle: " " + inputView(s.path)}
 }
 
-// body keeps the chosen row in view, from the top of the step. With no row
-// chosen the offset is the reader's.
+// body keeps the chosen row in view, at the least scroll that does it, so a row
+// clicked stays under the pointer. With no row chosen the offset is the
+// reader's.
 func (s *createScreen) body(sf surface) bodyText {
 	text, at := s.screen(sf)
 	if at < 0 {
 		return bodyText{text: text, offset: sf.offset}
 	}
-	return bodyText{text: text, offset: followed(text, 0, at, sf.room)}
+	return bodyText{text: text, offset: followed(text, sf.offset, at, sf.room)}
 }
 
-// mouse is the wheel on a step with no row to choose, which scrolls it.
+// mouse is the wheel and a click on a row. The wheel moves the choice, and
+// scrolls a step with no row to choose. A click chooses its row, and a second
+// one runs it as Enter does.
 func (s *createScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	res := outcome{err: sf.err}
-	if !s.choosing() {
+	switch {
+	case p.wheel != 0 && s.choosing():
+		return s.choose(p.wheel), nil
+	case p.over.kind != hoverChoice:
 		res.scroll = p.wheel
+		return res, nil
 	}
-	return res, nil
+	s.row = p.over.index
+	if !p.twice {
+		return outcome{}, nil
+	}
+	sf.err = nil
+	return s.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter}))
 }
 
 // screen is what stands in the list's place while the screen is up: what the
@@ -634,8 +792,16 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 	file := func(name revier.ProjectName) string {
 		return say(th.Path, config.ContractHome(config.ProjectFile(sf.configRoot, name)))
 	}
-	refused := func(err error) []string {
-		return []string{say(th.Attention, err.Error()), say(th.Meta, "Enter writes nothing until the field changes")}
+	refused := func(until string, err error) []string {
+		return []string{say(th.Attention, err.Error()), say(th.Meta, "Enter writes nothing until "+until+" changes")}
+	}
+	// unless is what Enter does with what the field holds, or why it does
+	// nothing.
+	unless := func(does ...string) []string {
+		if until, err := s.refusal(sf.projects, sf.newFaults); err != nil {
+			return refused(until, err)
+		}
+		return does
 	}
 	typed := s.typed()
 	rows := s.rows
@@ -656,15 +822,7 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 		}
 		name := config.NameFor(s.newName())
 		lines = []string{say(th.NameDim, verb), file(name), say(th.Meta, newTargets(sf, name))}
-		rows = make([]string, len(s.rows))
-		for i := range s.rows {
-			dir := s.rootTarget(i)
-			there := ""
-			if _, err := os.Stat(dir); err == nil {
-				there = "  (already there)"
-			}
-			rows[i] = elide(config.ContractHome(dir), w-choiceChrome-lipgloss.Width(there)) + there
-		}
+		rows = s.rootRows(w - choiceChrome)
 	case typed == "":
 		lines = []string{
 			say(th.NameDim, "A full path, starting with / or ~, adds that folder."),
@@ -672,11 +830,32 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 			say(th.Meta, "A full path that is not there is created after asking."),
 		}
 	case isFullPath(typed):
-		dir := filepath.Clean(config.ExpandHome(s.fieldPath()))
-		name := config.NameFor(dir)
-		lines = []string{say(th.NameDim, "Enter writes"), file(name), say(th.Meta, newTargets(sf, name))}
-		if err := config.CanCreate(sf.projects, name, dir); err != nil && filepath.IsAbs(dir) {
-			lines = refused(err)
+		writes := func(name revier.ProjectName) []string {
+			return []string{say(th.NameDim, "Enter writes"), file(name), say(th.Meta, newTargets(sf, name))}
+		}
+		lines = unless(writes(config.NameFor(s.fieldDir()))...)
+		if len(s.rows) > 0 {
+			// The rows stand still while the choice moves, so the second click
+			// of a double click lands on the row of the first: the text over
+			// them takes the lines of the longest that any choice gives.
+			chosen := s.row
+			s.row = -1
+			need := max(drawnLines(lines), drawnLines(unless()))
+			s.row = chosen
+			if err := sf.newFaults.any; err != nil {
+				need = max(need, drawnLines(refused("config.toml", err)))
+			}
+			longest := typed
+			for _, path := range s.rows {
+				if lipgloss.Width(filepath.Base(path)) > lipgloss.Width(filepath.Base(longest)) {
+					longest = path
+				}
+				if err := takenFault(sf.projects, path); err != nil {
+					need = max(need, drawnLines(refused("the field", err)))
+				}
+			}
+			need = max(need, drawnLines(writes(config.NameFor(fullDir(longest)))))
+			lines = append(lines, make([]string, need-drawnLines(lines))...)
 		}
 		// A row is a path: the end tells two of them apart.
 		rows = make([]string, len(s.rows))
@@ -689,19 +868,19 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 			verb = "Enter chooses the folder to clone " + s.newName() + " into"
 		}
 		name := config.NameFor(s.newName())
-		lines = []string{say(th.NameDim, verb), file(name), say(th.Meta, newTargets(sf, name))}
-		if err := s.nameFault(sf.projects); err != nil {
-			lines = refused(err)
-		}
+		lines = unless(say(th.NameDim, verb), file(name), say(th.Meta, newTargets(sf, name)))
 	}
 	// A line said wraps, so the chosen row is found by the lines drawn.
-	head := strings.Join(append(lines, ""), "\n")
-	text = head + "\n" + choiceRows(th, rows, s.row, w)
+	text = s.list.draw(sf, strings.Join(lines, "\n")+"\n\n", rows, s.row, -1)
 	if s.row < 0 || s.row >= len(rows) {
 		return text, -1
 	}
-	return text, strings.Count(head, "\n") + 1 + s.row
+	return text, s.list.first + s.row
 }
+
+// drawnLines is how many lines of the body the blocks take, each on lines of its
+// own.
+func drawnLines(blocks []string) int { return lineCount(strings.Join(blocks, "\n")) + 1 }
 
 // newTargets says what the written project will run. With shared targets in
 // config.toml the project gets the shared ones, and the file declares only
@@ -722,19 +901,13 @@ func newTargets(sf surface, name revier.ProjectName) string {
 }
 
 // choiceRows draws rows to choose from, with the chosen one marked as the
-// list marks its selection. A row too wide ends in an ellipsis; a caller
-// whose rows are paths elides them first, since a path's end is what tells
-// two apart. The band of the chosen row runs to the pane's border, as the
-// list's does, and its text stops a cell short of it, so a cut row does not
-// run into the border.
-func choiceRows(th theme.Theme, rows []string, chosen, w int) string {
-	return litChoiceRows(th, rows, chosen, -1, -1, w)
-}
-
-// litChoiceRows is choiceRows with the row off drawn dim, as a choice that
-// does nothing, and the row over lit, as the one under the pointer; -1 is
-// none.
-func litChoiceRows(th theme.Theme, rows []string, chosen, off, over, w int) string {
+// list marks its selection, the row off drawn dim, as a choice that does
+// nothing, and the row over lit, as the one under the pointer; -1 is none. A
+// row too wide ends in an ellipsis; a caller whose rows are paths elides them
+// first, since a path's end is what tells two apart. The band of the chosen
+// row runs to the pane's border, as the list's does, and its text stops a cell
+// short of it, so a cut row does not run into the border.
+func choiceRows(th theme.Theme, rows []string, chosen, off, over, w int) string {
 	var b strings.Builder
 	for i, r := range rows {
 		style := rowStyle(th, i == chosen, i == over)
@@ -755,7 +928,7 @@ type choiceList struct{ first, count, width, off int }
 // draw draws the choices under head, the lines of the body over them.
 func (c *choiceList) draw(sf surface, head string, rows []string, chosen, off int) string {
 	*c = choiceList{first: lineCount(head), count: len(rows), width: sf.list, off: off}
-	return head + litChoiceRows(sf.theme, rows, chosen, off, sf.over.at(hoverChoice), sf.list)
+	return head + choiceRows(sf.theme, rows, chosen, off, sf.over.at(hoverChoice), sf.list)
 }
 
 // at is the choice under the pointer.
