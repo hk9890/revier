@@ -150,7 +150,8 @@ func Program() (string, error) {
 // named by its address, so it is seen too. A terminal
 // on another machine is left out: its process is not on this machine, where
 // a probe reads it. With no core running nothing is listed, and where there
-// is no hc to start one with it is Unusable.
+// is no hc to start one with it is Unusable. A core that restarts fails the
+// listing: its programs run on (coreRestarts).
 //
 // One connection, one hello and one terminal.list, whatever the project
 // count: the list carries every terminal with its labels and its foreground
@@ -161,6 +162,9 @@ func Program() (string, error) {
 func (h *Host) Instances(ctx context.Context) ([]revier.Instance, error) {
 	s, err := h.dial(ctx, false)
 	if errors.Is(err, errNoServer) {
+		if coreRestarts(ctx, h.socket()) {
+			return nil, errRestarts
+		}
 		_, err := Program()
 		return nil, err
 	}
