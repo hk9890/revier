@@ -628,19 +628,35 @@ func (f *targetForm) panelKey(sf surface, msg keyPress) (formResult, tea.Cmd) {
 	return res, nil
 }
 
+// keyColumn is the columns the keys of targets take on their rows, w wide, on
+// either screen: the label column, or where a key is wider, the widest key and
+// a blank after it. Half of the row is the most, which every chord fits at 60
+// columns: a key that is no chord can be any text.
+func keyColumn(targets []revier.Target, w int) int {
+	width := configLabelWidth
+	for _, t := range targets {
+		width = max(width, lipgloss.Width(keyLabel(t.Key))+1)
+	}
+	return max(min(width, w/2), configLabelWidth)
+}
+
+// keyCell is a key, or the "+" of the add row, in a column that wide.
+func keyCell(key string, column int) string { return pad(ellipsis(key, column-1), column) }
+
 // targetNames is each target's name as its row on either screen shows it, w
 // wide, before its note, and the mark after the name: the target a tab opens
 // inside, since the screens list the targets in the file's order and a tab
 // is not under its container there. The name and its mark are padded to the
 // widest, so the notes after them stand in one column. Where that pad would
-// cut the note of a shorter one, the pad stops at a third of what the label
+// cut the note of a shorter one, the pad stops at a third of what the key
 // column leaves: one long name padded every short one's note off a narrow
 // row, and a name wider than that puts its own note after it. The name of a
 // target that is refused is cut, as the pane cuts one, where the row would lose
 // the word that says so.
 func targetNames(th theme.Theme, targets []revier.Target, notes []string, w int) (names, marks []string) {
 	names, marks = make([]string, len(targets)), make([]string, len(targets))
-	room := w - lipgloss.Width(cursor(th, false)) - configLabelWidth - 2
+	keys := keyColumn(targets, w)
+	room := w - lipgloss.Width(cursor(th, false)) - keys - 2
 	width := 0
 	for i, t := range targets {
 		names[i] = string(t.Name)
@@ -660,7 +676,7 @@ func targetNames(th theme.Theme, targets []revier.Target, notes []string, w int)
 	}
 	for i := range targets {
 		if lipgloss.Width(names[i]+marks[i]) < width && width+lipgloss.Width(notes[i]) > room {
-			width = min(width, (w-configLabelWidth)/3)
+			width = min(width, (w-keys)/3)
 			break
 		}
 	}

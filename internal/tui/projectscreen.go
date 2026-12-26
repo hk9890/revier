@@ -671,13 +671,14 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 		targetNotes[i], noteStyles[i] = targetNote(th, pt.Target, pt.Refused, sourceNote(pt.Source)+" · "+describeTarget(pt.Target))
 	}
 	names, marks := targetNames(th, targets, targetNotes, w)
+	keys := keyColumn(targets, w)
 	for i, pt := range ps.text.Targets {
-		marked(base+i, keyLabel(pt.Target.Key), names[i], marks[i], targetNotes[i], noteStyles[i], true)
+		marked(base+i, keyCell(keyLabel(pt.Target.Key), keys), names[i], marks[i], targetNotes[i], noteStyles[i], true)
 		if ps.tform.open && ps.formAt == i {
 			form()
 		}
 	}
-	row(ps.addTargetRow(), "+", "add a target", "this project only", true)
+	row(ps.addTargetRow(), keyCell("+", keys), "add a target", "this project only", true)
 	if ps.tform.open && ps.formAt == len(ps.text.Targets) {
 		form()
 	}

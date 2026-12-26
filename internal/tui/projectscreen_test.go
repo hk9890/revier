@@ -3,8 +3,11 @@ package tui_test
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+
+	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
@@ -544,6 +547,50 @@ func TestEnterOnAnUntouchedFieldKeepsWhatTheFileHolds(t *testing.T) {
 		}
 		if f := footer(m); strings.Contains(f, "enter save") {
 			t.Errorf("footer = %q, want the field of %s closed", f, row)
+		}
+	}
+}
+
+// targetSection is the lines of a settings screen's Targets section.
+func targetSection(m tui.Model) []string {
+	_, section, _ := strings.Cut(screen(m), " Targets ─")
+	section, _, _ = strings.Cut(section, " Tags ─")
+	return strings.Split(section, "\n")[1:]
+}
+
+// A key wider than the label column leaves a blank before the target's name,
+// and the names of all targets and of the add row start in one column, on
+// both screens.
+func TestALongTargetKeyStandsApartFromTheName(t *testing.T) {
+	const diff = `
+[[target]]
+name = "diff"
+key = "ctrl-shift-left"
+  [target.command]
+  run = ["meld"]
+`
+	onProject, _, _ := projectSurface(t, demoProject+diff, hosttest.NewRuntime("rt"))
+	onProject, _ = press(onProject, "alt+e")
+	onConfig, _ := targetsSurfaceOver(t, sharedTargets+diff)
+	onConfig, _ = press(onConfig, "alt+c")
+	row := regexp.MustCompile(`^[ ▌]*(?:(?:ctrl\S+|\+) +)?(home|editor|agent|diff|add a target)(?: |$)`)
+	for name, m := range map[string]tui.Model{"config": onConfig, "project": onProject} {
+		for _, width := range []int{60, 80, 140} {
+			m = resize(m, width, 60)
+			if s := screen(m); !strings.Contains(s, "ctrl+shift+left diff") {
+				t.Errorf("%s screen at %d does not show the whole key, a blank and the name:\n%s", name, width, s)
+			}
+			names, columns := map[string]bool{}, map[int]bool{}
+			for _, line := range targetSection(m) {
+				if at := row.FindStringSubmatchIndex(line); at != nil {
+					names[line[at[2]:at[3]]] = true
+					columns[lipgloss.Width(line[:at[2]])] = true
+				}
+			}
+			if len(names) != 5 || len(columns) != 1 {
+				t.Errorf("%s screen at %d: the names %v start at columns %v, want all five in one:\n%s", name, width, names, columns, screen(m))
+			}
+			fits(t, m, width)
 		}
 	}
 }

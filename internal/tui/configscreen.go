@@ -494,13 +494,14 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 		notes[i], noteStyles[i] = targetNote(th, t, cs.refused[i], describeTarget(t))
 	}
 	names, marks := targetNames(th, sf.targets, notes, w)
+	keys := keyColumn(sf.targets, w)
 	for i, t := range sf.targets {
-		marked(int(configRows)+i, keyLabel(t.Key), names[i], marks[i], notes[i], noteStyles[i], true)
+		marked(int(configRows)+i, keyCell(keyLabel(t.Key), keys), names[i], marks[i], notes[i], noteStyles[i], true)
 		if tat == i {
 			tform()
 		}
 	}
-	row(cs.addTargetRow(sf), "+", "add a target", "every project has it", true)
+	row(cs.addTargetRow(sf), keyCell("+", keys), "add a target", "every project has it", true)
 	if tat == len(sf.targets) {
 		tform()
 	}
