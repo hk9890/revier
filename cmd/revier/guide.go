@@ -13,7 +13,8 @@ agents that run in it. The user types in one of those windows while you work.
 Find
   revier list --match <word>             the projects a word names
   revier list --agents --json [<name>]   agents: address, name, status,
-                                         activity, session, dir
+                                         activity, session, dir, and message:
+                                         its result or question in one line
   revier list --json <name>              one project: .[0].project.path and
                                          .git_url; .[0].path_exists is false
                                          where it is not cloned; .[0].home is
@@ -52,6 +53,8 @@ that matches, and prints "<agent> <status>":
   blocked      it asks its user something: tell the user which agent and what,
                and give them revier agent focus <agent>. Do not answer it
   gone         only with several agents: it ended, or its tab was closed
+The message of list --agents --json is that result or question in one line. It
+can be of an earlier turn: read the agent before you act on it.
 Exit status 2 of wait is a timeout, and its message has the status of every
 agent. Exit status 1 is no proof that an agent ended: look for it in the list.
 A wait that runs outlasts a restart of hc, and one that starts meanwhile fails.

@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -57,26 +58,55 @@ func (c *Core) unshownRefusal(ctx context.Context, w Workspace, r Resume) error 
 	if err != nil {
 		return fmt.Errorf("%s:%s: %w", w.Project.Name, w.Target, err)
 	}
-	if err := missingCheckout(w.Project); err != nil {
-		return err
+	missing := c.missingCheckout(w.Project)
+	if _, ok := errors.AsType[MissingCheckout](missing); ok {
+		if _, inside := projectAt([]Project{w.Project}, r.Dir); inside {
+			r.Dir = "" // only the clone can tell whether it is there
+		}
 	}
 	if r.Dir != "" && !dirExists(r.Dir) {
 		return notADirectory(r.Dir)
 	}
-	_, _, err = c.newAgentTab(ctx, w.Project, w.Target, t.layout, r)
-	return err
+	if _, _, err := c.newAgentTab(ctx, w.Project, w.Target, t.layout, r); err != nil {
+		return err
+	}
+	return missing
 }
 
-// missingCheckout refuses a project whose directory is not here: its workspace
-// would start in whatever directory the runtime falls back to.
-func missingCheckout(p Project) error {
+// MissingCheckout refuses a start in a checkout that is not whole: it is not on
+// this machine and the project's file records where to clone it from, or with
+// Filling a clone fills it now. Nothing else refuses the start, so the caller can
+// clone it, or wait for that clone, and ask again.
+type MissingCheckout struct {
+	Project Project
+	Filling bool
+}
+
+func (e MissingCheckout) Error() string {
+	if e.Filling {
+		return fmt.Sprintf("%s: another revier is still cloning %s", e.Project.Name, e.Project.Path)
+	}
+	return fmt.Sprintf("%s: its checkout %s is missing", e.Project.Name, e.Project.Path)
+}
+
+// beingCloned refuses a start in a checkout that a clone still fills.
+func (c *Core) beingCloned(p Project) error {
+	if c.Ledger != nil && c.Ledger.Cloning(p.Path) {
+		return MissingCheckout{Project: p, Filling: true}
+	}
+	return nil
+}
+
+// missingCheckout refuses a project whose directory is not here, or not whole:
+// its workspace would start in whatever directory the runtime falls back to.
+func (c *Core) missingCheckout(p Project) error {
 	switch {
 	case dirExists(p.Path):
-		return nil
+		return c.beingCloned(p)
 	case p.GitURL == "":
 		return fmt.Errorf("%s: its checkout %s is missing, and the project file records no git_url to clone it from", p.Name, p.Path)
 	}
-	return fmt.Errorf("%s: its checkout %s is missing; revier open %s clones it", p.Name, p.Path, p.Name)
+	return MissingCheckout{Project: p}
 }
 
 // notADirectory refuses the directory --dir names.

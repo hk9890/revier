@@ -442,7 +442,8 @@ func dropNote(projects []core.Project, name revier.ProjectName, target revier.Ta
 // footer names it: what git and revier say goes nowhere near the screen the
 // surface draws on. A failure carries git's reason in its error, and the log
 // has every clone (checkout.Ensure). One clone runs at a time: a second Enter
-// on the same project would clone into the folder the first is filling.
+// on the same project would only wait for the first. A clone of another revier
+// is waited for (app.Clone).
 //
 // git ends when the surface does (WithLife), or when del on the project's row
 // cancels the clone (cancelClone).
@@ -471,8 +472,9 @@ func (m Model) onClone() bool {
 	return ok && v.Project.Name == m.cloning
 }
 
-// cancelClone ends the clone that runs. git is sent SIGTERM and removes what
-// it cloned (checkout.Ensure); the footer says so until it has.
+// cancelClone ends the clone that runs, or its wait for the clone of another
+// revier. git is sent SIGTERM and ends as checkout.Ensure says; the footer says
+// so until it has.
 func (m Model) cancelClone() Model {
 	m.stopClone()
 	m.stopClone = nil
@@ -483,7 +485,9 @@ func (m Model) cancelClone() Model {
 // while its clone runs, and is nil for every other project. git fills the
 // folder from the clone's start: a target or a restore would start
 // in a checkout that is half there, and a delete, a rename or a new path
-// would leave git filling a folder that no project file names.
+// would leave git filling a folder that no project file names. A start in a
+// folder that another revier's clone fills is the core's to refuse
+// (core.MissingCheckout).
 func stillCloning(cloning, project revier.ProjectName) error {
 	if cloning == "" || project != cloning {
 		return nil

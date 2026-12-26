@@ -9,7 +9,10 @@ package app
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 
@@ -59,18 +62,39 @@ func CreateProject(ctx context.Context, cfgRoot string, ledger core.Ledger, proj
 
 // Clone clones the repository of a project whose directory is missing, with
 // git's output on out, and reports whether it cloned. git ends on ctx's
-// cancel (checkout.Ensure). The state record has
-// each clone, and each refusal or failure, with its error (decisions/0151); a
-// clone cancelled before git was done is a cancel there, with no error, and
-// a directory that is there writes nothing.
+// cancel (checkout.Ensure). It holds the clone's lock over git and mise trust: a
+// call that meets another's clone waits for it, says so on out, and uses the
+// directory it then finds, unless that clone did not finish: then what is there
+// can be half a checkout, or one git still removes, and the call is refused.
+// The state record has each clone, and each refusal or failure, with its error (decisions/0151); a
+// clone cancelled before git was done, or in that wait, is a cancel there, with
+// no error, and a directory that is there writes nothing.
 func Clone(ctx context.Context, ledger core.Ledger, p revier.Project, out io.Writer) (bool, error) {
-	cloned, err := checkout.Ensure(ctx, p, out)
+	cloned, err := cloneAlone(ctx, ledger, p, out)
 	switch {
 	case checkout.Cancelled(ctx, err):
 		ledger.Note(record.Line{Kind: record.KindCloneCancelled, Project: p.Name, Dir: p.Path})
 	case cloned || err != nil:
 		ledger.Note(record.Line{Kind: record.KindClone, Project: p.Name, Dir: p.Path}.Failed(err))
 	}
+	return cloned, err
+}
+
+func cloneAlone(ctx context.Context, ledger core.Ledger, p revier.Project, out io.Writer) (bool, error) {
+	if ledger.Cloning(p.Path) {
+		_, _ = fmt.Fprintf(out, "another revier is cloning %s; waiting for it\n", p.Path)
+	}
+	release, unfinished, err := ledger.HoldClone(ctx, p.Path)
+	if err != nil {
+		return false, err
+	}
+	cloned, err := checkout.Ensure(ctx, p, out)
+	if err == nil && !cloned && unfinished {
+		err = fmt.Errorf("project %q: the last clone into %s did not finish: look at what is there, and remove it to clone again", p.Name, p.Path)
+	}
+	// A failure that left no directory left nothing to refuse either.
+	_, statErr := os.Stat(p.Path)
+	release(err == nil || errors.Is(statErr, fs.ErrNotExist))
 	return cloned, err
 }
 

@@ -120,12 +120,13 @@ const (
 	KindShellNew = "shell new"
 	// KindClone is a clone of a project's repository that git ended, or one
 	// refused before git ran, with project and dir, the project's directory. A
-	// directory that is there already writes none.
+	// directory that is there already writes none, also one that another
+	// revier cloned while this one waited for it.
 	KindClone = "clone"
 	// KindCloneCancelled is a clone its caller, or revier's end, cancelled
-	// before git was done, with project and dir, and no err: it did not fail, and git
-	// removed what it had cloned. A clone git was done with before the
-	// cancel is a KindClone.
+	// before git was done, also while it waited for the clone of another
+	// revier, with project and dir, and no err: it did not fail. A clone git
+	// was done with before the cancel is a KindClone.
 	KindCloneCancelled = "clone cancelled"
 	// KindClose is one step of a close - of everything, of a project, of an
 	// agent or of one panel - whose host was asked to close it, with project,

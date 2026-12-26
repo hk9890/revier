@@ -499,3 +499,27 @@ name = "notes"
   launch = ["sh", "-c", "sleep 300"]
   match = { title = "^work-notes$" }
 `
+
+func gitIn(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	c := exec.Command("git", args...)
+	c.Dir = dir
+	if out, err := c.CombinedOutput(); err != nil {
+		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+}
+
+// bareRepo is a bare repository with one commit in it.
+func bareRepo(t *testing.T) string {
+	t.Helper()
+	work, repo := t.TempDir(), filepath.Join(t.TempDir(), "origin.git")
+	gitIn(t, "", "init", "-q", "--bare", repo)
+	gitIn(t, "", "clone", "-q", repo, work)
+	if err := os.WriteFile(filepath.Join(work, "README"), []byte("hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, work, "add", "README")
+	gitIn(t, work, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "one")
+	gitIn(t, work, "push", "-q", "origin", "HEAD")
+	return repo
+}

@@ -75,6 +75,18 @@ To wait for the first of several agents, name them all:
 revier agent wait shop docs:home:11 --until stopped --timeout 600   # prints: docs:home:11 done
 ```
 
+To see which agents need you and what for, read the `message` of each:
+
+```bash
+revier list --agents --json | jq -r '.[] | [.address, .status, .message] | @tsv'
+```
+
+`message` is the one line the agent reported with its state: its result, what
+it waits for, or the step it is on. An `idle` agent keeps the line of a result
+you looked at, so a question in it can still be open. After `/clear`, or after
+another agent ran in the same panel, the line can be of the conversation
+before. It is empty when the agent sent no line with its state.
+
 Each command takes the agent's address: `<project>:<target>:<panel>`,
 for example `shop:home:7`. The agent list shows it in the pane, `revier list
 --agents` prints it for each agent, and `agent new --no-focus` prints it. A
@@ -182,7 +194,8 @@ kitty key, see [kitty](integrations/kitty.md).
 ### Start an agent in a project that is not open
 
 With `--no-focus`, a script or an agent can start an agent in any project whose
-checkout is on this machine:
+directory is on this machine or whose file has a
+[`git_url`](configuration.md#project-file):
 
 ```bash
 revier agent new -p shop --no-focus   # prints the address, and that shop:home was not open
@@ -192,6 +205,10 @@ The workspace starts with no window, and nothing takes the focus. The new agent
 is in a tab of its own, beside the tabs and the agent the workspace always opens
 with. Your next press on the project, or `revier open shop`, opens the window.
 `revier shutdown shop` ends it, as any open project.
+
+A missing directory is cloned first. That can take minutes, so run the command in
+the background from a script. For a repository that needs a password, set up a
+credential helper or an ssh agent.
 
 ## End an agent
 

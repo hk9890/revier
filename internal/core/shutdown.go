@@ -637,10 +637,11 @@ const RecheckBudget = 30 * time.Second
 // ShutdownOpts is what a close needs beyond its plan: whether a busy agent
 // is closed anyway, and the survey that reads the plan's agents again.
 type ShutdownOpts struct {
-	// Force closes a step that is Busy. It is what `--force` sets, what a confirm means in a surface that named the
-	// busy agents before it asked, and what the close of a tab by its key
-	// always sets (decisions/0229). It says not to refuse and nothing else: the recheck still runs, and what it reads is
-	// still what closes, is saved and is ordered.
+	// Force closes a step that is Busy. It is what `--force` sets, what a
+	// confirm means in a surface that named the busy agents before it asked,
+	// and what the close of a tab by its key always sets (decisions/0229). It
+	// says not to refuse and nothing else: the recheck still runs, and what it
+	// reads is still what closes, is saved and is ordered.
 	Force bool
 
 	// Projects are what the recheck surveys. With none there is nothing to
