@@ -2,7 +2,6 @@ package tui
 
 import (
 	"cmp"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -40,14 +39,16 @@ type configScreen struct {
 	root      string          // the configuration root config.toml and tags.md are under
 	ui        config.UI       // [ui] as Load resolved it: an unknown theme or glyph set is empty
 	problems  []error         // what config.toml declares that nothing can use, read at the open, after each write and with the files
+	refused   []error         // why each shared target cannot be used, parallel to them and read with them (config.SharedRefusals)
 	row       int             // the row the cursor is on
 	chord     textinput.Model // the trigger key, while it is typed
 	tform     targetForm      // the shared target being added or changed, while its form is up
 	drop      *revier.Target  // the shared target the delete question waits on a y for, nil for none
 	filter    string          // [filter] default as config.toml holds it
 	text      textinput.Model // the default filter or a tag's description, while it is typed
+	opened    string          // what text held as it opened, which Enter does not write: the file can hold another value by then
 	described *catalogRow     // the tag whose description text holds; nil for the default filter
-	lines     map[int]int     // the row drawn on each body line, for a click
+	lines     map[int]int     // the row drawn on each body line, for a click and a page key
 	headings  map[int]bool    // the body lines a section's heading is drawn on
 	placeForm bool            // a form was opened, and has not been drawn since
 	reading   bool            // the wheel, or Up on the first row, scrolled the body: it stays where the user put it until the cursor moves
@@ -74,6 +75,7 @@ func (w configWritten) apply(m *Model) tea.Cmd {
 		m.applyTheme(*w.theme)
 	case w.targets != nil:
 		m.setFiles(w.targets.Shared, m.named, w.targets.Projects)
+		m.config.refused = config.SharedRefusals(m.projects, m.shared, m.usable)
 	case w.tags:
 		m.tagDoc, m.tagDocErr = readTagDoc(m.configRoot)
 	}
@@ -92,6 +94,7 @@ func (m Model) openConfig() (tea.Model, tea.Cmd) {
 	m.err = nil
 	m.toList()
 	m.config.open()
+	m.config.refused = config.SharedRefusals(m.projects, m.shared, m.usable)
 	m.body.SetYOffset(0)
 	m.screen = m.config
 	return m, nil
@@ -146,6 +149,7 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	var res outcome
 	t, onTarget := cs.targetRow(sf)
 	tag, onTag := cs.tagRow(sf)
+	by, moves := sf.keys.move(msg, rowsOnPage(cs.lines, cs.row, sf.room))
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
@@ -155,10 +159,8 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case cs.row == int(rowTheme) && key.Matches(msg, sf.keys.Up):
 		cs.reading = true
 		res.scroll = -1
-	case key.Matches(msg, sf.keys.Up):
-		cs.row = max(cs.row-1, 0)
-	case key.Matches(msg, sf.keys.Down):
-		cs.row = min(cs.row+1, cs.lastRow(sf))
+	case moves:
+		cs.row = clampRow(cs.row+by, cs.lastRow(sf)+1)
 	case cs.row == cs.filterRow(sf) && key.Matches(msg, sf.keys.Enter):
 		return res, cs.startText(sf, cs.filter, nil)
 	case onTag && key.Matches(msg, sf.keys.Enter):
@@ -191,16 +193,20 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 // chordKey is a press while the trigger key is typed. Enter writes it, Esc
 // leaves it as it was.
 func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
-	res := outcome{err: sf.err}
+	var res outcome
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back):
-		res.err = nil
 		cs.chord.Blur()
 		return res, nil
 	case key.Matches(msg, sf.keys.Enter):
 		raw := strings.TrimSpace(cs.chord.Value())
+		if raw != "" && raw == cs.ui.TriggerKey {
+			// The file can hold another key by now, which nobody asked to lose.
+			cs.chord.Blur()
+			return res, nil
+		}
 		if _, res.err = core.ParseChord(raw); res.err != nil {
 			return res, nil
 		}
@@ -274,15 +280,20 @@ func (cs *configScreen) set(table, key string, value any) error {
 // write is every write the screen makes to config.toml. The problems are read
 // again after it, as a write can mend one: a theme chosen in place of an
 // unknown one.
-//
-// A refusal says the reason without the path of config.toml in front of it:
-// the subtitle names the file, and the footer's line is too short for both.
 func (cs *configScreen) write(write func(root string) error) error {
 	if err := write(cs.root); err != nil {
-		return errors.New(strings.TrimPrefix(err.Error(), config.File(cs.root)+": "))
+		return notWritten(err, config.File(cs.root))
 	}
 	cs.readProblems()
 	return nil
+}
+
+// follow keeps the cursor on its row when the shared targets over it are read
+// again and are now more or fewer, as a value typed there is drawn on it.
+func (cs *configScreen) follow(was, now int) {
+	if cs.row >= int(configRows)+was {
+		cs.row += now - was
+	}
 }
 
 // readProblems takes the problems of config.toml as the file holds it now,
@@ -326,6 +337,27 @@ func overSetting(rowAt func(line int) (int, bool)) func(x, line int) hovered {
 			return hovered{}
 		}
 		return hovered{kind: hoverSetting, index: row}
+	}
+}
+
+// rowsOnPage is a page of a settings screen for keyMap.move: how many rows
+// after the cursor's row, or before it, are drawn in the next room lines. The
+// headings, a form and wrapped text between the rows are lines and no rows.
+func rowsOnPage(lines map[int]int, row, room int) func(dir int) int {
+	return func(dir int) int {
+		at := 0
+		for line, r := range lines {
+			if r == row {
+				at = line
+			}
+		}
+		page := 1
+		for line, r := range lines {
+			if away := (line - at) * dir; away > 0 && away <= room {
+				page = max(page, (r-row)*dir)
+			}
+		}
+		return page
 	}
 }
 
@@ -392,7 +424,7 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 		headAt = strings.Count(b.String(), "\n") - 1
 		cs.headings[headAt] = true
 	}
-	marked := func(r int, label, value, mark, note string, isKey bool) {
+	marked := func(r int, label, value, mark, note string, noteStyle lipgloss.Style, isKey bool) {
 		// While a form is open its own cursor is the one on screen.
 		sel := cs.row == r && !cs.tform.open
 		line := strings.Count(b.String(), "\n")
@@ -404,9 +436,9 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 			}
 		}
 		headAt = -1
-		b.WriteString(markedLine(th, sel, r == hover, label, value, mark, note, w, isKey) + "\n")
+		b.WriteString(markedLine(th, sel, r == hover, label, value, mark, note, noteStyle, w, isKey) + "\n")
 	}
-	row := func(r int, label, value, note string, isKey bool) { marked(r, label, value, "", note, isKey) }
+	row := func(r int, label, value, note string, isKey bool) { marked(r, label, value, "", note, th.Path, isKey) }
 	// tform draws the target form's lines, and keeps its cursor's line in
 	// view, or every line of it the first time it is drawn.
 	tform := func() {
@@ -457,13 +489,13 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	if cs.tform.open {
 		tat, _ = cs.tform.sharedAt(sf.targets)
 	}
-	notes := make([]string, len(sf.targets))
+	notes, noteStyles := make([]string, len(sf.targets)), make([]lipgloss.Style, len(sf.targets))
 	for i, t := range sf.targets {
-		notes[i] = describeTarget(t)
+		notes[i], noteStyles[i] = targetNote(th, t, cs.refused[i], describeTarget(t))
 	}
 	names, marks := targetNames(th, sf.targets, notes, w)
 	for i, t := range sf.targets {
-		marked(int(configRows)+i, keyLabel(t.Key), names[i], marks[i], notes[i], true)
+		marked(int(configRows)+i, keyLabel(t.Key), names[i], marks[i], notes[i], noteStyles[i], true)
 		if tat == i {
 			tform()
 		}
@@ -473,7 +505,11 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 		tform()
 	}
 
-	cs.tagsScreen(sf, &b, heading, row, hover)
+	under := func(lines string) {
+		b.WriteString(lines + "\n")
+		at = strings.Count(b.String(), "\n") - 1
+	}
+	cs.tagsScreen(sf, &b, heading, under, row, hover)
 	return b.String(), top, at
 }
 

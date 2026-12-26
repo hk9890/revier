@@ -396,7 +396,7 @@ func (f *targetForm) key(sf surface, msg keyPress) (formResult, tea.Cmd) {
 	if f.panel.open {
 		return f.panelKey(sf, msg)
 	}
-	res := formResult{err: sf.err}
+	var res formResult
 	rows := f.rows()
 	row := rows[f.cursor]
 	switch {
@@ -566,7 +566,7 @@ func (f *targetForm) openPanel(th theme.Theme, i int) {
 // panelKey is a press while a panel is edited. Enter keeps the panel in the
 // target form, which is written when the target is saved.
 func (f *targetForm) panelKey(sf surface, msg keyPress) (formResult, tea.Cmd) {
-	res := formResult{err: sf.err}
+	var res formResult
 	p := &f.panel
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
@@ -635,18 +635,29 @@ func (f *targetForm) panelKey(sf surface, msg keyPress) (formResult, tea.Cmd) {
 // widest, so the notes after them stand in one column. Where that pad would
 // cut the note of a shorter one, the pad stops at a third of what the label
 // column leaves: one long name padded every short one's note off a narrow
-// row, and a name wider than that puts its own note after it.
+// row, and a name wider than that puts its own note after it. The name of a
+// target that is refused is cut, as the pane cuts one, where the row would lose
+// the word that says so.
 func targetNames(th theme.Theme, targets []revier.Target, notes []string, w int) (names, marks []string) {
 	names, marks = make([]string, len(targets)), make([]string, len(targets))
+	room := w - lipgloss.Width(cursor(th, false)) - configLabelWidth - 2
 	width := 0
 	for i, t := range targets {
 		names[i] = string(t.Name)
+	}
+	// elide has no cut under four cells.
+	const least = 4
+	refused := room - lipgloss.Width(invalid+"…")
+	column := columnOf(names, refused)
+	for i, t := range targets {
 		if r := t.Runtime; r != nil && r.Inside != "" {
 			marks[i] = " in " + string(r.Inside)
 		}
+		if strings.HasPrefix(notes[i], invalid) {
+			names[i] = column.cut(names[i], max(refused-lipgloss.Width(marks[i]), least))
+		}
 		width = max(width, lipgloss.Width(names[i]+marks[i]))
 	}
-	room := w - lipgloss.Width(cursor(th, false)) - configLabelWidth - 2
 	for i := range targets {
 		if lipgloss.Width(names[i]+marks[i]) < width && width+lipgloss.Width(notes[i]) > room {
 			width = min(width, (w-configLabelWidth)/3)
@@ -659,11 +670,38 @@ func targetNames(th theme.Theme, targets []revier.Target, notes []string, w int)
 	return names, marks
 }
 
-// describeTarget is a target's row note, on either screen: where it opens. A
+// invalid starts the note of a target the configuration refuses.
+const invalid = "invalid"
+
+// targetNote is a target's row note, on either screen, and its style: note, or
+// for a target the configuration refuses the first reason, without the name in
+// front of it that the row has already, and without the place in a template
+// that its package puts in front of what the template reads.
+func targetNote(th theme.Theme, t revier.Target, refused error, note string) (string, lipgloss.Style) {
+	if refused == nil {
+		return note, th.Path
+	}
+	reason, _, _ := strings.Cut(refused.Error(), "\n")
+	reason = strings.TrimLeft(strings.TrimPrefix(reason, fmt.Sprintf("target %q", t.Name)), ": ")
+	if where, rest, ok := strings.Cut(reason, "template: "); ok {
+		if _, read, ok := strings.Cut(rest, " at <"); ok {
+			reason = where + "<" + read
+		}
+	}
+	return invalid + ": " + reason, th.PathMissing
+}
+
+// describeTarget is where a target opens, for its row note. A
 // tab says the target it opens inside, and a target that lists its tabs says
 // them in the place of what it starts.
 func describeTarget(t revier.Target) string {
 	var parts []string
+	starts := func(where string, argv []string) string {
+		if len(argv) == 0 {
+			return where
+		}
+		return where + ": " + joinCommand(argv)
+	}
 	if r := t.Runtime; r != nil {
 		where := "runtime"
 		if r.Inside != "" {
@@ -677,14 +715,14 @@ func describeTarget(t revier.Target) string {
 		case len(r.Panels) > 1:
 			parts = append(parts, fmt.Sprintf("%s, %d panels", where, len(r.Panels)))
 		default:
-			parts = append(parts, where+": "+joinCommand(r.Launch))
+			parts = append(parts, starts(where, r.Launch))
 		}
 	}
 	if r := t.Window; r != nil {
-		parts = append(parts, "window: "+joinCommand(r.Launch))
+		parts = append(parts, starts("window", r.Launch))
 	}
 	if c := t.Command; c != nil {
-		parts = append(parts, "command: "+joinCommand(c.Run))
+		parts = append(parts, starts("command", c.Run))
 	}
 	if t.Home {
 		parts = append(parts, "home")

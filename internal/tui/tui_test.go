@@ -1964,6 +1964,30 @@ func TestAMouseReportCutByAReadTypesNothing(t *testing.T) {
 	}
 }
 
+// A line copied with its newline is pasted without it: the query finds the
+// project of that name, and a tag gets the value alone. A newline inside the
+// text, and a space at its end, are the user's.
+func TestAPasteLeavesOutTheNewlinesAtItsEnds(t *testing.T) {
+	for _, end := range []string{"\n", "\r\n"} {
+		_, _, c, projects := world(t, 3)
+		m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+		m, _ = update(m, tea.PasteMsg{Content: "project-01" + end})
+		if !strings.Contains(selectedRow(t, m), "project-01") {
+			t.Errorf("no row for a paste that ends in %q:\n%s", end, screen(m))
+		}
+
+		m, file, _ := projectSurface(t, demoProject+"\n[tags]\ntype = \"private\"\n", hosttest.NewRuntime("rt"))
+		m, _ = press(m, "alt+e")
+		m = configOn(t, m, "type")
+		m, _ = press(m, "enter")
+		m, _ = update(clearField(m), tea.PasteMsg{Content: end + "for\nwork " + end})
+		press(m, "enter")
+		if got := fileText(t, file); !strings.Contains(got, "type = \"for work \"\n") {
+			t.Errorf("file after a paste that ends in %q =\n%s\nwant the tag without it", end, got)
+		}
+	}
+}
+
 // The Linux console sends F1 to F5 as ESC [ [ and a letter from A to E. They
 // are no key of the surface, so they type nothing, and a letter typed after
 // them is typed. The messages are the ones bubbletea itself makes of the input.

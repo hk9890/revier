@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -613,5 +614,29 @@ func TestEnterWithNoSessionLeavesTheError(t *testing.T) {
 	}
 	if f := footer(step(m, "down")); strings.Contains(f, "boom") {
 		t.Errorf("footer = %q after ↓, want the error gone", f)
+	}
+}
+
+// With more sessions than lines, the page keys, home and end move the cursor
+// as on the project list.
+func TestThePageKeysMoveTheSessionsCursor(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	root := emptyState(t)
+	for i := range 40 {
+		saved(t, root, fmt.Sprintf("s%02d", 39-i), i, homeOf("project-00"))
+	}
+	m := resize(refreshed(t, c, projects, root), 80, 24)
+	m, _ = press(m, "alt+s")
+	_, top := cellOf(t, m, "s00")
+	_, bottom := cellOf(t, m, "enter")
+	page := bottom - top
+	for _, tc := range []struct {
+		key string
+		row int
+	}{{"pgdown", page}, {"end", 39}, {"pgup", 39 - page}, {"home", 0}} {
+		m, _ = press(m, tc.key)
+		if row, want := cursorOn(m), fmt.Sprintf("s%02d", tc.row); !strings.Contains(row, want) {
+			t.Errorf("cursor on %q after %s, want %s:\n%s", row, tc.key, want, screen(m))
+		}
 	}
 }
