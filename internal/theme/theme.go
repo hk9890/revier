@@ -61,7 +61,7 @@ type Theme struct {
 	Help        lipgloss.Style // every key hint: the legend, a button's key, a target key; also a status segment its command gives no level, the separator between two segments, the build version, and the curtain's button once the walk is cancelled
 	Stale       lipgloss.Style // a status whose command failed since it last answered: a step under a key hint, and faint where the terminal does not show that step
 	Frame       lipgloss.Style // the block the whole surface is rendered in
-	Outside     lipgloss.Style // the name of a project the tag filter hides, on a row that shows because an agent there waits for the user, or because the surface wrote it or starts on it
+	Outside     lipgloss.Style // the name of a project the tag filter hides, on a row that shows because an agent there waits for the user, or because the surface wrote it, starts on it or ended a restore on it
 
 	// lifts are the dim greys as the selected row draws them, a step or two
 	// up its ladder: on the band they would be the hardest text on the

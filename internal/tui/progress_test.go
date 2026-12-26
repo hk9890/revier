@@ -306,6 +306,63 @@ func TestARestoreShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 	}
 }
 
+// A restore cancelled before the project the session was left on ends on that
+// project where it ran already, and else on the one the restore did open.
+func TestACancelledRestoreEndsOnAnOpenProject(t *testing.T) {
+	for leftOn, want := range map[string]string{"project-01": "project-00", "project-02": "project-02"} {
+		t.Run(leftOn, func(t *testing.T) {
+			rt, _, c, projects := world(t, 3)
+			root := emptyState(t)
+			if _, _, err := session.Save(root, session.Session{
+				Current: revier.ProjectName(leftOn), At: time.Date(2026, 9, 15, 18, 10, 0, 0, time.Local),
+				Projects: []session.Project{homeOf("project-00"), homeOf(leftOn)},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			first := newHeld()
+			rt.OnOpen = func(revier.Realization) { first.hold() }
+			m := resize(refreshed(t, c, projects, root), 150, 30)
+			m, _ = press(m, "alt+s")
+
+			m, cmd := restoreConfirmed(t, m)
+			answer, _ := walkInBackground(t, cmd)
+			<-first.entered
+			m, _ = send(m, ctrlC)
+			close(first.release)
+			m, _ = update(m, <-answer)
+
+			if len(rt.Opened) != 1 || rt.Opened[0].Name != "session:project-00" {
+				t.Fatalf("Opened = %+v, want project-00's home alone", rt.Opened)
+			}
+			wantSelected(t, m, want, "the project that is open")
+		})
+	}
+}
+
+// An agent that a press of `revier popup` picks while a restore runs is on the
+// screen once the restore ends.
+func TestAPickDuringARestoreOutlivesIt(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	root := emptyState(t)
+	saved(t, root, "work", 10, homeOf("project-00"))
+	first := newHeld()
+	rt.OnOpen = func(revier.Realization) { first.hold() }
+	m := resize(refreshed(t, c, projects, root).WithPopup(), 150, 30)
+	m, _ = press(m, "alt+s")
+
+	m, cmd := restoreConfirmed(t, m)
+	answer, _ := walkInBackground(t, cmd)
+	<-first.entered
+	m, _ = update(m, tui.Picked(core.PopupPick{Agent: "project-01:home:1"}))
+	close(first.release)
+	m, _ = update(m, <-answer)
+
+	if bar := barLine(m); !strings.Contains(bar, "projects") {
+		t.Errorf("bar = %q, want the agent list, whose first button goes to the projects", bar)
+	}
+	wantSelected(t, m, "needs a decision", "the agent picked")
+}
+
 // A restore cancelled during its last target reports every target as it came
 // and the return home as cancelled, not a target as not opened.
 func TestARestoreCancelledOnItsLastTargetCancelsTheReturnHomeAlone(t *testing.T) {

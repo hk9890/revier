@@ -101,6 +101,17 @@ func TestTheStartingProjectIsListedOutsideTheFilter(t *testing.T) {
 	keptOutside(t, m, "delta")
 }
 
+// The project a restore ends on is listed whatever the filter says.
+func TestARestoreEndsOnAProjectOutsideTheFilter(t *testing.T) {
+	inColour(t)
+	m, _ := taggedWorld(t, "type=work")
+	m, _ = press(m, "alt+s")
+	m, _ = press(m, "alt+s")
+	m = run(press(m, "enter")) // saves delta and gamma, which run
+	m, cmd := restoreConfirmed(t, m)
+	keptOutside(t, run(m, cmd), "delta")
+}
+
 // A raise of the hidden popup over a project outside the filter lists that
 // project until a raise opens on another one, so a popup kept open all day
 // does not gather them. A raise with no project keeps the row the hide left.
