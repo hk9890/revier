@@ -75,8 +75,13 @@ func TestTermInstallOfAKeyTheDesktopHoldsIsIncomplete(t *testing.T) {
 	if !errors.Is(err, errSetupIncomplete) {
 		t.Errorf("err = %v, want errSetupIncomplete", err)
 	}
-	if !strings.Contains(out, "refused: the desktop key that opens revier") {
-		t.Errorf("output:\n%s", out)
+	status, _ := runSetup(t, a, "status")
+	for run, said := range map[string]string{"install": out, "status": status} {
+		_, line, _ := strings.Cut(terminalPart(said), "alt+space")
+		line, _, _ = strings.Cut(line, "\n")
+		if strings.Count(line, "refused") != 1 || !strings.Contains(line, "the desktop key that opens revier") {
+			t.Errorf("%s says %q of the key, want it refused once, with the reason:\n%s", run, line, said)
+		}
 	}
 	b, _ := os.ReadFile(filepath.Join(dir, "revier.conf"))
 	if strings.Contains(string(b), "alt+space") || !strings.Contains(string(b), "map ctrl+shift+z") {

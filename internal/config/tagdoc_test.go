@@ -337,7 +337,7 @@ func TestDefaultFilterIsParsedAndABadOneIsAProblem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !cfg.DefaultFilter().Empty() || len(cfg.Problems) != 1 || !strings.Contains(cfg.Problems[0].Error(), "filter.default") {
+	if !cfg.DefaultFilter().Empty() || len(cfg.Problems) != 1 || !strings.HasPrefix(cfg.Problems[0].Error(), "filter.default: at 6: expected a value") {
 		t.Errorf("a bad default = %q, problems %v", cfg.DefaultFilter(), cfg.Problems)
 	}
 }

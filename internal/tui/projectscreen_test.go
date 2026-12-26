@@ -553,13 +553,6 @@ func TestEnterOnAnUntouchedFieldKeepsWhatTheFileHolds(t *testing.T) {
 	}
 }
 
-// targetSection is the lines of a settings screen's Targets section.
-func targetSection(m tui.Model) []string {
-	_, section, _ := strings.Cut(screen(m), " Targets ─")
-	section, _, _ = strings.Cut(section, " Tags ─")
-	return strings.Split(section, "\n")[1:]
-}
-
 // A key wider than the label column leaves a blank before the target's name,
 // and the names of all targets and of the add row start in one column, on
 // both screens.

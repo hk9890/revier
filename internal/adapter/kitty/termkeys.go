@@ -1,6 +1,7 @@
 package kitty
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -309,49 +310,49 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// parseBindings reads revier.conf back. A map that is not one revier writes
-// is a binding with no arguments, so the file reads as one install rewrites.
+// parseBindings reads revier.conf back. A map that is not the line revier writes
+// for its key is a binding with no arguments, or with no key where none can be
+// read, so the file reads as one install rewrites.
 func parseBindings(text string) []revier.TermBinding {
 	var out []revier.TermBinding
 	for _, line := range lines(text) {
-		words, err := splitWords(strings.TrimSpace(line))
-		if err != nil || len(words) < 3 || words[0] != "map" {
+		line = strings.TrimSpace(line)
+		if key, _ := directive(line); key != "map" {
 			continue
 		}
-		if b, ok := parseBinding(words[1:]); ok {
-			out = append(out, b)
+		var b revier.TermBinding
+		if words, err := splitWords(line); err == nil {
+			b = parseBinding(words[1:])
 		}
+		if renderBinding(b) != line {
+			b = revier.TermBinding{Chord: b.Chord}
+		}
+		out = append(out, b)
 	}
 	return out
 }
 
 // parseBinding reads the words after "map": the condition revier writes for
-// the view's windows, then the key and the launch. Any other option makes it
-// a map revier does not write.
-func parseBinding(words []string) (revier.TermBinding, bool) {
+// the view's windows, then the key and the launch.
+func parseBinding(words []string) revier.TermBinding {
 	var b revier.TermBinding
-	ours := true
 	for len(words) > 0 && strings.HasPrefix(words[0], "--") {
 		if len(words) > 1 && words[0] == whenFocusOn && words[1] == viewWindow {
 			b.ViewOnly, words = true, words[2:]
 			continue
 		}
 		// Every option of a map takes a value, after "=" or as the next word.
-		ours = false
 		if strings.Contains(words[0], "=") || len(words) == 1 {
 			words = words[1:]
 		} else {
 			words = words[2:]
 		}
 	}
-	if len(words) < 2 {
-		return b, false
-	}
-	b.Chord = readChord(words[0], defaultKittyMod)
-	if ours {
+	if len(words) > 0 {
+		b.Chord = readChord(words[0], defaultKittyMod)
 		b.Args, b.Fallback = revierArgs(words[1:])
 	}
-	return b, true
+	return b
 }
 
 // revierArgs is revier's argv in the launch revier writes, and the action of
@@ -512,7 +513,9 @@ func parseMaps(all []string) []revier.TermMap {
 	return out
 }
 
-// parseMap reads the words after "map": the options, then the key.
+// parseMap reads the words after "map": the options, then the key. A map of a
+// key by the desktop's name, where kitty has its own, is left out: a map by
+// kitty's name, which revier writes, wins over it wherever it stands.
 func parseMap(words []string, mod string) (revier.TermMap, bool) {
 	var m revier.TermMap
 	for len(words) > 0 && strings.HasPrefix(words[0], "--") {
@@ -532,7 +535,8 @@ func parseMap(words []string, mod string) (revier.TermMap, bool) {
 		return m, false
 	}
 	m.Chord = readChord(words[0], mod)
-	return m, true
+	key := m.Chord[strings.LastIndex(m.Chord, "+")+1:]
+	return m, kittyOwnKey[key] == ""
 }
 
 // kittyKey is how kitty names the canonical keys whose name it does not
@@ -544,13 +548,14 @@ var kittyKey = map[string]string{
 	"_": "underscore", "|": "bar", "*": "star", "[": "left_bracket", "]": "right_bracket",
 }
 
-// kittyKeyAlias is every kitty key name the core's chord parser does not
-// read, in the spelling it reads. kitty's own aliases go here too.
-var kittyKeyAlias = map[string]string{
-	"pgdn": "page_down", "arrowup": "up", "arrowdown": "down", "arrowleft": "left",
-	"arrowright": "right", "del": "delete", "left_bracket": "[", "right_bracket": "]",
-	"tilde": "~", "dot": ".", "hyphen": "minus", "star": "*", "multiply": "*",
-	"pipe": "|", "spc": "space", "grave_accent": "`",
+// kittyOwnKey is kittyKey for the keys kitty maps by the desktop's name too, in
+// the case the desktop writes it, which a canonical key has lost.
+var kittyOwnKey = map[string]string{
+	"print":         "print_screen",
+	"xf86audioplay": "media_play", "xf86audiopause": "media_pause", "xf86audiostop": "media_stop",
+	"xf86audioforward": "media_fast_forward", "xf86audiorewind": "media_rewind", "xf86audiorecord": "media_record",
+	"xf86audionext": "media_track_next", "xf86audioprev": "media_track_previous",
+	"xf86audiolowervolume": "lower_volume", "xf86audioraisevolume": "raise_volume", "xf86audiomute": "mute_volume",
 }
 
 // kittyModAlias is every kitty modifier name the core's chord parser does
@@ -562,22 +567,19 @@ var kittyModAlias = map[string]string{
 // kittyChord is a canonical chord in kitty's key names.
 func kittyChord(chord string) string {
 	parts := strings.Split(chord, "+")
-	if k, ok := kittyKey[parts[len(parts)-1]]; ok {
-		parts[len(parts)-1] = k
-	}
+	last := &parts[len(parts)-1]
+	*last = cmp.Or(kittyKey[*last], kittyOwnKey[*last], *last)
 	return strings.Join(parts, "+")
 }
 
-// readChord is a kitty key in a spelling the core's chord parser reads:
-// kitty_mod stands for mod, and kitty's own names are put back.
+// readChord is a kitty key in a spelling core.ParseTermChord reads, which knows
+// kitty's names of the keys: kitty_mod stands for mod, and kitty's own names of
+// the modifiers are put back.
 func readChord(key, mod string) string {
 	parts := strings.Split(strings.ToLower(key), "+")
 	var out []string
 	for i, p := range parts {
 		if i == len(parts)-1 {
-			if a, ok := kittyKeyAlias[p]; ok {
-				p = a
-			}
 			out = append(out, p)
 			continue
 		}

@@ -966,7 +966,8 @@ func choiceText(c core.KeyChoice) string {
 }
 
 // valueColumn is the value column, width wide and h high: a heading, then
-// the rows in view, then a line that says how many more are below.
+// the rows in view, then a line that says how many more are below. No row has
+// the cursor while the expression is typed, as the keys go to the text.
 func (fs *filterScreen) valueColumn(sf surface, entries []tagEntry, rows []tagValueRow, width, h int) []string {
 	th := sf.theme
 	var out []string
@@ -1022,7 +1023,7 @@ func (fs *filterScreen) valueColumn(sf surface, entries []tagEntry, rows []tagVa
 	}
 	labelW = min(labelW+2, max(width/2, 8))
 	for i := fs.top; i < min(fs.top+view, len(rows)); i++ {
-		out = append(out, fs.valueLine(sf, rows[i], countOf(rows[i]), i == fs.row, sf.over.is(hoverTagRow, i) && i != fs.row, labelW, width))
+		out = append(out, fs.valueLine(sf, rows[i], countOf(rows[i]), i == fs.row && !fs.editing, sf.over.is(hoverTagRow, i) && i != fs.row, labelW, width))
 	}
 	if below := len(rows) - fs.top - view; below > 0 {
 		out = append(out, " "+th.Meta.Render(fmt.Sprintf("↓ %d more", below)))

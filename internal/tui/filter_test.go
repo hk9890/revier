@@ -473,7 +473,7 @@ func TestTheConfigScreenSaysAFilterProblemWhileItIsTyped(t *testing.T) {
 	m, _ = press(m, "enter")
 	m = typeInto(clearField(m), "lang=go and (")
 	th := theme.Default()
-	want := th.OnSelection(th.Attention).Render(` at 14: expected a tag key, not, or "(", found the end`)
+	want := th.OnSelection(th.Attention).Render(` at 14: expected a tag key, "not" or "(", found the end`)
 	if !strings.Contains(drawn(m), want) {
 		t.Errorf("the Filter row does not say the problem in the colour of an error:\n%s", screen(m))
 	}
@@ -486,7 +486,7 @@ func TestTheConfigScreenSaysAFilterProblemWhileItIsTyped(t *testing.T) {
 // Where the row has no room beside the filter, the problem stands on lines of
 // its own under it, in view also on a terminal whose last line is the row.
 func TestTheConfigScreenSaysAFilterProblemUnderANarrowRow(t *testing.T) {
-	const problem = `at 14: expected a tag key, not, or "(", found the end`
+	const problem = `at 14: expected a tag key, "not" or "(", found the end`
 	inColour(t)
 	m, _ := taggedWorld(t, "")
 	m, _ = press(m, "alt+c")
@@ -507,7 +507,7 @@ func TestTheConfigScreenSaysAFilterProblemUnderANarrowRow(t *testing.T) {
 		}
 	}
 	th := theme.Default()
-	if want := th.Attention.Render(`at 14: expected a tag key, not, or "(",`); !strings.Contains(drawn(m), want) {
+	if want := th.Attention.Render(`at 14: expected a tag key, "not" or "(",`); !strings.Contains(drawn(m), want) {
 		t.Errorf("the problem is not in the colour of an error:\n%s", drawn(m))
 	}
 	if m = typeInto(m, "type=work)"); strings.Contains(screen(m), "expected a tag key") {
@@ -821,7 +821,7 @@ func TestAnEmptyTagValueIsNamed(t *testing.T) {
 	}
 	m, _ = press(m, "esc")
 	m, _ = press(m, "alt+c")
-	if row := selectedRow(t, configOn(t, m, `""`)); !strings.Contains(row, "none  1 project") {
+	if row := selectedRow(t, configOn(t, m, `""`)); !strings.Contains(row, "no description  1 project") {
 		t.Errorf("row = %q, want the empty value with its count", row)
 	}
 }
@@ -1016,5 +1016,28 @@ func TestASurveyLeavesTheFilterRowsWhereTheWheelPutThem(t *testing.T) {
 	m = survey(rewritten(t, m, root, sharedTargets))
 	if strings.Contains(screen(m), "▌") {
 		t.Errorf("a survey that sorts the values again brought the cursor back:\n%s", screen(m))
+	}
+}
+
+// While the expression is typed, no value has the keys, so none has the
+// cursor's bar and band.
+func TestNoValueHasTheCursorWhileTheExpressionIsTyped(t *testing.T) {
+	inColour(t)
+	m, _ := taggedWorld(t, "")
+	m, _ = press(resize(m, 120, 40), "alt+f")
+	if row := cursorOn(m); !strings.Contains(row, "[ ]") {
+		t.Fatalf("cursor on %q, want it on a value", row)
+	}
+	before := drawn(m)
+	m, _ = press(m, "alt+e")
+	m = typeInto(m, "type=work")
+	for _, line := range lines(m) {
+		if strings.Contains(line, "▌") && (strings.Contains(line, "[ ]") || strings.Contains(line, "[x]")) {
+			t.Errorf("a value has the cursor while the expression is typed: %q", line)
+		}
+	}
+	m, _ = press(clearField(m), "alt+e")
+	if got := drawn(m); got != before {
+		t.Errorf("the cursor's row is not back once the expression is closed:\n%s", screen(m))
 	}
 }
