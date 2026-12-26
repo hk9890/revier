@@ -20,7 +20,8 @@ import (
 // delegate renders from the survey and never looks anything up. Before the
 // first survey answers the view is the files' alone, and the row says so by
 // carrying no mark: a stopped mark on ninety rows for half a second would be
-// a claim, and a wrong one for every project that is open.
+// a claim, and a wrong one for every project that is open. A project whose
+// host did not answer the last survey carries none either.
 type projectItem struct {
 	view       revier.ProjectView
 	unsurveyed bool
@@ -104,7 +105,7 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	// agents are doing is the right-hand side's, as counts by state.
 	mark, markStyle, name := th.Glyphs.Stopped, th.Path, th.NameDim
 	switch {
-	case it.unsurveyed:
+	case it.unsurveyed, v.Unknown():
 		mark = strings.Repeat(" ", lipgloss.Width(mark))
 	case v.Held():
 		mark, markStyle, name = th.Glyphs.Running, th.Open, th.ProjectName
@@ -578,8 +579,7 @@ func (m Model) closedSince(was projectItem) bool {
 	}
 	for _, v := range m.views {
 		if v.Project.Name == was.view.Project.Name {
-			unknown := slices.ContainsFunc(v.Targets, func(t revier.TargetView) bool { return t.Unknown != "" })
-			return !unknown && !v.Held()
+			return !v.Unknown() && !v.Held()
 		}
 	}
 	return true

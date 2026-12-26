@@ -448,6 +448,39 @@ func TestARestoreShowsItsResultBeforeItRaisesTheSurface(t *testing.T) {
 	}
 }
 
+// While the runtime does not answer, what is open is not known: the restore
+// plan claims no state, the save's name step does not say that nothing is open,
+// and Enter on a session asks first, as before the first survey.
+func TestEnterAsksBeforeARestoreWhileTheRuntimeIsSilent(t *testing.T) {
+	rt, _, c, projects := world(t, 1)
+	root := emptyState(t)
+	home := homeOf("project-00")
+	home.Targets[0].Agents = []session.Agent{{Harness: "claude", Session: "abc12345-6789"}}
+	saved(t, root, "work", 10, home)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
+	rt.SetInstancesErr(errors.New("socket timed out"))
+	m = survey(m)
+	m, _ = press(m, "alt+s")
+
+	plan := pane(m)
+	if strings.Contains(plan, "stopped") || strings.Count(plan, "unknown") != 2 {
+		t.Errorf("plan = %q, want the target and its agent unknown", plan)
+	}
+	naming, _ := press(m, "alt+s")
+	if s := oneLine(naming); strings.Contains(s, "nothing is open") || strings.Contains(s, "0 projects") {
+		t.Errorf("name step = %q, want no claim that nothing is open", s)
+	}
+
+	m, _ = press(naming, "esc")
+	m, _ = press(m, "enter")
+	if bar := barLine(m); !strings.Contains(bar, "Restore") {
+		t.Fatalf("top line = %q, want the restore confirm", bar)
+	}
+	if sub := lines(m)[2]; !strings.Contains(sub, "Restore work? What is open now is unknown.") {
+		t.Errorf("subtitle = %q, want that what is open is unknown", sub)
+	}
+}
+
 // The save button names a session and saves what is open now; the new session
 // is a row under the cursor, and the pane says what the save could not record.
 func TestTheSaveButtonSavesWhatIsOpenUnderAName(t *testing.T) {

@@ -42,7 +42,10 @@ Each project shows its name, its path, a mark when it is open, and its agents
 counted by [state](concepts.md#agents). The counts stand at the right of the
 row, the count of agents that need you last. A narrow list keeps only the
 count of the state closest to needing you, and cuts the name for it. The
-path is on the line under the name. Projects with an agent that waits for you are on top: one with a blocked agent first, then one with a failed agent, then one with a done agent. Open projects come next, then all others. The list shows whole rows only: lines
+path is on the line under the name. While hc does not answer, or revier
+cannot use it, revier cannot tell which projects are open. A project then has
+no mark, unless its editor or another window of it is open, and the pane gives
+its status as `unknown`. Projects with an agent that waits for you are on top: one with a blocked agent first, then one with a failed agent, then one with a done agent. Open projects come next, then all others. The list shows whole rows only: lines
 left at the bottom stay blank.
 
 The line over the list says how many projects there are, or while you type,
@@ -140,9 +143,11 @@ popup comes back to the front once, and so does a TUI you started inside a
 workspace. A TUI in a terminal window of your own stays where it is.
 
 Closing a whole project saves the session first. You cannot rename a project
-while something in it runs: close it first.
+while something in it runs: close it first. When you found the project by a
+query that its new name does not match, the rename clears the query.
 
-**Mouse.** A click selects, a double click acts as Enter. A click on the
+**Mouse.** A click selects, a double click acts as Enter. One click runs a
+button; a double click on it runs nothing on the screen it opened. A click on the
 error in the footer opens the logs screen, as alt+l does. The wheel
 scrolls the pane or an agent's terminal. A drag copies the text of a box to the
 clipboard (OSC 52, works over ssh), without the TUI's own rules and the empty
@@ -217,7 +222,7 @@ it opens on the first agent at rest. It skips working agents because they need
 nothing from you yet. When every agent is working or `unknown`, it opens on
 the first row. The project pane's Agents stand in the same order. With no
 project open, the list is empty: press Enter on a project in the project
-list to open it.
+list to open it. While hc does not answer, the list is empty too, and says so.
 
 Each agent takes two lines:
 
@@ -326,7 +331,7 @@ Each screen takes the place of the list. Esc goes back one step.
 | alt+n | new | Add a project. Type a path, a name, or a git URL to clone. |
 | alt+r | machines | This machine and the ones you added, each with its revier version, in the warning colour where it is not this machine's. Enter shows a machine in place of this one: see [Work on another machine](machines.md). On the screen, alt+n adds a machine from `~/.ssh/config`, and alt+d removes the machine. |
 | alt+e | project | Edit the project's name, path, git URL, targets and tags. Each change is written at once. The targets stand in the order of their files, so the row of a tab names the target it opens inside, as `agent in home`. The row of a target whose configuration is wrong says `invalid` and why. While you type a tag, it suggests the keys and values in use or described, with their descriptions. |
-| alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s (the screen says the save runs, and the footer names the new session), pause every agent with alt+p, or shut down every project with alt+q. While anything is open, Enter asks first, and says that nothing closes: the projects open now that the session does not hold stay open. The cursor starts on the session `revier session restore` opens. Each row gives the session's name and why it was saved, and how many projects and agents it holds. Its top line has the save, pause and shut down buttons. See [projects.md](projects.md#save-and-restore-sessions). |
+| alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s (the screen says the save runs, and the footer names the new session), pause every agent with alt+p, or shut down every project with alt+q. While anything is open, or hc does not answer, Enter asks first, and says that nothing closes: the projects open now that the session does not hold stay open. The cursor starts on the session `revier session restore` opens. Each row gives the session's name and why it was saved, and how many projects and agents it holds. Its top line has the save, pause and shut down buttons. See [projects.md](projects.md#save-and-restore-sessions). |
 | alt+p | pause | Ask the working agents of what the cursor is on to finish their step and stop: the agent of an agent row, the project of a project row, every agent on the sessions screen. The footer names it. A confirm shows what the pause asks of each agent, and the message; nothing is typed before Enter. When it asks no agent, its pause is dim and the cursor stays on Cancel. See [projects.md](projects.md#pause-agents). |
 | alt+q | shutdown | Close what the cursor is on: the agent of an agent row, the project of a project row, every project on the sessions screen. The footer names it. For a project, choose all of it, only its agents, or only its targets with no agent. It shows the plan; a shutdown of a project or of every project saves the session first. When the plan ends an agent that works or waits for an answer, it says how many, the cursor starts on Cancel, and, when a pause can ask one of them, alt+p opens the pause of the same agents first. On a terminal too narrow for the pane, the plan stands under the choices; when it is longer than the screen, pgup, pgdown, home, end and the wheel scroll it. Esc goes back to where you opened it. |
 | alt+c | config | Change theme, glyphs, trigger key and shared targets. Each change is written to `config.toml` at once. The row of a shared tab names the target it opens inside, and the row of a shared target that is wrong for your projects says `invalid` and why, as on the project screen. Its Tags section sets the default filter, says as you type where it does not parse, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. On a short terminal, the problems of `config.toml` stand over the rows: press ↑ on the first row, or turn the wheel, to read them. |
@@ -361,8 +366,9 @@ next refresh, on the project list with no query. A raise of the popup while a
 pause runs shows the pause; the next raise after it shows the dialog.
 
 - **Restore this session** restores the session the shutdown saved. While
-  anything is open, it asks first, as Enter on the sessions screen does. The
-  sessions screen shows each step, then the project list opens.
+  anything is open, or hc does not answer, it asks first, as Enter on the
+  sessions screen does. The sessions screen shows each step, then the project
+  list opens.
 - **Pick another session** opens the sessions screen.
 - **Start fresh** opens the project list. It deletes no session.
 - **Not now**, or Esc, quits the TUI, or hides the popup, and changes

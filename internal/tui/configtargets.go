@@ -636,18 +636,25 @@ func (f *targetForm) panelKey(sf surface, msg keyPress) (formResult, tea.Cmd) {
 // cut the note of a shorter one, the pad stops at a third of what the label
 // column leaves: one long name padded every short one's note off a narrow
 // row, and a name wider than that puts its own note after it. The name of a
-// target that is refused is cut where the row would lose the word that says so.
+// target that is refused is cut, as the pane cuts one, where the row would lose
+// the word that says so.
 func targetNames(th theme.Theme, targets []revier.Target, notes []string, w int) (names, marks []string) {
 	names, marks = make([]string, len(targets)), make([]string, len(targets))
 	room := w - lipgloss.Width(cursor(th, false)) - configLabelWidth - 2
 	width := 0
 	for i, t := range targets {
 		names[i] = string(t.Name)
+	}
+	// elide has no cut under four cells.
+	const least = 4
+	refused := room - lipgloss.Width(invalid+"…")
+	column := columnOf(names, refused)
+	for i, t := range targets {
 		if r := t.Runtime; r != nil && r.Inside != "" {
 			marks[i] = " in " + string(r.Inside)
 		}
 		if strings.HasPrefix(notes[i], invalid) {
-			names[i] = ellipsis(names[i], max(room-lipgloss.Width(marks[i]+invalid+"…"), 1))
+			names[i] = column.cut(names[i], max(refused-lipgloss.Width(marks[i]), least))
 		}
 		width = max(width, lipgloss.Width(names[i]+marks[i]))
 	}

@@ -807,6 +807,35 @@ func TestThePointerBelowTheLastRowLightsNothing(t *testing.T) {
 	}
 }
 
+// A list room with an odd number of lines leaves one under its whole rows. It
+// is no row, though more rows follow below the view: a click there chooses
+// nothing and scrolls nothing. Each line of the last row in view is that row's.
+func TestAClickOnTheLineLeftOverUnderTheRowsChoosesNothing(t *testing.T) {
+	_, _, c, projects := world(t, 24)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 24)
+	mr, mc := margins(m)
+	all := lines(m)
+	over := len(all) - 2 // the line above the footer
+	list := func(m tui.Model, line int) string {
+		left, _, _ := strings.Cut(lines(m)[line], "│")
+		return strings.TrimSpace(left)
+	}
+	if got := list(m, over); got != "" {
+		t.Fatalf("the line above the footer = %q, want one left over", got)
+	}
+	last := strings.Fields(list(m, over-2))
+
+	before := drawn(m)
+	if after := drawn(clickAt(m, mc+6, mr+over)); after != before {
+		t.Errorf("after a click on the line left over:\n%s\nwant nothing changed:\n%s", after, before)
+	}
+	for _, line := range []int{over - 2, over - 1} {
+		if row := selectedRow(t, clickAt(m, mc+6, mr+line)); !strings.Contains(row, last[len(last)-1]) {
+			t.Errorf("a click on line %d selected %q, want %s", line, row, last[len(last)-1])
+		}
+	}
+}
+
 // A key press puts the pointer's light out: one band says where the keys act,
 // and a pointer resting over the window lit a row the keys know nothing of.
 // The next move of the pointer lights what is under it, after a scroll too.
@@ -996,5 +1025,41 @@ func TestAnotherListOrScreenStartsOnTheFirstPageOfItsBar(t *testing.T) {
 	m, _ = press(m, "esc")
 	if bar := barLine(m); !strings.Contains(bar, "new n") {
 		t.Errorf("bar = %q after the help screen, want the first page", bar)
+	}
+}
+
+// The second click of a double click lands on the bar the first one put under
+// the pointer, and runs nothing there: on "sessions" it asked to shut down
+// every project, and on "agents" it went back to the projects.
+func TestADoubleClickOnTheBarRunsOneButton(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	probeOf(c).State.Status = revier.StatusIdle
+	for button, want := range map[string]string{"sessions s": "Sessions", "agents space": "projects space"} {
+		t.Run(button, func(t *testing.T) {
+			m, now := clocked(resize(refreshed(t, c, projects, emptyState(t)), 120, 36))
+			mr, _ := margins(m)
+			x := column(barLine(m), button) + 1
+			for click := range 3 {
+				m = clickAt(m, x, mr)
+				if bar := barLine(m); !strings.Contains(bar, want) {
+					t.Fatalf("top line = %q after click %d, want %q on it", bar, click+1, want)
+				}
+				*now = now.Add(300 * time.Millisecond)
+			}
+		})
+	}
+}
+
+// Two clicks a second apart are two choices: the shutdown's button works on
+// the screen a click opened.
+func TestASlowSecondClickOnTheBarRunsItsButton(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m, now := clocked(resize(refreshed(t, c, projects, emptyState(t)), 120, 36))
+	mr, _ := margins(m)
+	m = clickAt(m, column(barLine(m), "sessions s"), mr)
+	*now = now.Add(time.Second)
+	m = clickAt(m, column(barLine(m), "shut down"), mr)
+	if s := screen(m); !strings.Contains(s, "Shut down every project?") {
+		t.Errorf("screen after the second click:\n%s\nwant the shutdown's confirm", s)
 	}
 }

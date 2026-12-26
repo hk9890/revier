@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -209,6 +210,24 @@ func (m Model) surface() surface {
 		life: m.life, over: m.over, foot: m.help.Width(), room: room, offset: m.body.YOffset(), scrolls: m.bodyScrolls(),
 		now: m.now, ui: m.config.ui, popup: m.popup, closeWait: m.closeWait, tagFilter: m.tagFilter, kept: m.listedAnyway(),
 	}
+}
+
+// runtimeSilent says why the last survey holds no agent when the runtime could
+// not list, as "hc does not answer", and is empty when it could. No agent shows
+// then, and none is known to be gone. A runtime of a version revier does not
+// work with can run agents too.
+func runtimeSilent(c *core.Core, r core.Report) string {
+	if c.Runtime == nil {
+		return ""
+	}
+	name := c.Runtime.Name()
+	switch err := r.Failed[name]; {
+	case err == nil:
+		return ""
+	case errors.Is(err, revier.ErrNoRuntime):
+		return name + " cannot be used here"
+	}
+	return name + " does not answer"
 }
 
 // shape is the shape of the screen in view, the zero one with none.

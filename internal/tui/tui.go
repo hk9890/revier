@@ -178,6 +178,7 @@ type Model struct {
 	body         viewport.Model                    // the scrolling window over the list
 	last         click                             // the last click on a row, for telling a double click
 	pclick       paneClick                         // the last click on a pane row, the same for the pane's targets and agents
+	sclick       surfaceClick                      // the last click on a button or a pane target
 	pane         agentPane                         // the agent pane's asks, answers and choice (agentpane.go)
 	mirror       mirror                            // the screen of the agent the pane shows, beside either list (mirror.go)
 	barTurn      int                               // the page of the bar in view, where a narrow terminal splits its buttons into pages
@@ -1129,13 +1130,19 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case assistedMsg:
-		m.err = fail("assist", "", msg.err)
+		if msg.err != nil {
+			m.err = fail("assist", "", msg.err)
+		}
 		return m, m.reloadAssisted()
 	case actedMsg:
 		// The timer's next survey shows the result. Starting one here would
 		// add a second survey-tick chain that never ends. An activation wrote
 		// where it landed through the ledger, so the surface takes state in.
-		m.err = msg.err
+		// One that ended well says nothing of another press's failure, which
+		// stays until the next key.
+		if msg.err != nil {
+			m.err = msg.err
+		}
 		m.takeState()
 		// A press that brought a target or an agent to the front is done
 		// with the popup: it leaves the screen, and with it the refresh. A

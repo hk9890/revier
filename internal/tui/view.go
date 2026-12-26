@@ -363,6 +363,8 @@ func (m Model) ruleCount() string {
 	switch {
 	case !m.ready():
 		return th.NameDim.Render("surveying")
+	case m.agents.shown && runtimeSilent(m.core, m.report) != "":
+		return th.NameDim.Render("unknown")
 	case m.agents.shown:
 		all := 0
 		for _, v := range m.views {
@@ -434,8 +436,8 @@ func (m Model) ready() bool {
 
 // empty is what the list shows in place of rows, in revier's words
 // rather than the list component's "No items.": where to add a project when
-// none is configured, and that the filter is why the list is empty when it
-// is. The rows before the first survey are the files' alone, so a query that
+// none is configured, that the filter is why the list is empty when it is, and
+// that the runtime does not answer when that is why no agent shows. The rows before the first survey are the files' alone, so a query that
 // matches none of them is why the list is empty then too.
 //
 // It wraps rather than clips: the directory is the part worth reading, and a
@@ -443,6 +445,9 @@ func (m Model) ready() bool {
 func (m Model) empty() string {
 	th := *m.theme
 	say := func(s lipgloss.Style, text string) string { return sayIn(s, text, m.listWidth()) }
+	if silent := runtimeSilent(m.core, m.report); m.agents.shown && silent != "" {
+		return say(th.NameDim, silent+", so which agents run is unknown.")
+	}
 	switch {
 	case m.agents.shown && m.agents.filter != "":
 		return say(th.NameDim, fmt.Sprintf("No agent matches %q.", m.agents.filter))
