@@ -708,3 +708,52 @@ func TestTheConfigCursorHasARowOnceTheTargetsAreGone(t *testing.T) {
 		t.Errorf("cursor on %q, want the last row left", row)
 	}
 }
+
+// brokenTwins are two shared targets with one name and a key of the wrong
+// type each, which leaves nothing to tell them apart by.
+const brokenTwins = "[[target]]\nname = \"web\"\nkey = 3\n\n[[target]]\nname = \"web\"\nkey = 4\n"
+
+// Of two targets that read the same, y deletes the one the question was asked
+// on.
+func TestTheDeleteQuestionDeletesTheTwinUnderTheCursor(t *testing.T) {
+	for i, kept := range []string{"key = 4", "key = 3"} {
+		m, root := targetsSurfaceOver(t, brokenTwins)
+		m, _ = press(onTargetRow(m, i), "alt+d")
+		m, _ = press(m, "y")
+		if got := fileText(t, config.File(root)); strings.Count(got, "[[target]]") != 1 || !strings.Contains(got, kept) {
+			t.Errorf("config.toml =\n%s\nafter a delete on target %d, want the one with %s left\nfooter: %s", got, i, kept, footer(m))
+		}
+	}
+}
+
+// Once one of two targets that read the same is gone, nothing says which of them
+// the question was about: neither is deleted.
+func TestTheDeleteQuestionRefusesATwinLeftAlone(t *testing.T) {
+	m, root := targetsSurfaceOver(t, brokenTwins)
+	m, _ = press(onTargetRow(m, 1), "alt+d")
+	const left = "[[target]]\nname = \"web\"\nkey = 3\n"
+	m = rewritten(t, m, root, left)
+	m, _ = press(m, "y")
+	if got := fileText(t, config.File(root)); got != left {
+		t.Errorf("config.toml =\n%s\nwant it untouched", got)
+	}
+	if f := footer(m); !strings.Contains(f, `target "web" is no longer in config.toml`) {
+		t.Errorf("footer = %q, want it to say that the target is not as it was", f)
+	}
+}
+
+// The form saves to the one of two targets that read the same it was opened on,
+// and stands under it.
+func TestTheTargetFormSavesToTheTwinItWasOpenedOn(t *testing.T) {
+	keyless := strings.Replace(editorTarget, "key = \"ctrl-shift-o\"\n", "", 1)
+	m, root := targetsSurfaceOver(t, keyless+keyless)
+	m, _ = press(resize(onTargetRow(m, 1), 120, 60), "enter")
+	if rows := targetSection(m); !strings.Contains(rows[1], "invalid") {
+		t.Errorf("the form does not stand under the second target:\n%s", screen(m))
+	}
+	m, _ = press(typeInto(clearField(m), "code"), "enter")
+	want := keyless + strings.Replace(keyless, `"editor"`, `"code"`, 1)
+	if got := fileText(t, config.File(root)); got != want {
+		t.Errorf("config.toml =\n%s\nwant\n%s\nfooter: %s", got, want, footer(m))
+	}
+}

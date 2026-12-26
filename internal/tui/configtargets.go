@@ -84,6 +84,7 @@ type targetForm struct {
 	open   bool
 	adds   bool          // whether the form adds a target
 	base   revier.Target // the target as read, for the values the form does not show
+	at     sharedPlace   // on the config screen: which shared target it is
 	cursor int           // the row the cursor is on
 	home   bool
 	fields [targetFields]textinput.Model
@@ -189,6 +190,9 @@ func (cs *configScreen) openTargetForm(sf surface, i int) tea.Cmd {
 		t = &sf.targets[i]
 	}
 	cs.tform = newTargetForm(sf.theme, t)
+	if t != nil {
+		cs.tform.at = placeOf(sf.targets, i)
+	}
 	cs.placeForm = true
 	return cs.tform.focus()
 }
@@ -203,17 +207,46 @@ func (f targetForm) sharedAt(targets []revier.Target) (int, bool) {
 	if f.adds {
 		return len(targets), true
 	}
-	i := targetIndex(targets, f.base)
-	if i < 0 {
+	i, ok := f.at.in(targets)
+	if !ok {
 		return len(targets), false
 	}
 	return i, true
 }
 
-// targetIndex is where t is in targets, as it was read, or -1 when it is not
-// there.
-func targetIndex(targets []revier.Target, t revier.Target) int {
-	return slices.IndexFunc(targets, func(have revier.Target) bool { return reflect.DeepEqual(have, t) })
+// sharedPlace is a shared target as read, and which one it is of those that
+// read the same: two broken targets of one name can differ in nothing revier
+// reads.
+type sharedPlace struct {
+	target   revier.Target
+	nth, all int
+}
+
+func placeOf(targets []revier.Target, i int) sharedPlace {
+	same := readAs(targets, targets[i])
+	return sharedPlace{target: targets[i], nth: slices.Index(same, i), all: len(same)}
+}
+
+// in is where the target is in targets now. It is false where the target is not
+// there as it was read, or where more or fewer read the same: nothing says which
+// of them it is.
+func (p sharedPlace) in(targets []revier.Target) (int, bool) {
+	same := readAs(targets, p.target)
+	if len(same) == 0 || len(same) != p.all {
+		return 0, false
+	}
+	return same[p.nth], true
+}
+
+// readAs is the indices of the targets that read as t does.
+func readAs(targets []revier.Target, t revier.Target) []int {
+	var out []int
+	for i, have := range targets {
+		if reflect.DeepEqual(have, t) {
+			out = append(out, i)
+		}
+	}
+	return out
 }
 
 // filesChanged is a press that found config.toml changed since the surface read
@@ -281,14 +314,14 @@ func (cs *configScreen) saveTarget(sf surface, edit config.TargetEdit) outcome {
 // the one now in its place.
 func (cs *configScreen) dropTarget(sf surface, msg keyPress) outcome {
 	res := outcome{err: sf.err}
-	t := *cs.drop
+	asked := *cs.drop
 	cs.drop = nil
 	if msg.String() != "y" {
 		return res
 	}
-	i := targetIndex(sf.targets, t)
-	if i < 0 {
-		res.err = fmt.Errorf("target %q is no longer in config.toml as the question read it; nothing is deleted", t.Name)
+	i, ok := asked.in(sf.targets)
+	if !ok {
+		res.err = fmt.Errorf("target %q is no longer in config.toml as the question read it; nothing is deleted", asked.target.Name)
 		return res
 	}
 	var written config.TargetsWritten

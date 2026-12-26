@@ -43,7 +43,7 @@ type configScreen struct {
 	row       int             // the row the cursor is on
 	chord     textinput.Model // the trigger key, while it is typed
 	tform     targetForm      // the shared target being added or changed, while its form is up
-	drop      *revier.Target  // the shared target the delete question waits on a y for, nil for none
+	drop      *sharedPlace    // the shared target the delete question waits on a y for, nil for none
 	filter    string          // [filter] default as config.toml holds it
 	text      textinput.Model // the default filter or a tag's description, while it is typed
 	opened    string          // what chord or text held as it opened, which Enter does not write: the file can hold another value by then
@@ -174,8 +174,8 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		}
 		return res, cmd
 	case onTarget && key.Matches(msg, sf.keys.Delete):
-		target := sf.targets[t]
-		cs.drop = &target
+		asked := placeOf(sf.targets, t)
+		cs.drop = &asked
 	case onTarget && key.Matches(msg, sf.keys.Enter), cs.row == cs.addTargetRow(sf) && key.Matches(msg, sf.keys.Enter):
 		return res, cs.openTargetForm(sf, cs.row-int(configRows))
 	case configRow(cs.row) == rowTrigger && key.Matches(msg, sf.keys.Enter):
@@ -287,20 +287,18 @@ func (cs *configScreen) write(write func(root string) error) error {
 // configPlace is what the cursor is on: the rows under it can be more or fewer
 // once the files are read again.
 type configPlace struct {
-	row    int            // its index
-	filter int            // the index of the default filter's row then
-	target *revier.Target // the shared target of the row, nil for none
-	nth    int            // how many targets of its name stand over it
-	twin   bool           // another target reads the same
-	tag    *catalogRow    // its tag, nil for none
+	row    int          // its index
+	filter int          // the index of the default filter's row then
+	target *sharedPlace // the shared target of the row, nil for none
+	nth    int          // how many targets of its name stand over it
+	tag    *catalogRow  // its tag, nil for none
 }
 
 func (cs *configScreen) place(sf surface) configPlace {
 	p := configPlace{row: cs.row, filter: cs.filterRow(sf)}
 	if i, ok := cs.targetRow(sf); ok {
-		p.target = &sf.targets[i]
-		p.nth = len(sameName(sf.targets[:i], p.target.Name))
-		p.twin = readTwice(sf.targets, *p.target)
+		target := placeOf(sf.targets, i)
+		p.target, p.nth = &target, len(sameName(sf.targets[:i], target.target.Name))
 	}
 	if tag, ok := cs.tagRow(sf); ok {
 		p.tag = &tag
@@ -330,11 +328,11 @@ func (cs *configScreen) follow(sf surface, was configPlace) {
 	case was.target != nil:
 		// config.toml can hold a name twice, which revier refuses on the second:
 		// a target that changed is then the one in its place among them.
-		if i := targetIndex(sf.targets, *was.target); i >= 0 && !was.twin && !readTwice(sf.targets, *was.target) {
+		if i, ok := was.target.in(sf.targets); ok {
 			cs.row = int(configRows) + i
 			return
 		}
-		if same := sameName(sf.targets, was.target.Name); len(same) > 0 {
+		if same := sameName(sf.targets, was.target.target.Name); len(same) > 0 {
 			cs.row = int(configRows) + same[min(was.nth, len(same)-1)]
 			return
 		}
@@ -344,12 +342,6 @@ func (cs *configScreen) follow(sf surface, was configPlace) {
 		return
 	}
 	cs.row = min(max(cs.filterRow(sf)+was.row-was.filter, cs.addTargetRow(sf)), last)
-}
-
-// readTwice reports whether two of targets are the same as t.
-func readTwice(targets []revier.Target, t revier.Target) bool {
-	i := targetIndex(targets, t)
-	return i >= 0 && targetIndex(targets[i+1:], t) >= 0
 }
 
 // sameName is the indices of the targets called name.
@@ -485,7 +477,7 @@ func (cs *configScreen) header(sf surface) header {
 		unruled:  true,
 	}
 	if cs.drop != nil {
-		h.asks = dropLine(sf.theme, "delete target ", string(cs.drop.Name), " from every project?", sf.foot)
+		h.asks = dropLine(sf.theme, "delete target ", string(cs.drop.target.Name), " from every project?", sf.foot)
 	}
 	return h
 }
