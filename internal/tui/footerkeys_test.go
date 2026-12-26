@@ -137,7 +137,7 @@ func TestARunningCloneLeavesTheKeysInTheFooter(t *testing.T) {
 	}
 	for _, width := range []int{80, 60, 40} {
 		narrow := resize(m, width, 24)
-		if got := footer(narrow); !strings.Contains(got, "cloning clone") || !strings.HasSuffix(got, "ctrl+c quit") || lipgloss.Width(got) > width {
+		if got := footer(narrow); !strings.Contains(got, "cloning cloneable… · ") || strings.Contains(got, "· … ·") || !strings.HasSuffix(got, "ctrl+c quit") || lipgloss.Width(got) > width {
 			t.Errorf("at %d columns footer = %q, want the clone and quit on one line", width, got)
 		}
 	}
@@ -156,6 +156,9 @@ func TestTheNoteOfACloneLeavesRoomForDelAndQuit(t *testing.T) {
 	m, _ = press(m, "enter")
 	if got := footer(m); !strings.Contains(got, "cloning a-proj") || !strings.Contains(got, "… · del cancel clone") || !strings.HasSuffix(got, "ctrl+c quit") || lipgloss.Width(got) > 60 {
 		t.Errorf("footer = %q, want the name cut for del and quit", got)
+	}
+	if got := strings.TrimSpace(footer(resize(m, 40, 12))); got != "del cancel clone … · ctrl+c quit" {
+		t.Errorf("footer = %q at 40 columns, want del and quit with no note", got)
 	}
 }
 
@@ -241,8 +244,8 @@ func TestANarrowFooterKeepsEscOnAScreen(t *testing.T) {
 }
 
 // A host that does not answer is said in words, with the key that shows the
-// error, on the two lists alone: a screen keeps its keys, and a key press on a
-// list brings the keys back until the next survey fails.
+// error, on the two lists alone: a screen keeps its keys. A key press on a list
+// brings the keys back, until a host fails that answered, or another one does.
 func TestASilentHostIsSaidOnTheListsAndHidesNoKeysForLong(t *testing.T) {
 	rt, wm, c, projects := world(t, 2)
 	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 30)
@@ -251,11 +254,11 @@ func TestASilentHostIsSaidOnTheListsAndHidesNoKeysForLong(t *testing.T) {
 	if got := strings.TrimSpace(footer(m)); got != said {
 		t.Errorf("footer of the projects = %q, want %q", got, said)
 	}
-	m = silence(switched(m), rt)
+	m = silence(survey(switched(m)), rt)
 	if got := strings.TrimSpace(footer(m)); got != said {
 		t.Errorf("footer of the agents = %q, want %q", got, said)
 	}
-	m = silence(switched(m), rt)
+	m = survey(switched(m))
 
 	for _, key := range []string{"alt+s", "alt+q"} {
 		on, _ := press(m, key)
@@ -264,16 +267,22 @@ func TestASilentHostIsSaidOnTheListsAndHidesNoKeysForLong(t *testing.T) {
 			t.Errorf("footer after %s = %q, want the screen's keys", key, got)
 		}
 		on, _ = press(on, "esc")
-		if got := footer(silence(on, rt)); !strings.Contains(got, said) {
-			t.Errorf("footer = %q back on the list, want the next failed survey said", got)
+		if got := footer(on); !strings.Contains(got, said) {
+			t.Errorf("footer = %q back on the list, want the failure nobody has read yet", got)
 		}
+		m = survey(on)
 	}
 
-	m, _ = press(m, "down")
+	m, _ = press(silence(m, rt), "down")
+	m = silence(silence(m, rt), rt)
 	if got := footer(m); !strings.Contains(got, "enter ") {
-		t.Errorf("footer = %q after a key press, want the keys", got)
+		t.Errorf("footer = %q after a key press and two more failed surveys, want the keys", got)
 	}
-	m = survey(silence(m, rt))
+	m = silence(survey(m), rt)
+	if got := footer(m); !strings.Contains(got, said) {
+		t.Errorf("footer = %q as the host fails again after an answer, want it said", got)
+	}
+	m = survey(m)
 	if got := footer(m); strings.Contains(got, "answer") {
 		t.Errorf("footer = %q once the host answers, want the keys", got)
 	}

@@ -32,9 +32,8 @@ the `revier list` table and exits.
   leaves out the target keys: the pane shows each target's key. An error replaces
   them until the next key press; the [logs screen](#screens) has the full
   error. While hc or the window host does not answer, the footer of the project
-  list and of the agent list says so in the same way, again after each try. A
-  footer too narrow for all keys ends in `…` and the key that quits; on a
-  screen it keeps Esc too.
+  list and of the agent list says so in the same way. A footer too narrow for all
+  keys ends in `…` and the key that quits; on a screen it keeps Esc too.
 
 A [status](extending/status.md#places) can show on the rule under the top
 line, and in the pane.
@@ -91,7 +90,7 @@ Enter on it, then alt+l, to read the reason on the logs screen.
 When the project directory is missing and the project has a `git_url`, Enter
 clones it, and the footer says `clone and open`. While the clone runs, the
 project's status is `cloning`, and the footer names the clone in front of the
-keys. To cancel the clone, press del on the project's row. git cannot ask
+keys, where it has room. To cancel the clone, press del on the project's row. git cannot ask
 for a password or a host key in the TUI: for a repository that needs one, use
 a credential helper or an ssh agent, or run `revier open <project>` in a
 terminal.

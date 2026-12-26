@@ -103,11 +103,13 @@ type Model struct {
 	// Two failures, because they end differently. err is what a key or an
 	// activation ran into, and it stays until the next key: a refusal that
 	// the next refresh wiped would be on screen for under a second.
-	// surveyErr is the last refresh's, worded for the footer; the next refresh
-	// replaces it, and a key press hides it until then.
+	// surveyErr is the last refresh's, worded for the footer, and the next
+	// refresh replaces it. hushed is the text of one a key press has hidden: it
+	// stays hidden while each refresh fails in the same way.
 	err       error
 	errAt     time.Time // when err was set: the logs screen opens on the newest line this process wrote at or before it
 	surveyErr error
+	hushed    string
 	focus     focus
 	tcursor   int                // the target row the pane's cursor is on
 	tlines    []int              // the pane line each target row is on, for the cursor and a click
@@ -571,7 +573,7 @@ func (m Model) takesHide() bool {
 // stays, to be read: a go may fail once its window took the focus and the
 // desktop hid the popup.
 func (m *Model) clearForRaise() {
-	m.copied, m.said, m.closeNote = 0, "", heldNote{}
+	m.copied, m.said, m.closeNote, m.hushed = 0, "", heldNote{}, ""
 	if m.afilter != "" {
 		m.query(focusAgents, "")
 	}
@@ -756,6 +758,17 @@ func (m Model) Survey() tea.Cmd {
 		c.Ledger.Sessions(report.Views)
 		return surveyMsg{report: report, look: look, asked: asked}
 	}
+}
+
+// takeSurveyFailure holds what the last survey failed over for the footer, and
+// nothing where a key press has hidden the same failure already: hc that is not
+// installed fails every refresh, and would take the keys away after each.
+func (m *Model) takeSurveyFailure(err error) {
+	if err != nil && err.Error() == m.hushed {
+		m.surveyErr = nil
+		return
+	}
+	m.surveyErr, m.hushed = err, ""
 }
 
 // show puts the last survey on the screen.
@@ -1007,7 +1020,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.mirror.held = false
 		// A host that could not list degraded the survey rather than
 		// failing it: the view stands, and the footer says which host.
-		m.surveyErr = surveyFailure(m.core, msg.report)
+		m.takeSurveyFailure(surveyFailure(m.core, msg.report))
 		// What the survey settles in state - prune, claim, expire - is
 		// the core's, on the state on disk: the launch may have been
 		// written by another process.
@@ -1272,7 +1285,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // keyIn is a press or a paste, which a drag in progress holds back.
 func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
-	m.copied, m.said, m.closeNote, m.surveyErr = 0, "", heldNote{}, nil
+	m.copied, m.said, m.closeNote = 0, "", heldNote{}
+	if m.surveyErr != nil && m.err == nil && m.screen == nil {
+		m.surveyErr, m.hushed = nil, m.surveyErr.Error()
+	}
 	if m.walking() {
 		return m.lockedKey(msg)
 	}

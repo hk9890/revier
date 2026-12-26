@@ -685,8 +685,8 @@ func (m Model) footer() string {
 	// del, the pause and the shutdown on a project with nothing open here
 	// only say so: they are offered where they act, on the project and on its
 	// targets, and alt+del, which acts there, stays. The project screen opens
-	// no file that does not parse, and a project in no file has none to edit
-	// or delete. Before the first survey what is open is not known. The
+	// no file that does not parse, a project in no file has none to edit
+	// or delete, and an agent is in no file. Before the first survey what is open is not known. The
 	// top bar has no pause or shutdown button, so the footer shows their keys
 	// before the file keys, which a narrow footer cuts first.
 	if row && !m.onClone() && (m.focus == focusAgents || !m.surveyed || m.openHere(v)) {
@@ -697,7 +697,7 @@ func (m Model) footer() string {
 		if !unparsed(p) {
 			keys = append(keys, m.keys.Edit)
 		}
-		if !cloning {
+		if !cloning && m.focus != focusAgents {
 			keys = append(keys, m.keys.Delete)
 		}
 	}
@@ -748,18 +748,29 @@ func (m Model) listKeys(keys []key.Binding) string {
 	default:
 		note = "cloning " + string(m.cloning) + "…"
 	}
-	// The name gives way to the keys that stay: quit, and on the clone's row
-	// the key that cancels it.
-	stay := keys[len(keys)-1:]
-	if m.onClone() {
-		stay = []key.Binding{keys[0], keys[len(keys)-1]}
-	}
 	whole := m.help
 	whole.SetWidth(0)
 	sep := " " + barSeparator + " "
-	note = ellipsis(note, max(m.help.Width()-lipgloss.Width(sep+"…"+sep+whole.ShortHelpView(stay)), minCloneNote))
+	quit := whole.ShortHelpView(keys[len(keys)-1:])
+	// The name gives way to the keys that stay: quit, and on the clone's row
+	// the key that cancels it. Where that key does not fit beside the note, it
+	// stands without one.
+	stay := quit
+	if m.onClone() {
+		stay = whole.ShortHelpView(keys[:1]) + " …" + sep + quit
+	}
+	room := m.help.Width() - lipgloss.Width(sep+stay)
+	if m.onClone() && room < minCloneNote {
+		return " " + m.keyLine(keys)
+	}
+	note = ellipsis(note, max(room, minCloneNote))
 	m.help.SetWidth(m.help.Width() - lipgloss.Width(note+sep))
-	return m.theme.NameDim.Render(" "+note) + m.theme.Path.Render(sep) + m.keyLine(keys)
+	line := m.keyLine(keys)
+	if strings.HasPrefix(ansi.Strip(line), "…") {
+		// The note's own ellipsis stands before quit already.
+		line = quit
+	}
+	return m.theme.NameDim.Render(" "+note) + m.theme.Path.Render(sep) + line
 }
 
 // minCloneNote is the least columns of a clone's note, which still say that one
