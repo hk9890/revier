@@ -57,11 +57,39 @@ func (i sessionItem) FilterValue() string { return i.session.ID }
 // sessionDelegate draws a row as columns, the id, the name and why the
 // session was saved, the first two as wide as the widest on the screen: two
 // saves in one second have ids of two widths. What a session holds is the
-// pane's.
+// pane's. reasonWidth is the widest reason that is a session's one label, and
+// holdsWidth the widest count, which a name longer than its room leaves to the
+// other rows; both are zero for a session alone on the screen.
 type sessionDelegate struct {
-	theme     theme.Theme
-	idWidth   int
-	nameWidth int
+	theme       theme.Theme
+	idWidth     int
+	nameWidth   int
+	reasonWidth int
+	holdsWidth  int
+}
+
+// minSessionName is the fewest cells the name column keeps for a name longer
+// than that, whatever the other columns want.
+const minSessionName = 10
+
+// nameRoom is the width of the name column in room cells, which hold the name,
+// the reason and what the session holds: the widest name, or what the reasons
+// leave of the room, and the counts too where a name still fits beside them.
+func (d sessionDelegate) nameRoom(room int) int {
+	left := room - d.reasonWidth
+	if d.holdsWidth > 0 && left-d.holdsWidth-sessionHoldsGap >= minSessionName {
+		left -= d.holdsWidth + sessionHoldsGap
+	}
+	return max(min(d.nameWidth, max(left, minSessionName), room), 0)
+}
+
+// sessionHoldsGap parts what a session holds from the text before it and from
+// the row's end.
+const sessionHoldsGap = 3
+
+// sessionHolds is what a session holds, as its row says it.
+func sessionHolds(s session.Session) string {
+	return core.Count(len(s.Projects), "project") + " · " + core.Count(s.Agents(), "agent")
 }
 
 func (d sessionDelegate) Height() int                         { return 1 }
@@ -91,16 +119,16 @@ func (d sessionDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	lead := cursor(th, sel) + cell(s.ID, d.idWidth, th.Path)
 	// A list too narrow for the name column cuts the name with a mark, not
 	// the row at the list's edge.
-	nameWidth := max(min(d.nameWidth, m.Width()-lipgloss.Width(lead)-2), 0)
+	nameWidth := d.nameRoom(m.Width() - lipgloss.Width(lead) - 2)
 	row := lead + cell(s.Name, nameWidth, th.ProjectName)
 	// With room, the reason follows the name, and what the session holds
 	// stands at the row's right end, a column in; a named session's reason
 	// gives way first. A session with no name has its reason as its one
 	// label, so it keeps it.
-	holds := core.Count(len(s.Projects), "project") + " · " + core.Count(s.Agents(), "agent")
-	need := lipgloss.Width(holds) + 3
+	holds := sessionHolds(s)
+	need := lipgloss.Width(holds) + sessionHoldsGap
 	if reason := s.Reason.Text(); s.Name == "" || lipgloss.Width(row)+lipgloss.Width(reason)+need <= m.Width() {
-		row += style(th.NameDim).Render(reason)
+		row += style(th.NameDim).Render(ellipsis(reason, m.Width()-lipgloss.Width(row)))
 	}
 	if gap := m.Width() - lipgloss.Width(row) - lipgloss.Width(holds) - 1; gap >= 2 {
 		row += style(th.Count).Render(strings.Repeat(" ", gap) + holds)
@@ -291,6 +319,13 @@ func (sc *sessionsScreen) load(root string, th theme.Theme, id string) error {
 	for _, s := range all {
 		d.idWidth = max(d.idWidth, len(s.ID))
 		d.nameWidth = max(d.nameWidth, lipgloss.Width(s.Name))
+		if len(all) == 1 {
+			break
+		}
+		d.holdsWidth = max(d.holdsWidth, lipgloss.Width(sessionHolds(s)))
+		if s.Name == "" {
+			d.reasonWidth = max(d.reasonWidth, lipgloss.Width(s.Reason.Text()))
+		}
 	}
 	sc.list.SetDelegate(d)
 	_ = sc.list.SetItems(items)
@@ -731,7 +766,7 @@ func (sc *sessionsScreen) detail(sf surface) string {
 	if s.Name != "" {
 		title = s.Name
 	}
-	b.WriteString(th.Header.Render(ellipsis(title, w)) + "\n")
+	b.WriteString(hang("", title, w, th.Header) + "\n")
 	line("Saved", s.At.Local().Format("2006-01-02 15:04"), th.Path)
 	line("ID", s.ID, th.Path)
 	if on := s.LeftOn(); on != "" {

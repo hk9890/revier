@@ -242,7 +242,7 @@ func (r *resumeScreen) detail(sf surface) string {
 	case r.unclean:
 		title = "Ended"
 	}
-	b.WriteString(th.Header.Render(ellipsis(title, w)) + "\n")
+	b.WriteString(hang("", title, w, th.Header) + "\n")
 	if s.ID != "" {
 		// Label rows, as the sessions screen's pane writes them: in one
 		// sentence the counts wrapped and left a word alone on a line.

@@ -119,6 +119,41 @@ func TestALongSessionNameTakesTheRoomItsRowHas(t *testing.T) {
 	}
 }
 
+// One long name leaves the other rows their columns: an unnamed session keeps
+// its reason whole at every width, and where the list has room each row keeps
+// what it holds.
+func TestALongSessionNameLeavesTheOtherRowsTheirColumns(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	root := emptyState(t)
+	long := "before the reboot with a fairly long name so that it is cut " + strings.Repeat("x", 6)
+	for minute, s := range []session.Session{
+		{Reason: session.ReasonProjectClosed}, {Reason: session.ReasonShutdown}, {Reason: session.ReasonSaved, Name: long},
+	} {
+		s.At, s.Projects = time.Date(2026, 9, 15, 18, minute, 0, 0, time.Local), []session.Project{homeOf("project-00")}
+		if _, _, err := session.Save(root, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, width := range []int{60, 80, 120, 200} {
+		m := resize(refreshed(t, c, projects, root), width, 30)
+		m, _ = press(m, "alt+s")
+		body := rows(m)
+		if !strings.Contains(body[0], "before") || !strings.Contains(body[0], "…") {
+			t.Errorf("at %d, row = %q, want the long name cut with a mark", width, body[0])
+		}
+		for i, reason := range map[int]string{1: "shutdown", 2: "project closed"} {
+			if !strings.Contains(body[i], reason) {
+				t.Errorf("at %d, row = %q, want %q whole", width, body[i], reason)
+			}
+		}
+		for _, row := range body[:3] {
+			if width >= 200 && !strings.Contains(row, "1 project · 0 agents") {
+				t.Errorf("at %d, row = %q, want what it holds", width, row)
+			}
+		}
+	}
+}
+
 // With nothing saved the screen says how to save.
 func TestTheSessionsScreenWithNoneSaysHowToSave(t *testing.T) {
 	_, _, c, projects := world(t, 2)
