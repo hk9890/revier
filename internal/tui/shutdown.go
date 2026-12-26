@@ -940,12 +940,23 @@ func shortPlan(th theme.Theme, plan []core.CloseStep, w int) string {
 			names = append(names, plan[i].Name())
 			busy = append(busy, plan[i].BusyAgents()...)
 		}
-		lines = append(lines, " "+hang(th.ProjectName.Render(string(project)+": "), strings.Join(names, ", "), w-1, th.Path))
+		lines = append(lines, shortRow(th, project, strings.Join(names, ", "), w, th.Path))
 		for _, a := range busy {
 			lines = append(lines, "   "+th.ProjectName.Render(a.State.Harness)+" "+statusStyle(th, a.State.Status).Render(statusLabel(th, a.State.Status)))
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// shortRow is a project's line where there is no pane: its name, and beside it
+// what is said of it. A name that leaves that less than half of the line has it
+// on lines of its own, or its words broke in a column a few cells wide.
+func shortRow(th theme.Theme, project revier.ProjectName, said string, w int, style lipgloss.Style) string {
+	name := string(project) + ": "
+	if lipgloss.Width(name) <= w/2 || lipgloss.Width(name+said) < w {
+		return " " + hang(th.ProjectName.Render(name), said, w-1, style)
+	}
+	return " " + th.ProjectName.Render(ellipsis(string(project)+":", w-2)) + "\n" + hang(strings.Repeat(" ", planRestIndent), said, w-1, style)
 }
 
 // shortLeft is what the shutdown left open, on a terminal too narrow for the
@@ -985,7 +996,7 @@ func (s *shutdown) shortLeft(th theme.Theme, w int) string {
 		for _, r := range left[project] {
 			said = append(said, fmt.Sprintf("%s (%s)", strings.Join(r.steps, ", "), r.why))
 		}
-		lines = append(lines, " "+hang(th.ProjectName.Render(string(project)+": "), strings.Join(said, "; "), w-1, th.PathMissing))
+		lines = append(lines, shortRow(th, project, strings.Join(said, "; "), w, th.PathMissing))
 	}
 	return strings.Join(lines, "\n")
 }

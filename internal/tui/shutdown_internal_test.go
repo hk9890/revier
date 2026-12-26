@@ -344,6 +344,47 @@ func TestANarrowResultNamesWhatIsLeft(t *testing.T) {
 	}
 }
 
+// A project whose name takes most of a narrow line has its steps on lines of
+// their own, with no word broken, and no line leaves the screen.
+func TestANarrowResultBreaksNoWordBesideALongName(t *testing.T) {
+	step := core.CloseStep{Project: "observability-platform-metrics-and-tracing-collector", Target: "home", Ref: homeStep.Ref}
+	for _, width := range []int{40, 60, 80} {
+		m := shutdownOver(t, shutdown{step: shutDone, whole: true, plan: []core.CloseStep{step}, walk: walk{cancelled: true}}, width, 20)
+		rows := ansi.Strip(shutRowsText(m))
+		if !strings.Contains(rows, "home (not reached)") {
+			t.Errorf("at %d columns:\n%s\nwant the step and why whole", width, rows)
+		}
+		for line := range strings.Lines(rows) {
+			if lipgloss.Width(strings.TrimRight(line, "\n")) > width {
+				t.Errorf("at %d columns the line %q is wider", width, line)
+			}
+		}
+	}
+}
+
+// A close that failed for each panel of a workspace with the same words says them
+// once, on the row of the step, and different words in one line.
+func TestAFailedCloseSaysItsReasonOnce(t *testing.T) {
+	gone := errors.New("hc terminal.kill: refused")
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{errors.Join(gone, gone), "hc terminal.kill: refused"},
+		{errors.Join(gone, errors.New("other"), gone), "hc terminal.kill: refused; other"},
+	} {
+		res := core.CloseResult{CloseStep: homeStep, Err: tc.err}
+		m := shutdownOver(t, shutdown{step: shutDone, project: "demo", plan: []core.CloseStep{homeStep}, closed: core.Closed{res}}, 160, 40)
+		p := ansi.Strip(m.shut.detail(m.surface()))
+		if !strings.Contains(p, "open      home      "+tc.want+"\n") || strings.Count(p, "terminal.kill") != 1 {
+			t.Errorf("pane = %q, want %q once, on the step's row", p, tc.want)
+		}
+		if row := closeRow(res); row.Note != tc.want {
+			t.Errorf("curtain's note = %q, want %q", row.Note, tc.want)
+		}
+	}
+}
+
 // A project folded to one row keeps the end of its name, which tells it from
 // the projects that share its start: cut to the line from its end, four
 // projects with a 43-letter prefix folded to four identical rows. What it

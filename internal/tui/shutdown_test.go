@@ -692,8 +692,8 @@ func TestConfirmLeavesOpenWhatTheRecheckCannotRead(t *testing.T) {
 	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "0 closed · 1 still open") {
 		t.Errorf("rows = %q, want the step left open", body)
 	}
-	if plan := pane(m); !strings.Contains(plan, "no server running") {
-		t.Errorf("pane = %q, want the reason the step was left", plan)
+	if plan := pane(m); !strings.Contains(plan, "left open: rt does not answer") || strings.Contains(plan, "no server running") {
+		t.Errorf("pane = %q, want the reason the step was left once, in words", plan)
 	}
 }
 

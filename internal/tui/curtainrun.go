@@ -439,7 +439,7 @@ func restoreKey(s core.RestoreStep) stepKey {
 func closeRow(r core.CloseResult) curtain.Row {
 	switch {
 	case r.Err != nil:
-		return curtain.Row{State: curtain.RowFailed, Note: r.Err.Error()}
+		return curtain.Row{State: curtain.RowFailed, Note: r.Note()}
 	case r.Open || r.Action.Leaves():
 		return curtain.Row{State: curtain.RowSkipped, Note: r.Note()}
 	}
