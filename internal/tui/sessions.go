@@ -170,23 +170,32 @@ type restoredMsg struct {
 	holds      []revier.ProjectName // the projects the session holds, in its order
 	restored   core.Restored
 	notReached int
+	returned   bool // the return home opened or raised current
 	back       error
 	err        error // why the restore started nothing
 }
 
-// endsOn is the project of projects the cursor ends on after the restore: the
-// one the session was left on, else the first one it holds, of those the
-// restore opened or found running, and of all it holds when there is none.
-func (msg restoredMsg) endsOn(projects []core.Project) (revier.ProjectName, bool) {
-	open := func(name revier.ProjectName) bool {
-		return slices.ContainsFunc(msg.restored, func(r core.RestoreResult) bool {
-			return r.Project == name && r.Err == nil && (r.Action == core.RestoreLaunch || r.Action == core.RestoreRunning)
-		})
-	}
+// opened reports a project the restore opened or found running.
+func (msg restoredMsg) opened(name revier.ProjectName) bool {
+	return msg.returned && name == msg.current || slices.ContainsFunc(msg.restored, func(r core.RestoreResult) bool {
+		return r.Project == name && r.Err == nil && (r.Action == core.RestoreLaunch || r.Action == core.RestoreRunning)
+	})
+}
+
+// endsOn is the project the cursor ends on after a restore: the one the
+// session was left on, else the first one it holds, of those that are open,
+// and of all it holds when none is. One that ran before a cancel is in no
+// step of the restore, so the last survey says that it is open.
+func (m Model) endsOn(msg restoredMsg) (revier.ProjectName, bool) {
 	names := slices.DeleteFunc(append([]revier.ProjectName{msg.current}, msg.holds...), func(name revier.ProjectName) bool {
-		_, ok := core.ProjectNamed(projects, name)
+		_, ok := m.project(name)
 		return !ok
 	})
+	open := func(name revier.ProjectName) bool {
+		return msg.opened(name) || slices.ContainsFunc(m.views, func(v revier.ProjectView) bool {
+			return v.Project.Name == name && m.core.RuntimeHolds(v)
+		})
+	}
 	if len(names) == 0 {
 		return "", false
 	}
@@ -276,12 +285,11 @@ func (m Model) saved(msg savedMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// restored takes a restore's answer, and ends on the project list whatever
-// it came to, with no query, the cursor on the project endsOn says, listed
-// whatever the filter says, and what did not open in the footer. Then it
-// raises the surface: each window the restore opened came up over it, so it
-// comes back once, at the end. The
-// raise follows the result rather than coming before it, so a slow host
+// restored takes a restore's answer, and ends on the list runRestore left up
+// whatever it came to, with the project list's cursor on the project endsOn
+// says, listed whatever the filter says, and what did not open in the footer.
+// Then it raises the surface: each window the restore opened came up over it,
+// so it comes back once, at the end. The raise follows the result rather than coming before it, so a slow host
 // holds neither the result nor the input. A dialog after an end with no
 // shutdown still held back goes: the user has acted on the sessions, and the
 // plain surface the restore ends on must not offer it after the fact. After a
@@ -296,10 +304,7 @@ func (m Model) restored(msg restoredMsg) (tea.Model, tea.Cmd) {
 	}
 	m.sched.restoreEnded()
 	w := m.sessions.walk
-	m.agents.shown, m.agents.keep = false, nil
-	m.toList()
-	m.endSearch()
-	if name, ok := msg.endsOn(m.projects); ok {
+	if name, ok := m.endsOn(msg); ok {
 		m.keepListed(name)
 		m.openOn(name)
 	}
@@ -517,10 +522,12 @@ func (sc *sessionsScreen) restore(sf surface) (tea.Cmd, error) {
 	w.curtain = newCurtain(sf.curtain, "restore", nil, nil)
 	sc.walk = w
 	run, argv := w.curtain, sf.curtain
+	returning := false
 	req := app.RestoreRequest{
 		Core: c, Session: s, Projects: projects, SurveyWait: hostWait,
 		Planned: func(plan []core.RestoreStep) { run.plan(restoreRows(plan)) },
 		Progress: func(p core.Progress) {
+			returning = returning || p.Phase == core.PhaseHome
 			run.take(p)
 			progress <- p
 		},
@@ -537,7 +544,7 @@ func (sc *sessionsScreen) restore(sf surface) (tea.Cmd, error) {
 		for i, p := range s.Projects {
 			holds[i] = p.Name
 		}
-		return restoredMsg{id: s.ID, name: s.Name, current: s.LeftOn(), holds: holds, restored: res.Restored, notReached: res.NotReached, back: res.Back, err: res.Err}
+		return restoredMsg{id: s.ID, name: s.Name, current: s.LeftOn(), holds: holds, restored: res.Restored, notReached: res.NotReached, returned: returning && res.Back == nil, back: res.Back, err: res.Err}
 	}
 	return tea.Batch(restoring, waitLedger(written), waitProgress(progress), waitCurtain(run)), nil
 }

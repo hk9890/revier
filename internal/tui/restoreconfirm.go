@@ -53,7 +53,8 @@ func (m Model) restoreHere(back screen) (tea.Model, tea.Cmd) {
 
 // runRestore is the restore of the session under the sessions screen's
 // cursor, on that screen, which shows the walk as it goes. from is the screen
-// the restore was asked from.
+// the restore was asked from. Under the walk stands the project list with no
+// query, from its start: an agent list that a pick opens meanwhile stays.
 func (m Model) runRestore(from screen) (tea.Model, tea.Cmd) {
 	if from == m.resume {
 		// One "start dialog: restore" as a restore the start dialog asked
@@ -64,6 +65,11 @@ func (m Model) runRestore(from screen) (tea.Model, tea.Cmd) {
 	m.screen = m.sessions
 	var cmd tea.Cmd
 	cmd, m.err = m.sessions.restore(m.surface())
+	if cmd != nil {
+		m.agents.shown, m.agents.keep = false, nil
+		m.toList()
+		m.endSearch()
+	}
 	return m, cmd
 }
 

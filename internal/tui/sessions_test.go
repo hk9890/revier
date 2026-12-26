@@ -369,6 +369,41 @@ func TestARestoreEndsOnTheProjectListWithNoQuery(t *testing.T) {
 	}
 }
 
+// A restore whose launch of the project the session was left on fails ends on
+// the project that did open, and on the one left when the return home opens it
+// after all.
+func TestARestoreWithAFailedLaunchEndsOnAnOpenProject(t *testing.T) {
+	for want, fails := range map[string]int{"project-00": 2, "project-01": 1} {
+		t.Run(want, func(t *testing.T) {
+			rt, _, c, projects := world(t, 3)
+			rt.OnOpen = func(r revier.Realization) {
+				rt.OpenErr = nil
+				if r.Name == "session:project-01" && fails > 0 {
+					fails--
+					rt.OpenErr = errors.New("refused")
+				}
+			}
+			root := emptyState(t)
+			if _, _, err := session.Save(root, session.Session{
+				Current: "project-01", At: time.Date(2026, 9, 15, 18, 10, 0, 0, time.Local),
+				Projects: []session.Project{homeOf("project-00"), homeOf("project-01")},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			m := resize(refreshed(t, c, projects, root), 150, 30)
+			m, _ = press(m, "alt+s")
+
+			m, cmd := restoreConfirmed(t, m)
+			m = run(m, cmd)
+
+			if fails != 0 {
+				t.Fatalf("%d launches of project-01 left to fail, want none", fails)
+			}
+			wantSelected(t, m, want, "the project that is open")
+		})
+	}
+}
+
 // Enter on a session restores at once while nothing is open here.
 func TestEnterRestoresAtOnceWhileNothingIsOpen(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
