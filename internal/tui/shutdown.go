@@ -980,7 +980,7 @@ func shortPlan(th theme.Theme, plan []core.CloseStep, w int) string {
 func shortRow(th theme.Theme, project revier.ProjectName, said string, w int, style lipgloss.Style) string {
 	name := string(project) + ": "
 	if lipgloss.Width(name) <= w/2 || lipgloss.Width(name+said) < w {
-		return " " + hang(th.ProjectName.Render(name), said, w-1, style)
+		return hang(" "+th.ProjectName.Render(name), said, w, style)
 	}
 	return " " + th.ProjectName.Render(elide(string(project), w-3)+":") + "\n" + hang(strings.Repeat(" ", planRestIndent), said, w-1, style)
 }

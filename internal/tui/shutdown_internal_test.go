@@ -590,3 +590,31 @@ func TestACloseOverAScrolledListAsksFromTheTop(t *testing.T) {
 		}
 	}
 }
+
+// With no pane, the steps of a project that wrap start under the first one, a
+// project whose name leaves them no column beside it included.
+func TestAWrappedShortPlanStartsUnderItsFirstStep(t *testing.T) {
+	var plan []core.CloseStep
+	for _, name := range []revier.TargetName{"a-target-with-a-long-name-one", "a-target-with-a-long-name-two"} {
+		plan = append(plan, core.CloseStep{Project: "longtargets", Target: name})
+	}
+	for _, project := range []revier.ProjectName{"longtargets", "observability-platform-metrics-and-tracing"} {
+		plan[0].Project, plan[1].Project = project, project
+		text := ansi.Strip(shortPlan(theme.Default(), plan, 38))
+		starts := map[int]bool{}
+		for line := range strings.Lines(text) {
+			line = strings.TrimSuffix(line, "\n")
+			if _, steps, named := strings.Cut(line, ": "); named {
+				starts[len(line)-len(steps)] = true
+			} else if !strings.HasSuffix(line, ":") {
+				starts[len(line)-len(strings.TrimLeft(line, " "))] = true
+			}
+			if lipgloss.Width(line) > 38 {
+				t.Errorf("line %q is wider than the list", line)
+			}
+		}
+		if lines := strings.Count(text, "\n"); len(starts) != 1 || lines < 2 {
+			t.Errorf("plan:\n%s\nwant its steps wrapped and in one column, they start in %v", text, starts)
+		}
+	}
+}
