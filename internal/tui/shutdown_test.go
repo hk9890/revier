@@ -190,7 +190,7 @@ func TestAltPOnABusyShutdownOpensThePauseOfTheSameScope(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m, rt := pauseWorld(t)
 			m = run(press(tc.to(m), "alt+q"))
-			if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 working · alt+p pauses them first") {
+			if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 working · alt+p pause first") {
 				t.Fatalf("rows = %q, want the pause offered", body)
 			}
 			if f := footer(m); !strings.Contains(f, "alt+p pause first") {
@@ -830,5 +830,14 @@ func TestAShutdownWhileTheRuntimeIsSilentClaimsNothing(t *testing.T) {
 	rt.SetInstancesErr(nil)
 	if s := oneLine(survey(m)); strings.Contains(s, "does not answer") || !strings.Contains(s, "Only its agents") {
 		t.Errorf("confirm once rt answers:\n%s\nwant its choices", s)
+	}
+}
+
+// The line over the choices promises no pause of an agent that the pause skips.
+func TestTheBusyLineOffersThePauseForAnyCount(t *testing.T) {
+	m, _ := pauseWorld(t, "agent busy", "agent ask")
+	m = run(press(m, "alt+q"))
+	if body := listColumn(m); !strings.Contains(body, "2 working · 1 needs you · alt+p pause first") {
+		t.Errorf("rows = %q, want the busy agents counted and the pause offered", body)
 	}
 }

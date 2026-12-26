@@ -890,7 +890,7 @@ func (s *shutdown) ends(sf surface) string {
 		}
 		line := styledWords(sf.theme.Attention, busyLine(busy))
 		if s.offersPause(sf, plan) {
-			line += " " + styledWords(sf.theme.Help, "· "+pauseKey+" pauses them first")
+			line += " " + styledWords(sf.theme.Help, "· "+pauseKey+" pause first")
 		}
 		return sayIn(sf.theme.Attention, line, sf.list) + "\n"
 	}

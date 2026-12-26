@@ -1215,7 +1215,7 @@ func choices(m tui.Model) []string {
 	for _, r := range rows(m) {
 		list, _, ok := strings.Cut(r, "│")
 		list = strings.Trim(list, " ▌")
-		if !ok || list == "" || strings.Contains(list, "pauses them first") {
+		if !ok || list == "" || strings.Contains(list, "alt+p pause first") {
 			continue
 		}
 		out = append(out, list)
