@@ -117,8 +117,8 @@ var termKeyAlias = map[string]string{
 // ParseTermChord is ParseChord for a key of a terminal, which has key names of
 // its own: one for a key the desktop has too gives that key, and any other is
 // taken by its shape, for the terminal to judge. A key on the double quote is
-// refused: kitty has no name for it, and reads the character as the start of a
-// quoted word where a map has a condition.
+// refused: kitty reads the character as the start of a quoted word where a map
+// has a condition, and the name quotedbl as a key few keyboard layouts have.
 func ParseTermChord(s string) (Chord, error) {
 	c, err := parseChord(s, keyShape.MatchString)
 	if err != nil {
