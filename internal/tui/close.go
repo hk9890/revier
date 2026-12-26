@@ -313,6 +313,7 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 	m.shut.row = m.shut.startRow()
 	if confirms(msg) {
 		m.screen = m.shut
+		m.body.SetYOffset(0)
 		return m, nil
 	}
 	return m.take(outcome{err: m.err, then: m.shut.run(m.surface(), false)}, nil)

@@ -114,6 +114,27 @@ func inViewOverMore(text string, offset, top, at, room int) int {
 	return min(offset, last)
 }
 
+// choiceShown reports line at of a text body scrolled to offset in view, off the
+// last line where that says more is below. Enter runs no choice out of view: a
+// press on one shows it.
+func choiceShown(text string, offset, at, room int) bool {
+	last := lastOffset(text, room)
+	if offset < last {
+		room--
+	}
+	return room <= 0 || min(offset, last) <= at && at < min(offset, last)+room
+}
+
+// choiceOffset is the first line in view of a body of choices with the cursor on
+// line at: offset where it shows that line, else the first that does from the top.
+func choiceOffset(text string, offset, at, room int) int {
+	last := lastOffset(text, room)
+	if choiceShown(text, offset, at, room) {
+		return min(offset, last)
+	}
+	return min(max(at+2-room, 0), last)
+}
+
 // lastOffset is the first line in view of a text body scrolled to its end.
 func lastOffset(text string, room int) int {
 	return max(strings.Count(text, "\n")+1-room, 0)

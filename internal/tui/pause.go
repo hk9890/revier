@@ -127,6 +127,10 @@ func (p *pauseScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case !p.asking && key.Matches(msg, sf.keys.Down) && p.offered(sf):
 		p.row, p.reading = min(p.row+1, pauseCancelRow), false
 	case !p.asking && key.Matches(msg, sf.keys.Enter):
+		if text := p.choices(sf); !choiceShown(text, sf.offset, p.list.first+p.row, sf.room) {
+			p.reading = false
+			return res, nil
+		}
 		return p.enter(sf)
 	default:
 		p.reading = true
@@ -231,8 +235,7 @@ func (p *pauseScreen) header(sf surface) header {
 func (p *pauseScreen) body(sf surface) bodyText {
 	text, offset := p.choices(sf), sf.offset
 	if !p.asking && !p.reading {
-		at := p.list.first + p.row
-		offset = inViewOverMore(text, offset, at, at, sf.room)
+		offset = choiceOffset(text, offset, p.list.first+p.row, sf.room)
 	}
 	return bodyText{text: text, offset: offset, more: true}
 }
@@ -241,10 +244,11 @@ func (p *pauseScreen) body(sf surface) bodyText {
 // puts the cursor on it. The second one of a double click is Enter, unless a
 // survey took the cursor off the choice since the first.
 func (p *pauseScreen) mouse(sf surface, at pointing) (outcome, tea.Cmd) {
-	p.reading = true
 	if at.over.kind != hoverChoice {
+		p.reading = true
 		return outcome{err: sf.err, scroll: at.wheel}, nil
 	}
+	p.reading = false
 	enter := at.twice && p.row == at.over.index
 	p.row = at.over.index
 	if enter {

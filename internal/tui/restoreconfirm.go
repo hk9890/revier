@@ -100,6 +100,10 @@ func (r *restoreConfirm) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Down):
 		r.row, r.reading = min(r.row+1, restoreCancelRow), false
 	case key.Matches(msg, sf.keys.Enter):
+		if !choiceShown(r.text(sf), sf.offset, r.row, sf.room) {
+			r.reading = false
+			return res, nil
+		}
 		res.then = restores{from: r.back}
 		if r.row == restoreCancelRow {
 			res.then = goes{to: r.back}
@@ -171,6 +175,15 @@ func (r *restoreConfirm) openNow(sf surface) string {
 // it first, and scrolls to it. Until the reader scrolls, the cursor's row is in
 // view.
 func (r *restoreConfirm) body(sf surface) bodyText {
+	text, offset := r.text(sf), sf.offset
+	if !r.reading {
+		offset = choiceOffset(text, offset, r.row, sf.room)
+	}
+	return bodyText{text: text, offset: offset, more: true}
+}
+
+// text is the whole of the body.
+func (r *restoreConfirm) text(sf surface) string {
 	th, w := sf.theme, sf.list
 	text := r.choices.draw(sf, "", []string{"Restore", "Cancel"}, r.row, -1) + "\n\n" +
 		sayIn(th.Meta, "Nothing closes: the projects open now that the session does not hold stay open.", w)
@@ -181,20 +194,17 @@ func (r *restoreConfirm) body(sf surface) bodyText {
 		}
 		text += "\n\n" + sayIn(style, sessionTitle(r.session()), w)
 	}
-	offset := sf.offset
-	if !r.reading {
-		offset = inViewOverMore(text, offset, r.row, r.row, sf.room)
-	}
-	return bodyText{text: text, offset: offset, more: true}
+	return text
 }
 
 // mouse is a click on a choice, which puts the cursor on it, and the second one
 // of a double click, which is Enter.
 func (r *restoreConfirm) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
-	r.reading = true
 	if p.over.kind != hoverChoice {
+		r.reading = true
 		return outcome{err: sf.err, scroll: p.wheel}, nil
 	}
+	r.reading = false
 	r.row = p.over.index
 	if !p.twice {
 		return outcome{err: sf.err}, nil

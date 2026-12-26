@@ -79,6 +79,7 @@ func (m *Model) openResume(sd state.ShutDown, raised bool) {
 // before a refresh puts the dialog up.
 func (m *Model) showResume(r resumeScreen, raised bool) {
 	*m.resume, m.screen = r, m.resume
+	m.body.SetYOffset(0)
 	heldBack := !raised && !m.restoreRan && r.at.Before(m.errAt)
 	if m.err == m.restoreErr && !heldBack {
 		m.err = nil
@@ -208,13 +209,14 @@ func (r *resumeScreen) header(sf surface) header {
 	return header{title: title, subtitle: " " + sf.theme.Meta.Render(r.when(sf))}
 }
 
-// body is the dialog's choices.
+// body is the dialog's choices, with the cursor's in view on a short terminal.
 func (r *resumeScreen) body(sf surface) bodyText {
 	var labels []string
 	for _, row := range r.rows() {
 		labels = append(labels, row.label)
 	}
-	return bodyText{text: r.choices.draw(sf, "", labels, r.row, -1)}
+	text := r.choices.draw(sf, "", labels, r.row, -1)
+	return bodyText{text: text, offset: choiceOffset(text, sf.offset, r.row, sf.room), more: true}
 }
 
 // mouse is a click on a choice, which puts the cursor on it, and the second one

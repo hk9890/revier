@@ -323,6 +323,10 @@ func TestANarrowPauseConfirmScrolls(t *testing.T) {
 
 	// The plan stays while the pause runs, and scrolls too.
 	m, asks := press(resize(m, 80, 14), "enter")
+	if asks != nil || !strings.Contains(strings.Join(rows(m), "\n"), "Pause demo") {
+		t.Fatalf("rows = %q after Enter on a choice scrolled away, want it shown and nothing asked", rows(m))
+	}
+	m, asks = press(m, "enter")
 	if asks == nil || !strings.Contains(footer(m), "pgup/pgdown") {
 		t.Fatalf("footer = %q while the pause runs, want the page keys", footer(m))
 	}

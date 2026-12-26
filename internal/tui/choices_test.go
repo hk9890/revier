@@ -182,3 +182,38 @@ func TestTheMoreLineOverAChoiceTakesNoClick(t *testing.T) {
 		m, _ = press(m, "esc")
 	}
 }
+
+// The choice that Enter runs is in view: a clicked one stays so on a terminal made
+// shorter, and where the reader scrolled it away the first Enter shows it and runs
+// nothing.
+func TestEnterRunsNoChoiceOutOfView(t *testing.T) {
+	shown := func(m tui.Model) bool { return strings.Contains(screen(m), "▌") }
+	for _, tc := range choiceScreens {
+		t.Run(tc.name, func(t *testing.T) {
+			m := tc.open(t, 80, 20)
+			last := tc.choice
+			if tc.name == "start dialog" {
+				last = "Not now"
+			}
+			x, y := choiceCell(t, m, last)
+			m = clickAt(m, x, y)
+			for h := 19; h >= 7; h-- {
+				if m = resize(m, 80, h); !shown(m) || !strings.Contains(cursorOn(m), last) {
+					t.Fatalf("at 80x%d the clicked choice is out of view:\n%s", h, screen(m))
+				}
+			}
+
+			m = resize(tc.open(t, 80, 8), 80, 8)
+			for range 4 {
+				m, _ = press(m, "pgdown")
+			}
+			if shown(m) {
+				return // every line of the screen is a choice's
+			}
+			m, cmd := press(m, "enter")
+			if cmd != nil || !shown(m) {
+				t.Errorf("Enter on a choice out of view ran something, or left it out of view:\n%s", screen(m))
+			}
+		})
+	}
+}

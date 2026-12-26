@@ -350,7 +350,9 @@ kitty, and GNOME with the Window Control extension. See
 
 ## Screens
 
-Each screen takes the place of the list. Esc goes back one step. When the text
+Each screen takes the place of the list. Esc goes back one step. When you
+scrolled the choice of a question out of view, the first Enter shows it again
+and runs nothing. When the text
 of the config, project or help screen, or of an opened log line, does not fit,
 the line above the footer says `↓ more`.
 

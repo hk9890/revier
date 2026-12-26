@@ -186,6 +186,7 @@ func (m Model) openShut(s shutdown) (tea.Model, tea.Cmd) {
 	s.back = m.screen
 	*m.shut = s
 	m.screen = m.shut
+	m.body.SetYOffset(0)
 	return m, m.shut.survey(m.core, m.projects)
 }
 
@@ -362,6 +363,10 @@ func (s *shutdown) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Down):
 		s.move(1)
 	case key.Matches(msg, sf.keys.Enter):
+		if text, at := s.text(sf); s.rows() > 0 && !choiceShown(text, sf.offset, at, sf.room) {
+			s.reading = false
+			return res, nil
+		}
 		return s.enter(sf), nil
 	case key.Matches(msg, sf.keys.Pause) && s.offersPause(sf, s.plan):
 		s.declined()
@@ -675,6 +680,7 @@ func (m Model) shutDown(msg shutdownMsg) (tea.Model, tea.Cmd) {
 		m.err = errors.New("an agent turned busy since the plan was shown; nothing closed")
 		s.asksAgain(msg.recheck)
 		m.screen = m.shut
+		m.body.SetYOffset(0)
 		return m, s.walk.curtain.finish(m.core, curtain.End{Title: "Shutdown stopped", Summary: m.err.Error()}, m.curtainLift, s.walk.curtain.back(m.core, m.popup))
 	}
 	if s.one {
@@ -806,7 +812,7 @@ func (s *shutdown) body(sf surface) bodyText {
 	text, at := s.text(sf)
 	offset := sf.offset
 	if !s.reading {
-		offset = max(at+2-sf.room, 0)
+		offset = choiceOffset(text, offset, at, sf.room)
 	}
 	return bodyText{text: text, offset: offset, more: true}
 }
@@ -822,7 +828,6 @@ func (s *shutdown) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	}
 	enter := p.twice && s.row == p.over.index
 	s.move(p.over.index - s.row)
-	s.reading = true
 	if enter {
 		return s.enter(sf), nil
 	}
