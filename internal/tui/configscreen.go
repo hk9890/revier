@@ -487,7 +487,7 @@ func (cs *configScreen) header(sf surface) header {
 		unruled:  true,
 	}
 	if cs.drop != nil {
-		h.asks = dropLine(sf.theme, string(cs.drop.name), sf.foot, "delete target %q from every project?", "delete %q from every project?", "delete %q?")
+		h.asks = dropLine(sf.theme, string(cs.drop.name), sf.foot, "delete target %q from every project?", "delete %q from every project?", "delete %q everywhere?", "delete %q?")
 	}
 	return h
 }

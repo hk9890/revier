@@ -32,6 +32,16 @@ func TestADeleteQuestionKeepsItsAnswers(t *testing.T) {
 	}
 }
 
+// The question about a shared target says that it is about every project while its
+// name leaves a word for that.
+func TestADeleteOfASharedTargetSaysEverywhere(t *testing.T) {
+	onConfig := configScreen{drop: &dropQuestion{name: "a-shared-target"}}
+	got := ansi.Strip(onConfig.header(surface{theme: theme.Default(), foot: 60, list: 60}).asks)
+	if !strings.Contains(got, `delete "a-shared-target" everywhere?`) {
+		t.Errorf("question = %q, want the name whole and everywhere", got)
+	}
+}
+
 // The words of a delete question give way before the name it asks about, on
 // both settings screens: a short name is whole at 60 columns, and is cut and not
 // gone at 40.
