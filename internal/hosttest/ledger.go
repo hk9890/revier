@@ -39,6 +39,8 @@ type FakeLedger struct {
 	PopupHidden bool
 	// Waited makes HoldPress report a press that waited for another.
 	Waited bool
+	// Filling is the path Cloning reports a clone of.
+	Filling string
 	// HoldErr makes HoldPress fail, as a press whose context ends while
 	// another press holds the lock.
 	HoldErr error
@@ -100,6 +102,16 @@ func (l *FakeLedger) HoldPopup(ctx context.Context) (func(), error) {
 // TryTabClose takes no lock.
 func (l *FakeLedger) TryTabClose(revier.ProjectName) (func(), bool) {
 	return func() {}, true
+}
+
+// HoldClone takes no lock.
+func (l *FakeLedger) HoldClone(context.Context, string) (func(bool), bool, error) {
+	return func(bool) {}, false, nil
+}
+
+// Cloning reports Filling.
+func (l *FakeLedger) Cloning(path string) bool {
+	return l.Filling != "" && path == l.Filling
 }
 
 func (l *FakeLedger) Record(e revier.Event) {

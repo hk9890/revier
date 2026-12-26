@@ -145,6 +145,23 @@ For a project on another machine, put `--on <machine>` in front, as in
 `revier --on workstation agent wait shop`
 ([Work on another machine](machines.md)).
 
+## Let one agent lead others
+
+An agent in any project can start agents in your other projects, give them
+their tasks and read their answers. Tell it to use revier, name the projects,
+and say what each agent does:
+
+```text
+Use revier. Start an agent in shop, docs and api, and let each one update the
+linter and open a pull request. Tell me when one needs me, and close the agents
+that are done.
+```
+
+The agents run in tabs of their own, and nothing takes your focus. You find them
+in the agent list, and you can type to each one. When an agent asks something,
+you answer it: the agent that leads tells you which one it is. It closes only
+agents that it started. It learns the commands from `revier guide`.
+
 ## Open more agent and shell tabs
 
 `revier agent new` adds a tab to an open workspace, with the project's agent
@@ -168,11 +185,30 @@ panel of its layout. With a name, the tab's agent panel runs that
 
 Without `-p` or `--panel`, the project is the one `--dir` is in, or without
 `--dir` the one the current directory is in. A directory in no project is an
-error. The workspace must be open already. With `--panel`, a window that is
-no project's workspace gets a plain shell tab beside it, nothing if you set
+error. The workspace must be open already, unless you give `--no-focus`. With
+`--panel`, a window that is no project's workspace gets a plain shell tab beside it, nothing if you set
 [`outside`](configuration.md#terminal) to `none`, or with `agent` a tab of
 the agent. To bind these commands to a
 kitty key, see [kitty](integrations/kitty.md).
+
+### Start an agent in a project that is not open
+
+With `--no-focus`, a script or an agent can start an agent in any project whose
+directory is on this machine or whose file has a
+[`git_url`](configuration.md#project-file):
+
+```bash
+revier agent new -p shop --no-focus   # prints the address, and that shop:home was not open
+```
+
+The workspace starts with no window, and nothing takes the focus. The new agent
+is in a tab of its own, beside the tabs and the agent the workspace always opens
+with. Your next press on the project, or `revier open shop`, opens the window.
+`revier shutdown shop` ends it, as any open project.
+
+A missing directory is cloned first. That can take minutes, so run the command in
+the background from a script. For a repository that needs a password, set up a
+credential helper or an ssh agent.
 
 ## End an agent
 
@@ -187,7 +223,7 @@ revier agent close shop:home:7          # prints: closed the tab
 An agent in a tab the workspace declares, in its `tabs` or by a target with
 `inside`, closes as its panel alone, and the shell there stays. The command prints
 which of the two it did. It refuses while an agent in what it closes, any
-agent of that tab, is `working` or `blocked`, unless you give
+agent of that tab, is `working`, `blocked` or `unknown`, unless you give
 `--force`. It saves no session.
 
 ## Resume an agent

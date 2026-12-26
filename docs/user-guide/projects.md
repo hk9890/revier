@@ -227,6 +227,15 @@ on the project revier acted on last.
 A session records names, not windows. A restore reads the project files as
 they are now, leaves open targets as they are, and steps over a project or
 target that is gone. The restore says how many agents it skipped, and why.
+A project that runs already keeps its agents, also when an agent
+[started it with no window](agents.md#start-an-agent-in-a-project-that-is-not-open)
+after your shutdown. The plan you confirm in the TUI, and
+`revier session restore`, then name each saved conversation that is not
+resumed; the result in the TUI only counts them. Where the restore cannot read
+the conversation of every agent there, it says that an agent may hold the saved
+one: look at those agents first. To continue one, run
+`revier agent new -p shop --resume <conversation>`, with `--dir` when it worked
+in another directory than the project's.
 A window, such as an editor, is not saved and not reopened: the application
 keeps its own windows, and the target's key raises the window or launches the
 application.
@@ -297,10 +306,15 @@ you open first ends that offer. A full shutdown is not remembered when:
 - you opened something while it ran;
 - you stopped it before its last step, or while something it closed had not
   gone;
-- a second copy of a closed workspace is still open after it.
+- a second copy of a closed workspace is still open after it, unless an agent
+  started that copy with no window while the shutdown ran.
 
 One you stopped before it saved the session leaves an earlier full shutdown
-remembered.
+remembered. So does one that closes only projects that agents started with no
+window since then, and that you did not go to: revier offers the earlier session,
+and saves the later one as `project closed`. An end without a shutdown that you
+answered with Not now stays offered in the same way. An earlier shutdown with
+`--no-session-save` has nothing to offer, so the later one takes its place.
 
 A shutdown waits for what it closed to go. When something failed, stayed
 open or was left by a cancel, it exits `1`, so `revier shutdown && poweroff`

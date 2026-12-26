@@ -173,6 +173,15 @@ func TestTheGuideNamesOnlyCommandsAndFlagsThatExist(t *testing.T) {
 	}
 }
 
+// The revier plugin lets an agent run a close with nothing after the address, so
+// the guide shows no other.
+func TestTheGuideClosesAnAgentWithTheAddressAlone(t *testing.T) {
+	closes := regexp.MustCompile(`revier agent close.*`).FindAllString(guide, -1)
+	if !slices.Equal(closes, []string{"revier agent close <agent>"}) {
+		t.Errorf("the guide closes with %q, want the address alone, once", closes)
+	}
+}
+
 // Each command of the index has its usage behind --help.
 func TestEveryCommandOfTheIndexHasItsUsage(t *testing.T) {
 	for _, m := range regexp.MustCompile(`(?m)^  revier ([a-z]+)`).FindAllStringSubmatch(usage, -1) {

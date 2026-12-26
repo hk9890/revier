@@ -76,6 +76,11 @@ type CloseStep struct {
 	// about that instance.
 	Unread string
 
+	// RefusesUnknown counts an agent whose status is unknown as busy: the
+	// close of an agent a script asks for sets it, as nobody looked at what the
+	// agent shows.
+	RefusesUnknown bool
+
 	// Whole marks a target's step of a full close of its project, the one
 	// close after which no instance of that target's rule should be left.
 	Whole bool
@@ -115,10 +120,10 @@ func (s CloseStep) Name() string {
 }
 
 // Busy reports an agent of the step that is working or waiting for an answer:
-// closing it loses the turn it is in.
+// closing it loses the turn it is in. RefusesUnknown adds one that may be.
 func (s CloseStep) Busy() bool { return len(s.BusyAgents()) > 0 }
 
-// BusyAgents are the step's agents that work or wait for an answer. A step
+// BusyAgents are the step's agents that Busy reports. A step
 // the recheck could not read has none: its Agents are the ones the plan was
 // drawn with, and closing nothing ends nobody's turn. That refusal is the
 // step's alone, so the stale reading must not refuse the whole plan.
@@ -128,8 +133,13 @@ func (s CloseStep) BusyAgents() []revier.AgentView {
 	}
 	var out []revier.AgentView
 	for _, a := range s.Agents {
-		if a.State.Status == revier.StatusWorking || a.State.Status == revier.StatusBlocked {
+		switch a.State.Status {
+		case revier.StatusWorking, revier.StatusBlocked:
 			out = append(out, a)
+		case revier.StatusUnknown:
+			if s.RefusesUnknown {
+				out = append(out, a)
+			}
 		}
 	}
 	return out
@@ -627,11 +637,11 @@ const RecheckBudget = 30 * time.Second
 // ShutdownOpts is what a close needs beyond its plan: whether a busy agent
 // is closed anyway, and the survey that reads the plan's agents again.
 type ShutdownOpts struct {
-	// Force closes a step whose agent works or waits for an answer. It is
-	// what `--force` sets, what a confirm means in a surface that named the
-	// busy agents before it asked, and what the close of a tab by its key
-	// always sets (decisions/0229). It says not to refuse and nothing else: the recheck still runs, and what it reads is
-	// still what closes, is saved and is ordered.
+	// Force closes a step that is Busy. It is what `--force` sets, what a
+	// confirm means in a surface that named the busy agents before it asked,
+	// and what the close of a tab by its key always sets (decisions/0229). It
+	// says not to refuse and nothing else: the recheck still runs, and what it
+	// reads is still what closes, is saved and is ordered.
 	Force bool
 
 	// Projects are what the recheck surveys. With none there is nothing to
@@ -664,8 +674,7 @@ func (o ShutdownOpts) report(p Progress) {
 	}
 }
 
-// ErrAgentBusy is a close refused because a step would end an agent that
-// works or waits for an answer. Nothing closed.
+// ErrAgentBusy is a close refused because a step is Busy. Nothing closed.
 var ErrAgentBusy = errors.New("an agent is busy")
 
 // BusyRefusal is ErrAgentBusy with the plan as the recheck read it, so a
@@ -1037,9 +1046,13 @@ func (c *Core) leftOpen(ctx context.Context, r Report, walked Closed, projects [
 			// matches and no step of the plan names: its project, target and
 			// ref.
 			slog.Warn("shutdown: instance left open", "project", s.Project, "target", s.Target, "ref", inst.Ref)
+			open := "still open: another instance, " + inst.Ref.ID
+			if _, unreached := c.state().UnreachedSince(inst.Ref); unreached {
+				open = "still open: an agent started it meanwhile"
+			}
 			out = append(out, CloseResult{CloseStep: CloseStep{
 				Project: s.Project, Target: s.Target, Ref: inst.Ref,
-				Action: CloseUnplanned, Unread: "still open: another instance, " + inst.Ref.ID,
+				Action: CloseUnplanned, Unread: open,
 			}})
 		}
 	}

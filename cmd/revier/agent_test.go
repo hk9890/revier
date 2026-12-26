@@ -120,9 +120,10 @@ func TestAgentCloseInTheWorkspacesOwnTabClosesTheAgentPanelAlone(t *testing.T) {
 	}
 }
 
-// A busy agent is refused and nothing closes; --force closes it.
+// A busy agent is refused and nothing closes, and so is one whose status is
+// unknown, which may be busy; --force closes it.
 func TestAgentCloseRefusesABusyAgentUnlessForced(t *testing.T) {
-	for _, status := range []revier.Status{revier.StatusWorking, revier.StatusBlocked} {
+	for _, status := range []revier.Status{revier.StatusWorking, revier.StatusBlocked, revier.StatusUnknown} {
 		a, rt := agentDesktop(t, status)
 
 		out, err := closeAgent(a, "demo:home:3", false)
@@ -139,6 +140,17 @@ func TestAgentCloseRefusesABusyAgentUnlessForced(t *testing.T) {
 		if !slices.Equal(rt.ClosedPanels, []revier.PanelID{"3", "4"}) {
 			t.Errorf("%s: forced: panels closed = %v, want the agent's tab", status, rt.ClosedPanels)
 		}
+	}
+}
+
+// The refusal of an agent whose status is unknown says how to find out what the
+// agent does.
+func TestAgentCloseOfAnUnknownAgentSaysToReadItsScreen(t *testing.T) {
+	a, _ := agentDesktop(t, revier.StatusUnknown)
+
+	_, err := closeAgent(a, "demo:home:3", false)
+	if err == nil || !strings.Contains(err.Error(), "claude unknown") || !strings.Contains(err.Error(), "revier agent read <agent> --screen") {
+		t.Errorf("err = %v, want the status, and the command that shows the screen", err)
 	}
 }
 

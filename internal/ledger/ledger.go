@@ -1,6 +1,6 @@
-// Package ledger is the state file, the event file, the state record and the
-// press locks, one per project and one of the popup, as the core uses them: the
-// one implementation of core.Ledger outside a test.
+// Package ledger is the state file, the event file, the state record, the press
+// locks, one per project and one of the popup, the tab close locks and the clone
+// locks, as the core uses them: the one implementation of core.Ledger outside a test.
 //
 // It is the one caller of state.Load and state.Update outside a test, so
 // every state write takes the state lock in File.Update, and File.Update
@@ -10,6 +10,7 @@ package ledger
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -216,6 +217,51 @@ func (f File) TryTabClose(p revier.ProjectName) (release func(), ok bool) {
 	return func() { fsutil.Unlock(lock) }, true
 }
 
+// HoldClone takes the lock of a clone into path, a flock on one file per path
+// under the root, so a crash releases it. It waits for another clone to release
+// it, and returns an error only when ctx ends first.
+//
+// The file has text from here to a release that is done, so the next holder
+// finds it after a clone that failed, and after a revier that ended while its
+// git still ran.
+//
+// A lock file that cannot be opened or locked must not cost the clone, so the
+// clone runs unguarded. One that cannot be written still locks, and the next
+// holder is not told. Both write "clone lock" with root, path and err through
+// logging.Repeat, once per path, and the first lock that is whole after it writes
+// "clone lock: recovered" with root and path.
+func (f File) HoldClone(ctx context.Context, path string) (release func(done bool), unfinished bool, err error) {
+	lock, _, err := fsutil.Lock(ctx, f.cloneLock(path), 0o644)
+	if cause := ctx.Err(); cause != nil && errors.Is(err, cause) {
+		return nil, false, fmt.Errorf("%s: another clone holds its lock: %w", path, cause)
+	}
+	if err != nil {
+		logging.Repeat("clone lock:"+path, "clone lock", err, "root", f.Root, "path", path)
+		return func(bool) {}, false, nil
+	}
+	if info, err := lock.Stat(); err == nil {
+		unfinished = info.Size() > 0
+	}
+	_, err = lock.WriteAt([]byte("unfinished\n"), 0)
+	logging.Repeat("clone lock:"+path, "clone lock", err, "root", f.Root, "path", path)
+	return func(done bool) {
+		if done {
+			_ = lock.Truncate(0)
+		}
+		fsutil.Unlock(lock)
+	}, unfinished, nil
+}
+
+// Cloning reports whether a clone holds path's lock. One that runs unguarded is
+// not seen.
+func (f File) Cloning(path string) bool { return fsutil.Locked(f.cloneLock(path)) }
+
+// cloneLock names path's lock file by a digest: a path can be longer than a
+// file name.
+func (f File) cloneLock(path string) string {
+	return filepath.Join(f.Root, "clone-locks", fmt.Sprintf("%x.lock", sha256.Sum256([]byte(filepath.Clean(path)))))
+}
+
 // Update applies a change to the state on disk and returns the state after
 // it. apply reports whether it changed anything; it runs under the lock, so
 // it does no I/O. A change that could not be started changed nothing, and
@@ -262,9 +308,11 @@ func (f File) Update(apply func(*state.State) bool) *state.State {
 // it, a second one that sets it over the first, and each open that ends it.
 //
 // "shutdown state set" carries at and the session the shutdown saved, empty
-// when it made no save; a full shutdown writes the record after its save.
+// when it made no save; a full shutdown writes the record after its save, and
+// none when it keeps an earlier one (app.Close).
 // "shutdown state cleared" carries set_at, the at of the record that ended:
-// something opened, a restore started, the start dialog started fresh, or a
+// something opened, the person reached a workspace an agent had started, a
+// restore started, the start dialog started fresh, or a
 // cancel or a second ctrl+c took the record back because its shutdown left a
 // step not reached.
 func logShutDown(before, after *state.ShutDown) {

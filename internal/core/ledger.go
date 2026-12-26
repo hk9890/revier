@@ -42,6 +42,14 @@ type Ledger interface {
 	// TryTabClose takes the project's tab close lock without a wait, and
 	// reports false when another close of a tab of the project holds it.
 	TryTabClose(p revier.ProjectName) (release func(), ok bool)
+	// HoldClone waits for the lock of a clone into path and returns its
+	// release. A clone holds it until path is ready to start in, and tells the
+	// release whether it is done with path. unfinished reports that the holder
+	// before was not, or ended without a release. It fails only when ctx ends
+	// first.
+	HoldClone(ctx context.Context, path string) (release func(done bool), unfinished bool, err error)
+	// Cloning reports, without a wait, whether a clone holds path's lock.
+	Cloning(path string) bool
 	// Record appends one event.
 	Record(e revier.Event)
 	// Note appends one line to the state record: what an operation did,
@@ -173,13 +181,14 @@ func logReplacedLaunch(replaced *state.Launch, p revier.ProjectName, t revier.Ta
 // settle is one pass of Settle over st. say takes the log line of a dropped
 // binding, of a claim or of an expiry.
 func (c *Core) settle(st *state.State, r Report, prev []revier.Instance, surveyed bool, projects []Project, now time.Time, say func(msg string, args ...any)) bool {
+	marked := len(st.Unreached)
 	dropped := st.Prune(r.Hosts, r.Instances, r.before)
 	for _, d := range dropped {
 		// Logs "binding dropped" for each ref the survey found gone, with
 		// project, target and ref (state.Dropped).
 		say("binding dropped", "project", d.Project, "target", d.Target, "ref", d.Ref)
 	}
-	changed := c.claimLate(st, r, projects, now, say) || len(dropped) > 0
+	changed := c.claimLate(st, r, projects, now, say) || len(dropped) > 0 || len(st.Unreached) != marked
 	l := st.Launch
 	if !surveyed || l == nil {
 		return changed

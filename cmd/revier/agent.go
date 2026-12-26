@@ -10,10 +10,12 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	usecase "github.com/hk9890/revier/internal/app"
+	"github.com/hk9890/revier/internal/checkout"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/internal/plain"
@@ -54,9 +56,11 @@ usage:
   --dir      start the agent and its shell here, not in the project;
              without --dir, --panel starts them in the project too,
              not in the panel's directory
-  --no-focus leave the focus where it is, and print the new agent's address
+  --no-focus leave the focus where it is, and print the new agent's address;
+             start a workspace that is not open, with no window, and
+             clone a missing checkout
   --force    with close, close an agent that is working or waiting for an
-             answer
+             answer, or whose status is unknown
 
 new opens a tab in an open workspace: the project's agent panel and its
 shell, the tab a restore adds for an agent opened beside the workspace. With
@@ -68,6 +72,13 @@ is an error, which exits 3. It goes to the new agent and raises its window;
 with --no-focus it does neither, and prints the address a script reaches the
 agent by, which names an agent once the harness in the tab has started. The
 workspace's window, when it does not have the focus, still shows the new tab.
+A workspace that is not open is refused without --no-focus. With it, the
+workspace starts with no window, with the tabs and the agent of its layout
+beside the new agent, and a line on stderr says so; the next revier open shows
+it. A missing checkout is cloned first, from the git_url of the project file:
+that can take minutes, and git's output goes to stderr. git cannot ask for a
+password or a host key there, and the command fails where it would: revier open
+in a terminal lets it ask. A clone that another revier runs is waited for.
 With --panel in a window that is no project's open workspace, it opens what
 [terminal] outside says: a plain shell tab beside the window, the agent in
 the window's directory, or nothing. An agent that cannot be focused is ended
@@ -87,8 +98,9 @@ agent with it; in a tab the workspace declares, the agent's panel closes
 alone.
 It prints which of the two it did. Unless --force is given, it refuses while
 an agent in what it closes, the tab's other agents included, is working or
-waiting for an answer. It refuses a panel that runs no agent, and saves no
-session.
+waiting for an answer, or has the status unknown, since it may be doing
+either: look at it with revier agent read <agent> --screen. It refuses a panel
+that runs no agent, and saves no session.
 
 wait prints the status it ended on, and with --json the id of the
 conversation the agent holds as well: how a script learns it for an agent
@@ -499,11 +511,12 @@ func cmdAgentFocus(out io.Writer, args []string) error {
 }
 
 // cmdAgentClose ends one agent by closing its panel, as del on its row in the
-// TUI does: through app.Close, without a session save, and
-// refused while the agent works or waits for an answer unless forced.
+// TUI does: through app.Close, without a session save. Unless forced, it is
+// refused while the agent works, waits for an answer or is unknown; del takes
+// an unknown one.
 func cmdAgentClose(out io.Writer, args []string) error {
 	fs := flag.NewFlagSet("agent close", flag.ContinueOnError)
-	force := fs.Bool("force", false, "close the agent while it works or waits for an answer")
+	force := fs.Bool("force", false, "close the agent while it works, waits for an answer or is unknown")
 	pos, err := parseArgs(fs, args)
 	if err != nil {
 		return err
@@ -550,6 +563,7 @@ func (a *app) closeAgent(ctx context.Context, address string, force bool) error 
 		}
 		return fmt.Errorf("%s: %w; nothing closed", address, core.ErrAgentGone)
 	}
+	plan[0].RefusesUnknown = true
 	if busy := core.Busy(plan); len(busy) > 0 && !force {
 		return busyAgent(address, busy)
 	}
@@ -573,14 +587,20 @@ func (a *app) closeAgent(ctx context.Context, address string, force bool) error 
 	return nil
 }
 
-// busyAgent refuses the close of an agent that works or waits for an answer.
+// busyAgent refuses the close of an agent that works or waits for an answer, or
+// that may, as its status is unknown.
 func busyAgent(address string, busy []core.CloseStep) error {
-	return fmt.Errorf("%s: %s; nothing closed. use --force to close it anyway", address, busyNote(busy[0].BusyAgents()))
+	agents, look := busy[0].BusyAgents(), ""
+	if slices.ContainsFunc(agents, func(a revier.AgentView) bool { return a.State.Status == revier.StatusUnknown }) {
+		look = "an unknown agent may be working: see what it shows with revier agent read <agent> --screen. "
+	}
+	return fmt.Errorf("%s: %s; nothing closed. %suse --force to close it anyway", address, busyNote(agents), look)
 }
 
 // cmdAgentNew adds an agent tab to an open workspace. It is what the kitty
 // hotkey runs, so it prints nothing on success: there is no terminal to read
-// it in. With --no-focus the caller is a script, and reads the address.
+// it in. With --no-focus the caller is a script, and reads the address; the
+// workspace then starts where it is not open.
 func cmdAgentNew(out io.Writer, args []string) error {
 	fs := flag.NewFlagSet("agent new", flag.ContinueOnError)
 	project := projectFlag(fs)
@@ -628,16 +648,24 @@ func cmdAgentNew(out io.Writer, args []string) error {
 // agentTab opens an agent tab, started as r says, where the core places it.
 // With noFocus, it leaves the focus where it is and prints the address the new
 // agent answers to: the caller is a script, which has nothing else to find it
-// by. A --panel no workspace holds resumes nothing, and says so.
+// by. A checkout it had to clone and a workspace it had to start are named on
+// stderr. A --panel no workspace holds resumes nothing, and says so.
 func (a *app) agentTab(ctx context.Context, project, panel, dir string, r core.Resume, noFocus bool) error {
 	req, err := tabRequest(revier.PanelAgent, project, panel, dir)
 	if err != nil {
 		return err
 	}
 	req.Resume, req.NoFocus, req.Outside = r, noFocus, a.cfg.OutsideKey(r.Agent)
-	placed, err := a.core.PlaceTab(ctx, a.projects, req)
+	var placed core.PlacedTab
+	err = a.onCheckout(ctx, checkout.Unattended{Writer: os.Stderr}, func(ctx context.Context) (err error) {
+		placed, err = a.core.PlaceTab(ctx, a.projects, req)
+		return err
+	})
 	if placed.Address != "" {
 		_, _ = fmt.Fprintln(a.out, placed.Address)
+	}
+	if placed.Started != "" {
+		fmt.Fprintf(os.Stderr, "revier: %s was not open: started with no window\n", placed.Started)
 	}
 	if err != nil || r.Session == "" {
 		return err

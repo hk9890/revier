@@ -15,23 +15,8 @@ import (
 
 	"github.com/hk9890/revier/internal/adapter/hc"
 	"github.com/hk9890/revier/internal/session"
-	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/pkg/revier"
 )
-
-// agentStatus makes the fake claude list every agent pane in the status, on
-// the filed conversation abc-123.
-func agentStatus(t *testing.T, status string) {
-	t.Helper()
-	fileConversation(t, "abc-123")
-	running(t, "work", "claude")
-	for _, pid := range agentPanes(t) {
-		body := `{"pid": ` + pid + `, "kind": "interactive", "sessionId": "abc-123", "status": "` + status + `"}`
-		if err := os.WriteFile(filepath.Join(sessionsDir, pid+".json"), []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
 
 func savedSessions(t *testing.T) []session.Session {
 	t.Helper()
@@ -40,16 +25,6 @@ func savedSessions(t *testing.T) []session.Session {
 		t.Fatal(err)
 	}
 	return all
-}
-
-// shutDownOnRecord is the full shutdown the state records, nil with none.
-func shutDownOnRecord(t *testing.T) *state.ShutDown {
-	t.Helper()
-	st, err := state.Load(filepath.Join(os.Getenv("REVIER_CONFIG_HOME"), "state"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return st.ShutDown
 }
 
 // A shutdown saves what is open, closes all of it, and records that revier

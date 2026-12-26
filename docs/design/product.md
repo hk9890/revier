@@ -31,14 +31,19 @@ territory. revier is how you walk it.
 A target is reached one way: **run-or-raise it, revier's or its command's; a
 second press returns to the project's home.** Opening a project is
 run-or-raise on its home target. Pressing the editor key is run-or-raise on its
-editor target. There is no second mechanism for a target. A command target
+editor target. There is no second mechanism for a person to reach a target. An
+agent or a script that asks for an agent in a project that is not open runs the
+workspace and shows it nowhere (decisions/0234): that reaches no target, and the
+person's next press does. A command target
 hands the run-or-raise to a command the user writes, for a thing that shows in
 a window shared with other projects; revier keeps the key, the project and the
 second press.
 
 An agent tab or a shell tab is not a target. It is a launcher: each press opens
 one more beside the open workspace, because another agent on the same project
-is what the press asks for.
+is what the press asks for. A script's agent is one more in the same way, also
+where the script had to start the workspace: the agent of the layout stays the
+person's.
 
 ## A target is logical; its realization is not
 
@@ -121,10 +126,11 @@ and a key pressed over it is never kept for this one.
 
 A shutdown is the moment before a restart, so it saves the session first. It
 refuses while an agent works or waits for an answer, because that agent would
-lose its turn. The guard sits in the close path, so every way to close
-passes it. The terminal's key that closes a tab is the exception: it never
-refuses (decisions/0229). A close gives each program a moment to save, and
-then hc kills it.
+lose its turn. A close of one agent that a script asks for also refuses an
+agent whose state revier cannot read, because nobody looked at it. The guard
+sits in the close path, so every way to close passes it. The terminal's key that
+closes a tab is the exception: it never refuses (decisions/0229). A close gives
+each program a moment to save, and then hc kills it.
 
 A shutdown, a project's close, a save and a restore act only on what revier
 starts in its runtime: the workspaces, their tabs and panels, and the agents
@@ -144,10 +150,17 @@ the shutdown's confirm: when its plan would close a working agent, it says so
 and offers the pause of the same scope first, so the guard has nothing to
 refuse.
 
-A full shutdown is remembered until anything opens again. The surface
+A full shutdown is remembered until the person opens anything again. The surface
 quits after it, and its next start opens on the restore of what it closed, or
-on a fresh start. Any open ends the memory, so a desktop key pressed in the
-meantime is never answered later by a dialog about a desktop that is gone.
+on a fresh start. Any open of the person's ends the memory, so a desktop key
+pressed in the meantime is never answered later by a dialog about a desktop that
+is gone. A workspace that an agent started ends nothing, because the person did
+not choose it over the restore (decisions/0234). It ends the memory when the
+person first reaches it, also through a restore. Until then a second full
+shutdown keeps the memory of the first when that has a session, and after an end
+with no shutdown the workspace counts as lost. The restore leaves such a
+workspace as it is, and names the conversations it did not resume there, or says
+that it cannot tell.
 
 A surface without the focus refreshes slowly, since nobody reads it.
 

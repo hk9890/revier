@@ -18,6 +18,7 @@ import (
 	"github.com/hk9890/revier/internal/adapter/hc"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -356,6 +357,41 @@ func reboot(t *testing.T) {
 	}
 }
 
+// agentStatus makes the fake claude list every agent pane in the status, on
+// the filed conversation abc-123.
+func agentStatus(t *testing.T, status string) {
+	t.Helper()
+	fileConversation(t, "abc-123")
+	running(t, "work", "claude")
+	for _, pid := range agentPanes(t) {
+		body := `{"pid": ` + pid + `, "kind": "interactive", "sessionId": "abc-123", "status": "` + status + `"}`
+		if err := os.WriteFile(filepath.Join(sessionsDir, pid+".json"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// listConversation makes the fake claude list the process pid as holding the
+// filed conversation id, worked on in dir.
+func listConversation(t *testing.T, pid, id, dir string) {
+	t.Helper()
+	fileConversation(t, id)
+	session := `{"pid": ` + pid + `, "kind": "interactive", "sessionId": "` + id + `", "cwd": "` + dir + `", "status": "idle"}`
+	if err := os.WriteFile(filepath.Join(sessionsDir, pid+".json"), []byte(session), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// shutDownOnRecord is the full shutdown the state records, nil with none.
+func shutDownOnRecord(t *testing.T) *state.ShutDown {
+	t.Helper()
+	st, err := state.Load(filepath.Join(os.Getenv("REVIER_CONFIG_HOME"), "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st.ShutDown
+}
+
 // The home workspace lists the tab that holds the agent beside a shell; notes
 // is a plain pane; asker lists the tab of an agent that waits for the human:
 // a program in a panel declared an agent's, whose OSC 7501 record says it is
@@ -463,3 +499,27 @@ name = "notes"
   launch = ["sh", "-c", "sleep 300"]
   match = { title = "^work-notes$" }
 `
+
+func gitIn(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	c := exec.Command("git", args...)
+	c.Dir = dir
+	if out, err := c.CombinedOutput(); err != nil {
+		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+}
+
+// bareRepo is a bare repository with one commit in it.
+func bareRepo(t *testing.T) string {
+	t.Helper()
+	work, repo := t.TempDir(), filepath.Join(t.TempDir(), "origin.git")
+	gitIn(t, "", "init", "-q", "--bare", repo)
+	gitIn(t, "", "clone", "-q", repo, work)
+	if err := os.WriteFile(filepath.Join(work, "README"), []byte("hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, work, "add", "README")
+	gitIn(t, work, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "one")
+	gitIn(t, work, "push", "-q", "origin", "HEAD")
+	return repo
+}

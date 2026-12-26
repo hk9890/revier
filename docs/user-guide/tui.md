@@ -386,7 +386,9 @@ pause runs shows the pause; the next raise after it shows the dialog.
   raise of the popup, shows the dialog again.
 
 Anything you open before that, with a desktop key, `revier go` or
-`revier open`, ends the shutdown, and the dialog does not show.
+`revier open`, ends the shutdown, and the dialog does not show. A project that
+an agent [starts with no window](agents.md#start-an-agent-in-a-project-that-is-not-open)
+does not end it, until you go to that project or to an agent in it.
 `revier session restore` ends it as it starts, also when it opens nothing or you
 cancel it. A dry run does not end it, and neither does a
 restore that stops because hc cannot be used, or one without a name that finds
@@ -396,7 +398,8 @@ no session, or that you cancel while it still looks for one.
 
 When revier ended without a shutdown, for example because its terminal was
 killed, the next start of the TUI, or of the popup, saves what it last saw
-open as a `last seen` session, if something of it is not open now. It then
+open as a `last seen` session, if something of it is not open now, or runs only
+because an agent started it again with no window. It then
 opens on a dialog that says revier ended without a shutdown. If you already typed a query or opened a screen, the dialog waits until you
 are back on the plain project list. The pane shows what that session holds.
 The choices are those of the dialog after a full shutdown. A restore or save
@@ -405,6 +408,7 @@ dialog in its place.
 The dialog stays until you choose, and a later start does not offer the
 session again, unless you chose Not now: then the next start, or the next
 raise of the popup, offers it again, until you restore or save a session,
-start fresh or open anything. A raise while a pause runs shows the pause; the
+start fresh or open anything. A project an agent started with no window counts
+as opened when you first go to it. A raise while a pause runs shows the pause; the
 next raise after it offers the session. See
 [Save and restore sessions](projects.md#save-and-restore-sessions).

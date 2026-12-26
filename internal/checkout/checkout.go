@@ -5,9 +5,10 @@
 // project file travels between machines and its checkout does not.
 //
 // Cloning is the only write revier makes outside its own configuration and
-// state. It runs only on an explicit open - never as a side effect of a
-// survey. git's output goes to the writer the caller gives: the CLI's
-// terminal, or nowhere for the TUI, which draws on its terminal itself.
+// state. It runs only on an explicit open, or for an agent a script asks for -
+// never as a side effect of a survey. git's output goes to the writer the caller
+// gives: the CLI's terminal, or nowhere for the TUI, which draws on its terminal
+// itself.
 package checkout
 
 import (
@@ -53,6 +54,12 @@ func (e *CloneError) Error() string {
 
 func (e *CloneError) Unwrap() error { return e.err }
 
+// Unattended is the out of a caller that nobody watches, such as a script's
+// `revier agent new`. git runs with no terminal, as for any out that is no
+// file, and with no askpass program or credential dialog either: that would open
+// on the user's desktop and take the focus, or wait where nobody sees it.
+type Unattended struct{ io.Writer }
+
 // Origin is the URL of dir's origin remote, or "" when dir has none. A URL
 // config.ValidateCloneURL refuses is dropped too: a remote with a token in it
 // must not be copied into a file that is shared between machines, and one
@@ -92,14 +99,19 @@ func Origin(ctx context.Context, dir string) string {
 // caller's that keeps the terminal for itself, as the TUI does: git runs in a
 // session of its own with no terminal at all and fails where it would ask, as
 // it would write the question over a screen it does not own and wait for an
-// answer that never comes.
+// answer that never comes. There an askpass program can still ask, except for
+// an Unattended out.
+//
+// git fills the project's directory itself, so a caller that another revier can
+// meet there holds the clone's lock (app.Clone).
 //
 // git ends with its caller: on ctx's cancel, at procgroup.KillAll, and when
 // the process that started it ends, so a quit or a ctrl+c leaves no clone
-// running that nothing records. It is ended with SIGTERM, on which git removes the directory it
-// was filling, so no half checkout is left to be taken for a whole one. A
-// clone that fails or is cancelled also leaves none of the folders above it
-// that were made for it.
+// running that nothing records. It is ended with SIGTERM, on which git removes
+// the directory it was filling. Once git writes the files of the checkout it
+// keeps the directory, on a failure and on an end alike: the repository in it is
+// whole. A clone that leaves no directory also leaves none of the folders above
+// it that were made for it.
 //
 // No deadline: the clone of a large repository outlasts any timeout a keypress
 // command sets for its host calls. A caller passes a ctx without one.
@@ -116,8 +128,7 @@ func Ensure(ctx context.Context, p revier.Project, out io.Writer) (bool, error) 
 	case Cancelled(ctx, err):
 		// Logs "clone cancelled" at Info with project, git_url, path and
 		// duration_ms: a clone that ended on ctx's cancel, or on
-		// procgroup.KillAll, did not fail, and
-		// git removed what it had cloned. A clone git was done with before
+		// procgroup.KillAll, did not fail. A clone git was done with before
 		// the cancel logs "clone".
 		slog.Info("clone cancelled", "project", p.Name, "git_url", p.GitURL, "path", p.Path, "duration_ms", time.Since(start).Milliseconds())
 	case cloned || err != nil:
@@ -164,6 +175,10 @@ func ensure(ctx context.Context, p revier.Project, out io.Writer) (bool, error) 
 	// git draws its progress only on a terminal, and out reaches it through
 	// the pipe that keeps what it said: a terminal behind out gets it anyway.
 	args := []string{"clone"}
+	_, unattended := out.(Unattended)
+	if unattended {
+		args = []string{"-c", "credential.interactive=false", "clone"}
+	}
 	f, isFile := out.(*os.File)
 	if isFile && term.IsTerminal(int(f.Fd())) {
 		args = append(args, "--progress")
@@ -181,6 +196,11 @@ func ensure(ctx context.Context, p revier.Project, out io.Writer) (bool, error) 
 	if detached {
 		c.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	}
+	if unattended {
+		// An empty GIT_ASKPASS is no program, and hides core.askPass and
+		// SSH_ASKPASS from git.
+		c.Env = append(c.Env, "GIT_ASKPASS=", "SSH_ASKPASS_REQUIRE=never", "GCM_INTERACTIVE=never")
+	}
 	c.WaitDelay = cloneEndWait
 	// One writer for both streams, so exec copies them in one goroutine and
 	// out is never written from two.
@@ -189,7 +209,7 @@ func ensure(ctx context.Context, p revier.Project, out io.Writer) (bool, error) 
 	c.Stdout, c.Stderr = both, both
 	err = spec.Run(c)
 	if err != nil {
-		// git removes the folder it made; the ones above it are revier's.
+		// The folder git made is git's to remove; the ones above it are revier's.
 		removeMade(parent, made)
 		cause, fatal := gitCause(said.String())
 		reason := cause
