@@ -215,6 +215,31 @@ func TestTheFooterOffersEditOnlyWhereTheFileReads(t *testing.T) {
 	}
 }
 
+// A narrow footer keeps the way out of a screen: esc, and then quit.
+func TestANarrowFooterKeepsEscOnAScreen(t *testing.T) {
+	filter, _ := taggedWorld(t, "")
+	filter, _ = press(resize(filter, 80, 24), "alt+f")
+	if got := footer(filter); !strings.Contains(got, "esc cancel") || !strings.HasSuffix(got, "ctrl+c quit") || !strings.Contains(got, " … ") {
+		t.Errorf("footer of the filter at 80 columns = %q, want esc cancel and quit after the cut", got)
+	}
+
+	surface, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	for screen, key := range map[string]string{
+		"project": "alt+e", "config": "alt+c", "logs": "alt+l", "new": "alt+n", "sessions": "alt+s", "help": "alt+h", "machines": "alt+r", "shutdown": "alt+q", "pause": "alt+p",
+	} {
+		for _, size := range [][2]int{{60, 20}, {40, 12}, {24, 12}, {12, 12}} {
+			m, _ := press(resize(surface, size[0], size[1]), key)
+			got := footer(m)
+			if !strings.Contains(got, "esc") || lipgloss.Width(got) > size[0] {
+				t.Errorf("footer of the %s screen at %d columns = %q, want esc within the terminal", screen, size[0], got)
+			}
+			if size[0] >= 40 && !strings.HasSuffix(got, "ctrl+c quit") {
+				t.Errorf("footer of the %s screen at %d columns = %q, want quit last", screen, size[0], got)
+			}
+		}
+	}
+}
+
 // A host that does not answer is said in words, with the key that shows the
 // error, on the two lists alone: a screen keeps its keys, and a key press on a
 // list brings the keys back until the next survey fails.

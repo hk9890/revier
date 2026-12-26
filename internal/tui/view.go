@@ -767,24 +767,42 @@ func (m Model) listKeys(keys []key.Binding) string {
 const minCloneNote = 10
 
 // keyLine is the footer's keys in the room the footer has. Where they do not
-// fit, the ones before the last give way, from the end, and an ellipsis says
-// so: the last is quit, which every screen ends in, and a cut at the end took
-// it first.
+// fit, they give way from the end, and an ellipsis stands where the first one
+// is missing. Quit, the last, stays, and on a screen so does esc, the way out
+// of it. Where the two do not fit, esc stays alone.
 func (m Model) keyLine(keys []key.Binding) string {
 	whole := m.help
 	whole.SetWidth(0)
+	last, cut := len(keys)-1, m.theme.Help.Render(" …")
 	line := whole.ShortHelpView(keys)
-	if len(keys) < 2 || lipgloss.Width(line) <= m.help.Width() {
+	if last < 1 || lipgloss.Width(line) <= m.help.Width() {
 		return line
 	}
-	last := m.theme.Path.Render(" "+barSeparator+" ") + whole.ShortHelpView(keys[len(keys)-1:])
-	for n := len(keys) - 2; n > 0; n-- {
-		line = whole.ShortHelpView(keys[:n]) + m.theme.Help.Render(" …") + last
+	esc := -1
+	if m.screen != nil {
+		esc = slices.IndexFunc(keys, func(b key.Binding) bool { return b.Help().Key == m.keys.Back.Help().Key })
+	}
+	for i := last - 1; i >= 0; i-- {
+		if i == esc {
+			continue
+		}
+		after := keys[last:]
+		if esc > i {
+			after = []key.Binding{keys[esc], keys[last]}
+		}
+		line = m.theme.Help.Render("…")
+		if i > 0 {
+			line = whole.ShortHelpView(keys[:i]) + cut
+		}
+		line += m.theme.Path.Render(" "+barSeparator+" ") + whole.ShortHelpView(after)
 		if lipgloss.Width(line) <= m.help.Width() {
 			return line
 		}
 	}
-	return m.theme.Help.Render("…") + last
+	if esc >= 0 {
+		return ellipsis(whole.ShortHelpView(keys[esc:esc+1])+cut, m.help.Width())
+	}
+	return line
 }
 
 // fill pads a rendered row to the width of the list, so the highlight on a
