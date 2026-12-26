@@ -127,7 +127,7 @@ func (cs *configScreen) open() {
 
 // key is every press on the config screen. Left and right change the row's
 // value; Enter does the same, or opens the trigger key for typing. Up on the
-// first row scrolls the body a line up, into the problems over it.
+// first row scrolls the body a line up, into the problems over it, if any.
 func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	cs.reading = false
 	switch {
@@ -156,7 +156,7 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Back):
 		// The screen took the pane's width; the list gets its own back.
 		res.then = goes{layout: true}
-	case cs.row == int(rowTheme) && key.Matches(msg, sf.keys.Up):
+	case cs.row == int(rowTheme) && len(cs.problems) > 0 && key.Matches(msg, sf.keys.Up):
 		cs.reading = true
 		res.scroll = -1
 	case moves:

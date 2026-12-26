@@ -160,7 +160,7 @@ func helpSections(sf surface) []helpSection {
 		}},
 		{title: "Project screen", entries: []helpEntry{
 			{key: "↑↓", desc: "move through the values, the targets and the tags; in a form, through its fields"},
-			{key: "enter", desc: "type the value; edit the target, or add one on its +; in a form, save it. What is typed is written to the project file"},
+			{key: "enter", desc: "type the value, edit the target, or add a target or a tag on its +; in a form, save it, edit the panel, or add one on its row"},
 			{key: k.Delete.Help().Key + " / alt+d", desc: "delete the target or the tag, after a question that y answers; in a form, delete the panel"},
 			{key: "tab / shift+tab", desc: "in a form, the next or the previous field; tab takes the tag offered while one is typed"},
 			{key: "←→", desc: "in a form, change the home setting or a panel's kind"},

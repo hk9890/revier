@@ -61,7 +61,7 @@ func TestTheCursorsRowIsInViewOverTheMark(t *testing.T) {
 			}
 			return m, out
 		}
-		for _, h := range []int{8, 9, 12, 24} {
+		for _, h := range []int{6, 7, 8, 9, 12, 24} {
 			tall, short := resize(open(), 80, 200), resize(open(), 80, h)
 			for _, key := range []string{"down", "up"} {
 				var want, got []string
