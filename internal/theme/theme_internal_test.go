@@ -298,8 +298,8 @@ func TestOnlyAnAgentStateIsColoured(t *testing.T) {
 }
 
 // On the selected row a stopped project's name is still not an open one's, in
-// the dark flavours: its lift, where it has one, stays under the text colour.
-// Latte's dim name lifts to the text colour, as it did.
+// the dark flavours, where the ladder has a step between the dim grey and the
+// text. Latte has none: its dim name lifts to the text colour, as it did.
 func TestTheSelectedRowKeepsADimNameUnderTheText(t *testing.T) {
 	for _, name := range []string{"catppuccin-mocha", "catppuccin-macchiato", "catppuccin-frappe"} {
 		th, err := Lookup(name, DefaultGlyphs)
@@ -520,6 +520,20 @@ func TestAPathIsTheGreyNearestToAAOnTheGround(t *testing.T) {
 			if got := s.GetForeground(); !sameColor(got, lipgloss.Color(nearest)) {
 				t.Errorf("%s: %s is %v, a contrast of %.2f; want %s", name, role, got, contrast(got, base), nearest)
 			}
+		}
+	}
+}
+
+// In the dark flavours a stopped project's name is told from an open one's at a
+// glance, as only the mark in front of it says it too.
+func TestAStoppedNameIsTellableFromAnOpenOne(t *testing.T) {
+	for _, name := range []string{"catppuccin-mocha", "catppuccin-macchiato", "catppuccin-frappe"} {
+		th, err := Lookup(name, DefaultGlyphs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := contrast(th.ProjectName.GetForeground(), th.NameDim.GetForeground()); got < 1.4 {
+			t.Errorf("%s: a stopped name has a contrast of %.2f to an open one, want 1.4 at least", name, got)
 		}
 	}
 }

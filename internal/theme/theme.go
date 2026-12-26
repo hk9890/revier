@@ -67,8 +67,7 @@ type Theme struct {
 	// up its ladder: on the band they would be the hardest text on the
 	// screen to read, and the selected row is the one being read. The dim
 	// name's lift stays under the text colour, except in latte, so a stopped
-	// project's name still differs from an open one's there. Frappe's dim
-	// name is directly under the text already and has no lift.
+	// project's name still differs from an open one's there.
 	lifts []lift
 }
 
@@ -286,11 +285,12 @@ func Lookup(name, glyphs string) (Theme, error) {
 // then a dim name, a note, a label and an open mark, then a name. The first
 // step is the one nearest a WCAG AA contrast on the flavour's base. The dim
 // step is two above it: one step up, a dim name and the path under it were
-// too close to read as two greys. Frappe's ladder starts one step further up in
-// true colour alone: in 256 and in 16 colours that step falls on a teal, the hue
-// of an agent at rest. A light flavour's greys are paler than its text, so its ladder
-// starts two steps further up, and its accents are taken towards its text: a
-// pale green on a pale ground does not read.
+// too close to read as two greys. Frappe's first step is one further up, in true
+// colour alone: in 256 and in 16 colours it falls on a teal, the hue of an agent
+// at rest. Its dim step stays, as one further up a stopped project's name was too
+// close to an open one's. A light flavour's greys are paler than its text, so its
+// ladder starts two steps further up, and its accents are taken towards its
+// text: a pale green on a pale ground does not read.
 //
 // A terminal of 16 or 256 colours can show two of these as one. An accent
 // that falls on a grey is taken less far towards the text, and keeps the
@@ -323,9 +323,9 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 	if f.Name() == "frappe" && p == colorprofile.TrueColor {
 		first = 2
 	}
-	light := f.Name() == "latte"
-	if light {
-		first = 3
+	dim := 3
+	if f.Name() == "latte" {
+		first, dim = 3, 4
 		text, _ := colorful.Hex(f.Text().Hex)
 		accent = func(col catppuccin.Color) lipgloss.Style {
 			a, _ := colorful.Hex(col.Hex)
@@ -362,11 +362,9 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 	if sameColor(match.GetForeground(), red.GetForeground()) {
 		match = fg(f.Text()).Bold(true).Underline(true)
 	}
-	// A dim name, a note and a label are a step under the text colour.
-	dim := min(first+2, len(ladder)-2)
-	lifts := []lift{{from: c(step(first)), to: c(step(first + 2))}}
-	if light || dim+1 < len(ladder)-1 {
-		lifts = append(lifts, lift{from: c(step(dim)), to: c(step(dim + 1))})
+	lifts := []lift{
+		{from: c(step(first)), to: c(step(first + 2))},
+		{from: c(step(dim)), to: c(step(dim + 1))},
 	}
 	t := Theme{
 		Name:        name,
@@ -499,10 +497,10 @@ func sameColor(a, b color.Color) bool {
 }
 
 // OnHover is a style as it renders inside the row, button or query field the
-// pointer is on. It is a step below the selection: while the pointer moves, two rows can
-// be lit at once - the one the keys act on and the one the pointer is over -
-// and which of them Enter means has to be readable at a glance. A key press
-// puts the pointer out until it moves again.
+// pointer is on. It is a step below the selection: while the pointer moves, two
+// rows can be lit at once - the one the keys act on and the one the pointer is
+// over - and which of them Enter means has to be readable at a glance. A key
+// press puts the pointer out until it moves again.
 func (t Theme) OnHover(s lipgloss.Style) lipgloss.Style {
 	return s.Inherit(t.Hover)
 }
