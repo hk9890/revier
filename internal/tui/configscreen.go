@@ -191,12 +191,11 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 // chordKey is a press while the trigger key is typed. Enter writes it, Esc
 // leaves it as it was.
 func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
-	res := outcome{err: sf.err}
+	var res outcome
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back):
-		res.err = nil
 		cs.chord.Blur()
 		return res, nil
 	case key.Matches(msg, sf.keys.Enter):

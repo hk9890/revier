@@ -321,3 +321,34 @@ func TestTheProjectScreenKeepsTheTypedValueWhenTheWriteFails(t *testing.T) {
 		t.Errorf("file =\n%s\nwant the kept value written on the next Enter", got)
 	}
 }
+
+// An error ends at the next key: the value typed after a refusal is not
+// refused yet, and the footer says again what Enter and Esc do.
+func TestTheNextKeyEndsARefusalOnTheProjectScreen(t *testing.T) {
+	const hints = "enter save"
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	m = downs(m, 1) // path
+	m, _ = press(m, "enter")
+	m = typeInto(clearField(m), "rel")
+	m, _ = press(m, "enter")
+	if f := footer(m); !strings.Contains(f, "is not absolute") {
+		t.Fatalf("footer = %q, want the relative path refused", f)
+	}
+	if f := footer(typeInto(m, "x")); !strings.Contains(f, hints) {
+		t.Errorf("footer = %q after one more character, want the refusal gone", f)
+	}
+	m, _ = press(m, "esc")
+
+	m = configOn(t, m, "add a target")
+	m, _ = press(m, "enter")
+	m, _ = press(m, "enter")
+	if f := footer(m); !strings.Contains(f, "needs a name") {
+		t.Fatalf("footer = %q, want the target with no name refused", f)
+	}
+	for _, key := range []string{"down", "up", "x"} {
+		if next, _ := press(m, key); !strings.Contains(footer(next), hints) {
+			t.Errorf("footer = %q after %s in the form, want the refusal gone", footer(next), key)
+		}
+	}
+}

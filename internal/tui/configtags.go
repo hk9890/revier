@@ -58,12 +58,11 @@ func (cs *configScreen) startText(sf surface, value string, described *catalogRo
 // Enter writes it, and a refusal keeps it typed with its reason in the
 // footer; Esc leaves it as it was.
 func (cs *configScreen) textKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
-	res := outcome{err: sf.err}
+	var res outcome
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back):
-		res.err = nil
 		cs.text.Blur()
 		return res, nil
 	case key.Matches(msg, sf.keys.Enter):

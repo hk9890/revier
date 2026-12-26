@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -112,5 +113,24 @@ func TestAFolderThatIsThereKeepsTheURLInSight(t *testing.T) {
 	}
 	if res.err == nil || !strings.Contains(res.err.Error(), url) {
 		t.Errorf("err = %v, want the footer to name the URL that is ignored", res.err)
+	}
+}
+
+// An error ends at the next key on every step, also a key that only moves the
+// cursor, scrolls or does nothing there.
+func TestTheNextKeyEndsARefusalOnTheNewProjectScreen(t *testing.T) {
+	th := theme.Default()
+	sf := surface{theme: th, spun: th, keys: newKeyMap(), configRoot: t.TempDir(), list: 80, err: errors.New("give a full path")}
+	for _, step := range []newStep{newField, newRoot, newMkdir} {
+		for _, rows := range [][]string{nil, {"/a", "/b"}} {
+			for _, press := range []tea.KeyPressMsg{{Code: tea.KeyUp}, {Code: tea.KeyDown}, {Code: tea.KeyTab}, {Code: 'x', Mod: tea.ModAlt}} {
+				s := newCreateScreen(th)
+				s.open()
+				s.step, s.rows = step, rows
+				if res, _ := s.key(sf, pressedKey(press)); res.err != nil {
+					t.Errorf("step %d with %d rows: %s leaves the error %q", step, len(rows), press, res.err)
+				}
+			}
+		}
 	}
 }

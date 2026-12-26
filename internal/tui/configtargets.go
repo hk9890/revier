@@ -396,7 +396,7 @@ func (f *targetForm) key(sf surface, msg keyPress) (formResult, tea.Cmd) {
 	if f.panel.open {
 		return f.panelKey(sf, msg)
 	}
-	res := formResult{err: sf.err}
+	var res formResult
 	rows := f.rows()
 	row := rows[f.cursor]
 	switch {
@@ -566,7 +566,7 @@ func (f *targetForm) openPanel(th theme.Theme, i int) {
 // panelKey is a press while a panel is edited. Enter keeps the panel in the
 // target form, which is written when the target is saved.
 func (f *targetForm) panelKey(sf surface, msg keyPress) (formResult, tea.Cmd) {
-	res := formResult{err: sf.err}
+	var res formResult
 	p := &f.panel
 	switch {
 	case key.Matches(msg, sf.keys.Quit):

@@ -281,12 +281,11 @@ func (ps *projectScreen) suggestion(th theme.Theme, w int) string {
 // editKey is a press while a field is typed. Enter writes it, Esc leaves it
 // as it was.
 func (ps *projectScreen) editKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
-	res := outcome{err: sf.err}
+	var res outcome
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back):
-		res.err = nil
 		ps.edit.Blur()
 		return res, nil
 	case key.Matches(msg, sf.keys.Enter):

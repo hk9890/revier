@@ -249,3 +249,25 @@ func TestTheConfigScreenKeepsTheTypedKeyWhenTheWriteFails(t *testing.T) {
 		t.Errorf("config.toml = %q, want the kept key written on the next Enter", got)
 	}
 }
+
+// An error ends at the next key while the trigger key or the default filter is
+// typed, as everywhere on the surface.
+func TestTheNextKeyEndsARefusalOnTheConfigScreen(t *testing.T) {
+	for _, tc := range []struct{ row, typed, refusal string }{
+		{"Trigger key", "", "empty key"},
+		{"Filter", "type=work and", "default filter: at 14"},
+	} {
+		m, _ := targetsSurface(t)
+		m, _ = press(m, "alt+c")
+		m = configOn(t, m, tc.row)
+		m, _ = press(m, "enter")
+		m = typeInto(clearField(m), tc.typed)
+		m, _ = press(m, "enter")
+		if f := footer(m); !strings.Contains(f, tc.refusal) {
+			t.Fatalf("footer = %q, want %q on the row %s", f, tc.refusal, tc.row)
+		}
+		if f := footer(typeInto(m, "a")); !strings.Contains(f, "enter save") {
+			t.Errorf("footer = %q after one more character on the row %s, want the refusal gone", f, tc.row)
+		}
+	}
+}
