@@ -116,17 +116,19 @@ func (m Model) underRows(rows, h int) string {
 	if s.under == nil || m.paneWidth() > 0 {
 		return ""
 	}
-	text := strings.TrimSuffix(s.under(m.surface()), "\n")
-	if text == "" {
+	lines := s.under(m.surface())
+	if len(lines) == 0 {
 		return ""
 	}
-	lines := strings.Split(text, "\n")
 	room := h - 1 - min(rows, max(h-1-len(lines), h/2))
 	if room < 1 {
 		return ""
 	}
 	if len(lines) > room {
-		lines = append(lines[:room-1], clipTo(lines[room-1], m.listWidth()-2)+"…")
+		if lines[room] != "" {
+			lines[room-1] = clipTo(lines[room-1], m.listWidth()-2) + "…"
+		}
+		lines = lines[:room]
 	}
 	return "\n\n " + strings.Join(lines, "\n ")
 }

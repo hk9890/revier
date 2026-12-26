@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -162,6 +163,32 @@ func TestAClickUnderTheMachinesChoosesNone(t *testing.T) {
 	for y := chromeLines + 3; y < 19; y++ {
 		if m, _ = update(m, tea.MouseClickMsg{X: 6, Y: y, Button: tea.MouseLeft}); selectedRow(t, m) != was {
 			t.Fatalf("a click on line %d moved the cursor to %q", y, selectedRow(t, m))
+		}
+	}
+}
+
+// The rows stand still as the cursor moves, so the second click of a double
+// click lands on the machine of the first, on a terminal with little room too.
+func TestTheMachinesStandStillOverTheReason(t *testing.T) {
+	text := twoMachines
+	for _, host := range []string{"box1", "box2", "box3", "box4"} {
+		text += "\n[[machine]]\nhost = \"" + host + "\"\n"
+	}
+	m, _ := machinesWorld(t, text, "", map[string]versionAnswer{
+		"box4": {err: errors.New("box4: its host key is not the one this machine knows - run `ssh box4` and read what it says")},
+	})
+	m = step(step(resize(m, 60, 12), "alt+r"), "home")
+	rowOf := func(host string) int {
+		return slices.IndexFunc(lines(m), func(l string) bool { return strings.Contains(l, host+" ") })
+	}
+	at := map[string]int{}
+	for _, host := range []string{"buildbox", "farbox", "box1"} {
+		at[host] = rowOf(host)
+	}
+	m = step(step(m, "down"), "down")
+	for host, was := range at {
+		if now := rowOf(host); now != was {
+			t.Errorf("%s moved from line %d to %d", host, was, now)
 		}
 	}
 }

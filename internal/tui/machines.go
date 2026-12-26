@@ -567,18 +567,33 @@ func (s *machinesScreen) detail(sf surface) string {
 }
 
 // under is why the machine under the cursor gave no version, or that it runs
-// another one than this machine: what its row does not say.
-func (s *machinesScreen) under(sf surface) string {
-	it, ok := s.other()
-	switch {
-	case !ok || s.adds:
-		return ""
-	case it.check.err != nil:
-		return hang("", it.check.err.Error(), sf.list-1, sf.theme.Meta)
-	case it.check.differs():
-		return hang("", it.host+": "+differs(), sf.list-1, sf.theme.Warning)
+// another one than this machine: what its row does not say. It is as long for
+// every machine, so that the rows stand still under a cursor that moves, and
+// under the second click of a double click.
+func (s *machinesScreen) under(sf surface) []string {
+	if s.adds {
+		return nil
 	}
-	return ""
+	var lines []string
+	longest := 0
+	for i, item := range s.hosts.Items() {
+		it := item.(hostItem)
+		var text []string
+		style := sf.theme.Meta
+		switch {
+		case it.check.err != nil:
+			text = wrap(it.check.err.Error(), sf.list-1)
+		case it.check.differs():
+			text, style = wrap(it.host+": "+differs(), sf.list-1), sf.theme.Warning
+		}
+		longest = max(longest, len(text))
+		if i == s.hosts.Index() {
+			for _, line := range text {
+				lines = append(lines, style.Render(line))
+			}
+		}
+	}
+	return append(lines, make([]string, longest-len(lines))...)
 }
 
 // differs is what a machine with another version is told apart by.

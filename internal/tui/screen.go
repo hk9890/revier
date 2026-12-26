@@ -55,7 +55,7 @@ type shape struct {
 	pane   func(surface) string      // the pane's text; nil gives the screen the whole width
 	list   *list.Model               // the rows the body is, also while there are none; nil for text
 	height int                       // the lines of one of list's rows
-	under  func(surface) string      // text under list's rows on a terminal with no room for the pane; nil for none
+	under  func(surface) []string    // the lines under list's rows on a terminal with no room for the pane; nil for none
 	opens  bool                      // one click on a row is Enter; otherwise two are
 	at     func(x, line int) hovered // what of a text body a click reaches; line counts from the text's top; nil for nothing
 }

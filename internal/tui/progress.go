@@ -135,6 +135,9 @@ func (w walk) mayAsk() bool {
 	return w.window != "" && !w.waits.IsZero() && w.clock().Sub(w.waits) >= asksAfter
 }
 
+// asksMsg draws the footer again once mayAsk can hold.
+type asksMsg struct{}
+
 // progressMsg is one report of a walk, on the channel it came on, so the next
 // wait reads the same walk. ok is false once the walk has ended.
 type progressMsg struct {
@@ -166,7 +169,13 @@ func (m Model) progressed(msg progressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	w.take(msg.progress)
-	return m, waitProgress(msg.from)
+	next := waitProgress(msg.from)
+	if msg.progress.Phase == core.PhaseWait && w.window != "" {
+		// The spinner that draws the footer rests without the focus, which the
+		// question of the application can take.
+		next = tea.Batch(next, tea.Tick(asksAfter, func(time.Time) tea.Msg { return asksMsg{} }))
+	}
+	return m, next
 }
 
 // walking reports a shutdown or a restore that runs: it holds the input.
