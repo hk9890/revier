@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -95,7 +96,8 @@ func CanCreate(projects []core.Project, name revier.ProjectName, dir string) err
 // ValidateCloneURL. When config.toml has shared targets, the file has no
 // targets of its own: the project has the shared ones. When none of them is
 // home, the file writes the template's home target and its agent tab alone,
-// since a project with no home is refused at load.
+// since a project with no home is refused at load. What config.toml gives is
+// asked before the file is written (SharedFault).
 func Create(root string, name revier.ProjectName, dir, gitURL string) (core.Project, error) {
 	if err := validatePath(dir); err != nil {
 		return core.Project{}, err
@@ -105,15 +107,66 @@ func Create(root string, name revier.ProjectName, dir, gitURL string) (core.Proj
 			return core.Project{}, fmt.Errorf("git_url: %w", err)
 		}
 	}
-	inh, err := inherited(root)
+	cfg, err := Read(root)
 	if err != nil {
 		return core.Project{}, err
 	}
-	if err := agentTabFree(inh.Targets); err != nil {
+	inh := cfg.Inherited()
+	if err := SharedFault(cfg.Targets, inh, gitURL); err != nil {
 		return core.Project{}, err
 	}
 	return write(root, name, projectTOML(name, dir, gitURL, inh.Targets), inh)
 }
+
+// SharedFault is why no new project with gitURL can be made from what
+// config.toml gives each one, or nil: a shared target that is refused in a
+// project whose file declares nothing of its own beside what Create writes. The
+// projects that declare what the target misses load, so no other rule reports
+// it. shared is every [[target]] of config.toml, the unusable ones too.
+func SharedFault(shared []map[string]any, inh Inherited, gitURL string) error {
+	if err := agentTabFree(inh.Targets); err != nil {
+		return err
+	}
+	const name = "new"
+	p := loadProject(name+".toml", []byte(projectTOML(name, "/"+name, gitURL, inh.Targets)), inh)
+	for _, t := range p.Targets {
+		if t.Runtime == nil {
+			continue
+		}
+		for _, tab := range t.Runtime.Tabs {
+			if findTarget(p.Targets, tab) < 0 {
+				return fmt.Errorf("config.toml's target %q lists the tab %q, %w", t.Name, tab, missingTab(shared, tab))
+			}
+		}
+	}
+	probs := Problems(p)
+	if p.Invalid != nil && len(probs) > 1 {
+		// A target refused is why the whole project is, as a home that is none.
+		probs = probs[1:]
+	}
+	if len(probs) > 0 {
+		return fmt.Errorf("config.toml: %s", strings.TrimPrefix(probs[0].Error(), p.File+": "))
+	}
+	return nil
+}
+
+// missingTab is why a tab that a shared target lists is no target of a new
+// project: config.toml has none of that name, one it cannot use, or one that
+// opens nothing here, as with a remote part alone.
+func missingTab(shared []map[string]any, tab revier.TargetName) error {
+	i := slices.IndexFunc(shared, func(t map[string]any) bool { return nameIn(t) == string(tab) })
+	if i < 0 {
+		return errors.New("which config.toml does not declare; declare it there")
+	}
+	if err := validateShared(shared)[i]; err != nil {
+		return fmt.Errorf("which cannot be used: %s", tomlPlace.ReplaceAllString(err.Error(), "key $1"))
+	}
+	return errors.New("which has no [target.runtime] there; give it one")
+}
+
+// tomlPlace is the place that the decoder names in a table on its own, whose
+// lines are not config.toml's.
+var tomlPlace = regexp.MustCompile(`toml: line \d+ \(last key ("[^"]*")\)`)
 
 // agentTab is the name of the tab `revier new` writes.
 const agentTab revier.TargetName = "agent"

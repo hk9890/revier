@@ -1,14 +1,20 @@
 package tui
 
 import (
+	"errors"
+	"fmt"
+	"os/exec"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
+	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/hk9890/revier/internal/plain"
 	"github.com/hk9890/revier/internal/theme"
 )
 
@@ -115,6 +121,84 @@ func typedView(in textinput.Model, width int, style func(lipgloss.Style) lipglos
 	st.Focused.Suggestion = style(st.Focused.Suggestion)
 	in.SetStyles(st)
 	return inputView(in)
+}
+
+// clipboardMsg is what the clipboard holds, read for a ctrl+v in a text field.
+// moves is Model.moves at that press, and after the text in front of the cursor.
+type clipboardMsg struct {
+	moves int
+	after string
+	text  string
+	err   error
+}
+
+// typeIn is a text field of a screen after a press. ctrl+v reads the clipboard,
+// and its text comes back as a paste of the terminal does. The field's own read
+// answers with a message of a type only the field knows, which no screen hands
+// it.
+func typeIn(in textinput.Model, msg keyPress, sf surface) (textinput.Model, tea.Cmd) {
+	if sf.typed != nil {
+		*sf.typed = true
+	}
+	if key.Matches(msg, in.KeyMap.Paste) {
+		return in, readClipboard(sf.moves, string([]rune(in.Value())[:in.Position()]))
+	}
+	// What was typed since the ctrl+v stays behind the text pasted.
+	typed := 0
+	if msg.after != nil && strings.HasPrefix(in.Value(), *msg.after) {
+		at := utf8.RuneCountInString(*msg.after)
+		typed = max(in.Position()-at, 0)
+		in.SetCursor(in.Position() - typed)
+	}
+	in, cmd := in.Update(msg.input())
+	if msg.pasted {
+		in.SetCursor(in.Position() + typed)
+		// A field matches its suggestions again at a key and not at a paste, and
+		// tab then cuts one by the length of the text pasted.
+		in.SetSuggestions(in.AvailableSuggestions())
+	}
+	return in, cmd
+}
+
+// readClipboard reads the clipboard through the field's own read, whose answer
+// is the text, or an error.
+func readClipboard(moves int, after string) tea.Cmd {
+	return func() tea.Msg {
+		answer := textinput.Paste()
+		if err, failed := answer.(error); failed {
+			return clipboardMsg{moves: moves, after: after, err: clipboardFault(err)}
+		}
+		text, err := clipboardText(fmt.Sprint(answer))
+		return clipboardMsg{moves: moves, after: after, text: text, err: err}
+	}
+}
+
+var errNoText = errors.New("the clipboard holds no text")
+
+// clipboardText is what a tool read from the clipboard, where it is text: one
+// can print the bytes of an image too.
+func clipboardText(read string) (string, error) {
+	if strings.Trim(read, "\r\n") == "" {
+		return "", errNoText
+	}
+	if !utf8.ValidString(read) || strings.ContainsRune(read, 0) {
+		return "", errors.New("the clipboard holds no UTF-8 text")
+	}
+	return read, nil
+}
+
+// clipboardFault is why the tool that reads the clipboard failed, in its own
+// words. One that says nothing found no text there.
+func clipboardFault(err error) error {
+	exited, ok := errors.AsType[*exec.ExitError](err)
+	if !ok {
+		return err
+	}
+	said, _, _ := strings.Cut(strings.TrimSpace(string(exited.Stderr)), "\n")
+	if said = strings.TrimSpace(plain.Line(said)); said == "" {
+		return errNoText
+	}
+	return errors.New(said)
 }
 
 // typedGap is the blank between a field typed in place and its note: one,

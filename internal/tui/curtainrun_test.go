@@ -3,7 +3,6 @@ package tui_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"os"
 	"slices"
@@ -316,34 +315,30 @@ func TestThePopupIsRaisedOnceItShowsWhatTheRestoreOpened(t *testing.T) {
 // window hid with says nothing false when it is raised. With no curtain up it
 // draws the walk.
 func TestThePopupDrawsNoWalkUnderACurtain(t *testing.T) {
-	// Each round is a test of its own: its end waits for the commands that still run,
-	// which read the waits that the next round sets.
 	for _, fails := range []bool{false, true} {
-		t.Run(fmt.Sprintf("curtain fails %v", fails), func(t *testing.T) {
-			rt, wm, c, projects, curtains := curtained(t, 2)
-			if fails {
-				wm.MonitorsErr = errors.New("wctl: not running")
+		rt, wm, c, projects, curtains := curtained(t, 2)
+		if fails {
+			wm.MonitorsErr = errors.New("wctl: not running")
+		}
+		root := t.TempDir()
+		saved(t, root, "", 10, homeOf("project-00"))
+		release := make(chan struct{})
+		opening := make(chan struct{})
+		rt.OnOpen = func(revier.Realization) { close(opening); <-release }
+		l := restoreUnder(t, c, projects, root, curtains)
+		l.until("the open", func(tui.Model) bool {
+			select {
+			case <-opening:
+				return true
+			default:
+				return false
 			}
-			root := t.TempDir()
-			saved(t, root, "", 10, homeOf("project-00"))
-			release := make(chan struct{})
-			opening := make(chan struct{})
-			rt.OnOpen = func(revier.Realization) { close(opening); <-release }
-			l := restoreUnder(t, c, projects, root, curtains)
-			l.until("the open", func(tui.Model) bool {
-				select {
-				case <-opening:
-					return true
-				default:
-					return false
-				}
-			})
-			if drawn := strings.TrimSpace(screen(l.m)) != ""; drawn != fails {
-				t.Errorf("curtain fails %v: screen = %q", fails, screen(l.m))
-			}
-			close(release)
-			l.until("the project list", func(m tui.Model) bool { return !restoring(m) && strings.Contains(screen(m), "project-00") })
 		})
+		if drawn := strings.TrimSpace(screen(l.m)) != ""; drawn != fails {
+			t.Errorf("curtain fails %v: screen = %q", fails, screen(l.m))
+		}
+		close(release)
+		l.until("the project list", func(m tui.Model) bool { return !restoring(m) && strings.Contains(screen(m), "project-00") })
 	}
 }
 

@@ -489,9 +489,9 @@ func (fs *filterScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 			fs.follow()
 			break
 		}
-		if promptKey(msg) {
+		if promptKey(msg) || key.Matches(msg, fs.search.KeyMap.Paste) {
 			before := fs.search.Value()
-			fs.search, cmd = fs.search.Update(msg.input())
+			fs.search, cmd = typeIn(fs.search, msg, sf)
 			if fs.search.Value() != before {
 				fs.row, fs.top = 0, 0
 			}
@@ -594,7 +594,7 @@ func (fs *filterScreen) textKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		return fs.apply(true), nil
 	case altRune(msg):
 	default:
-		fs.text, cmd = fs.text.Update(msg.input())
+		fs.text, cmd = typeIn(fs.text, msg, sf)
 		fs.facets = core.ReadFacets(parsedStart(fs.text.Value()))
 	}
 	return outcome{}, cmd

@@ -45,6 +45,8 @@ var projectFields = []projectField{projName, projPath, projGitURL}
 // projectFieldKeys are the file's keys for the fields a value is written to.
 var projectFieldKeys = map[projectField]string{projPath: "path", projGitURL: "git_url"}
 
+// newFieldInput is a field on a row: no prompt, and no placeholder, which would
+// read as a value. What goes in the field is its row's note.
 func newFieldInput(th theme.Theme) textinput.Model {
 	in := textinput.New()
 	styleField(&in, th)
@@ -63,8 +65,7 @@ type projectScreen struct {
 	formAt   int                // the target the form changes, or one past the last for a new one
 	dropping bool               // whether the tag or target under the cursor waits on a y to be deleted
 	hints    map[string]string  // what each tag edit suggests means, as tags.md says it
-	lines    map[int]int        // the row drawn on each body line, for a click and a page key
-	reading  bool               // a key that moves on from the last row scrolled the body, to the vars under it: it stays so until the next key or click
+	settingsScroll
 }
 
 func newProjectScreen(th theme.Theme) projectScreen {
@@ -119,7 +120,7 @@ func (ps *projectScreen) open(p core.Project, usable config.Inherited) error {
 	ps.edit.Blur()
 	ps.tform = targetForm{}
 	ps.dropping = false
-	ps.reading = false
+	ps.moved()
 	return nil
 }
 
@@ -227,7 +228,7 @@ func (ps *projectScreen) value(f projectField) string {
 
 // key is every press on the project screen.
 func (ps *projectScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
-	ps.reading = false
+	ps.moved()
 	switch {
 	case ps.edit.Focused():
 		return ps.editKey(sf, msg)
@@ -252,8 +253,9 @@ func (ps *projectScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Back, sf.keys.Edit):
 		res.then = goes{layout: true}
 	case moves && by > 0 && ps.row == ps.addTagRow():
-		ps.reading = true
-		res.scroll = by
+		if ps.readsOn(+1) {
+			res.scroll = by
+		}
 	case moves:
 		ps.row = clampRow(ps.row+by, ps.addTagRow()+1)
 	case onTag && key.Matches(msg, sf.keys.Delete):
@@ -370,7 +372,7 @@ func (ps *projectScreen) editKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case altRune(msg):
 		return res, nil
 	}
-	in, cmd := ps.edit.Update(msg.input())
+	in, cmd := typeIn(ps.edit, msg, sf)
 	ps.edit = in
 	return res, cmd
 }
@@ -486,8 +488,8 @@ func (ps *projectScreen) openTargetForm(th theme.Theme, i int) tea.Cmd {
 			f.shared = &v
 		}
 	}
-	ps.tform, ps.formAt = f, i
-	return ps.tform.fields[tfName].Focus()
+	ps.tform, ps.formAt, ps.placeForm = f, i, true
+	return ps.tform.focus()
 }
 
 // saveTarget writes the form's target to the project file.
@@ -559,13 +561,16 @@ func (ps *projectScreen) dropPrompt(th theme.Theme, w int) string {
 // help is the footer on the project screen.
 func (ps *projectScreen) help(sf surface) []key.Binding {
 	k := sf.keys
-	_, onTarget := ps.targetRow()
+	i, onTarget := ps.targetRow()
 	_, onTag := ps.tagRow()
 	switch {
 	case ps.edit.Focused():
 		return k.helpForConfig(configTyping)
 	case ps.tform.open:
 		return k.helpForConfig(ps.tform.helpKind())
+	case onTarget && ps.text.Targets[i].Source == config.FromShared:
+		// The file has nothing of it to delete.
+		return k.helpForConfig(configOnText)
 	case onTarget, onTag:
 		return k.helpForConfig(configOnTarget)
 	case ps.row == ps.addTargetRow(), ps.row == ps.addTagRow():
@@ -607,19 +612,22 @@ func (ps *projectScreen) header(sf surface) header {
 
 func (ps *projectScreen) body(sf surface) bodyText {
 	text, top, at := ps.screen(sf)
-	if ps.reading {
-		return bodyText{text: text, offset: sf.offset, more: true}
-	}
-	return bodyText{text: text, offset: inViewOverMore(text, sf.offset, top, at, sf.room), more: true}
+	return bodyText{text: text, offset: ps.offset(sf, text, top, at), more: true}
 }
 
-// mouse is a click on a row: it puts the cursor there, and a second one runs
-// the row as Enter does.
+// mouse is the wheel and a click on a row. The wheel scrolls the body past the
+// cursor, which stays until the next key. A click puts the cursor on its row,
+// where it is, and a second one runs the row as Enter does.
 func (ps *projectScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
+	if p.wheel != 0 {
+		ps.wheeled()
+		return outcome{err: sf.err, scroll: p.wheel}, nil
+	}
 	if p.over.kind != hoverSetting {
 		return outcome{err: sf.err}, nil
 	}
-	ps.row, ps.reading = p.over.index, false
+	ps.row = p.over.index
+	ps.chosen()
 	if !p.twice {
 		return outcome{}, nil
 	}
@@ -628,13 +636,23 @@ func (ps *projectScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 }
 
 // screen stands in the list's place while the screen is up, and the lines the
-// body keeps in view, from top, the line the cursor is on, to at, the line under
-// it that offers a tag while one is typed.
+// body keeps in view, from top to at, the line the cursor is on, or the line
+// under it that belongs to it. A section's first row keeps its heading, and a
+// form just opened keeps all of its lines, as on the config screen.
 func (ps *projectScreen) screen(sf surface) (text string, top, at int) {
 	th := sf.theme
 	w, hover := sf.list, sf.over.at(hoverSetting)
 	var b strings.Builder
 	ps.lines = map[int]int{}
+	ps.headings = map[int]bool{}
+	// headAt is the line of the last heading drawn, while no row stands
+	// under it yet.
+	headAt := -1
+	heading := func(h string) {
+		b.WriteString(h)
+		headAt = strings.Count(b.String(), "\n") - 1
+		ps.headings[headAt] = true
+	}
 	marked := func(r int, label, value, mark, note string, noteStyle lipgloss.Style, isKey bool) {
 		// While a form is open its own cursor is the one on screen.
 		sel := ps.row == r && !ps.tform.open
@@ -642,7 +660,11 @@ func (ps *projectScreen) screen(sf surface) (text string, top, at int) {
 		ps.lines[line] = r
 		if sel {
 			top, at = line, line
+			if headAt >= 0 {
+				top = headAt
+			}
 		}
+		headAt = -1
 		b.WriteString(markedLine(th, sel, r == hover, label, value, mark, note, noteStyle, w, isKey) + "\n")
 	}
 	row := func(r int, label, value, note string, isKey bool) { marked(r, label, value, "", note, th.Path, isKey) }
@@ -651,7 +673,7 @@ func (ps *projectScreen) screen(sf surface) (text string, top, at int) {
 	}
 
 	// The first section's air is the blank line over the screen.
-	b.WriteString(strings.TrimPrefix(screenHeading(th, "Project", w), "\n"))
+	heading(strings.TrimPrefix(screenHeading(th, "Project", w), "\n"))
 	labels := map[projectField]string{projName: "Name", projPath: "Path", projGitURL: "Git URL"}
 	notes := map[projectField]string{
 		projName:   "the file's name; renaming moves the file",
@@ -669,12 +691,16 @@ func (ps *projectScreen) screen(sf surface) (text string, top, at int) {
 		row(r, labels[f], value, note, false)
 	}
 
-	b.WriteString(screenHeading(th, "Targets", w))
+	heading(screenHeading(th, "Targets", w))
 	base := len(projectFields)
 	form := func() {
 		lines, line := ps.tform.lines(th, w)
-		top = strings.Count(b.String(), "\n") + line
-		at = top
+		start := strings.Count(b.String(), "\n")
+		top, at = start+line, start+line
+		if ps.placeForm {
+			ps.placeForm = false
+			top, at = start, start+len(lines)-1
+		}
 		b.WriteString(strings.Join(lines, "\n") + "\n")
 	}
 	targets := make([]revier.Target, len(ps.text.Targets))
@@ -685,18 +711,19 @@ func (ps *projectScreen) screen(sf surface) (text string, top, at int) {
 		targetNotes[i], noteStyles[i] = targetNote(th, pt.Target, pt.Refused, sourceNote(pt.Source)+" · "+describeTarget(pt.Target))
 	}
 	names, marks := targetNames(th, targets, targetNotes, w)
+	keys := keyColumn(targets, w)
 	for i, pt := range ps.text.Targets {
-		marked(base+i, keyLabel(pt.Target.Key), names[i], marks[i], targetNotes[i], noteStyles[i], true)
+		marked(base+i, keyCell(keyLabel(pt.Target.Key), keys), names[i], marks[i], targetNotes[i], noteStyles[i], true)
 		if ps.tform.open && ps.formAt == i {
 			form()
 		}
 	}
-	row(ps.addTargetRow(), "+", "add a target", "this project only", true)
+	row(ps.addTargetRow(), keyCell("+", keys), "add a target", "this project only", true)
 	if ps.tform.open && ps.formAt == len(ps.text.Targets) {
 		form()
 	}
 
-	b.WriteString(screenHeading(th, "Tags", w))
+	heading(screenHeading(th, "Tags", w))
 	typed := func(r int, value, note string) (string, string) {
 		if ps.edit.Focused() && ps.row == r {
 			return typedSetting(th, ps.edit, note, w)
@@ -725,7 +752,7 @@ func (ps *projectScreen) screen(sf surface) (text string, top, at int) {
 	suggested(ps.addTagRow())
 
 	if len(ps.text.Vars) > 0 {
-		b.WriteString(screenHeading(th, "Vars", w))
+		heading(screenHeading(th, "Vars", w))
 		for _, name := range slices.Sorted(maps.Keys(ps.text.Vars)) {
 			info(name, ps.text.Vars[name])
 		}

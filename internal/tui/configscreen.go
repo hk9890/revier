@@ -48,10 +48,7 @@ type configScreen struct {
 	text      textinput.Model // the default filter or a tag's description, while it is typed
 	opened    string          // what chord or text held as it opened, which Enter does not write: the file can hold another value by then
 	described *catalogRow     // the tag whose description text holds; nil for the default filter
-	lines     map[int]int     // the row drawn on each body line, for a click and a page key
-	headings  map[int]bool    // the body lines a section's heading is drawn on
-	placeForm bool            // a form was opened, and has not been drawn since
-	reading   bool            // the wheel, or Up on the first row, scrolled the body: it stays where the user put it until the cursor moves
+	settingsScroll
 }
 
 func newConfigScreen(th theme.Theme, cfg *config.Config, root string) configScreen {
@@ -123,7 +120,7 @@ func (cs *configScreen) open() {
 	cs.row = int(rowTheme)
 	cs.tform = targetForm{}
 	cs.drop = nil
-	cs.reading = false
+	cs.moved()
 	cs.readProblems()
 }
 
@@ -131,7 +128,7 @@ func (cs *configScreen) open() {
 // value; Enter does the same, or opens the trigger key for typing. Up on the
 // first row scrolls the body a line up, into the problems over it, if any.
 func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
-	cs.reading = false
+	cs.moved()
 	switch {
 	case cs.chord.Focused():
 		return cs.chordKey(sf, msg)
@@ -159,8 +156,9 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		// The screen took the pane's width; the list gets its own back.
 		res.then = goes{layout: true}
 	case cs.row == int(rowTheme) && len(cs.problems) > 0 && key.Matches(msg, sf.keys.Up):
-		cs.reading = true
-		res.scroll = -1
+		if cs.readsOn(-1) {
+			res.scroll = -1
+		}
 	case moves:
 		cs.row = clampRow(cs.row+by, cs.lastRow(sf)+1)
 	case cs.row == cs.filterRow(sf) && key.Matches(msg, sf.keys.Enter):
@@ -221,7 +219,7 @@ func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case altRune(msg):
 		return res, nil
 	}
-	in, cmd := cs.chord.Update(msg.input())
+	in, cmd := typeIn(cs.chord, msg, sf)
 	cs.chord = in
 	return res, cmd
 }
@@ -499,18 +497,19 @@ func (cs *configScreen) body(sf surface) bodyText {
 
 // mouse is the wheel and a click on a row. The wheel scrolls the body past
 // the cursor, which stays: the problems over the first row are read so on a
-// short terminal, and the next key or click brings the cursor's row back. A
-// click puts the cursor on its row, and a second one runs it as Enter does. A
+// short terminal, and the next key brings the cursor's row back. A click puts
+// the cursor on its row, where it is, and a second one runs it as Enter does. A
 // click on an arrow of the row's value steps it, each time.
 func (cs *configScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	if p.wheel != 0 {
-		cs.reading = true
+		cs.wheeled()
 		return outcome{err: sf.err, scroll: p.wheel}, nil
 	}
 	if p.over.kind != hoverSetting {
 		return outcome{err: sf.err}, nil
 	}
-	cs.row, cs.reading = p.over.index, false
+	cs.row = p.over.index
+	cs.chosen()
 	if p.over.step != 0 {
 		return cs.change(p.over.step), nil
 	}
@@ -617,13 +616,14 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 		notes[i], noteStyles[i] = targetNote(th, t, cs.refused[i], describeTarget(t))
 	}
 	names, marks := targetNames(th, sf.targets, notes, w)
+	keys := keyColumn(sf.targets, w)
 	for i, t := range sf.targets {
-		marked(int(configRows)+i, keyLabel(t.Key), names[i], marks[i], notes[i], noteStyles[i], true)
+		marked(int(configRows)+i, keyCell(keyLabel(t.Key), keys), names[i], marks[i], notes[i], noteStyles[i], true)
 		if tat == i {
 			tform()
 		}
 	}
-	row(cs.addTargetRow(sf), "+", "add a target", "every project has it", true)
+	row(cs.addTargetRow(sf), keyCell("+", keys), "add a target", "every project has it", true)
 	if tat == len(sf.targets) {
 		tform()
 	}
@@ -634,34 +634,6 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	}
 	cs.tagsScreen(sf, &b, heading, under, row, hover)
 	return strings.TrimSuffix(b.String(), "\n"), top, at
-}
-
-// offset is the first line in view of text, the screen as drawn, that keeps
-// the lines top to at in view (inViewOverMore). A heading left alone on the last
-// line of the text, its rows under the mark that says more is below, reads as
-// an empty section, so the body scrolls on a line to show its first row when
-// that keeps top in view.
-func (cs *configScreen) offset(sf surface, text string, top, at int) int {
-	if cs.reading {
-		return sf.offset
-	}
-	// The heading goes where the body has no room for it over the row, the
-	// lines under the row and the mark that says more is below.
-	if cs.headings[top] && at-top+1 > sf.room-1 {
-		top++
-	}
-	last := lastOffset(text, sf.room)
-	offset := inViewOverMore(text, sf.offset, top, at, sf.room)
-	if cs.headings[offset+sf.room-2] && top > offset && offset < last {
-		offset++
-	}
-	// A heading's blank line on the first line stands under the subtitle's
-	// own: two empty lines of a short body. The heading takes its place when
-	// that keeps top in view.
-	if cs.headings[offset+1] && top > offset && offset < last {
-		offset++
-	}
-	return offset
 }
 
 // rowAt is the row drawn on a body line. A form, a value being typed and a
