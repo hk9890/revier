@@ -258,7 +258,7 @@ func (r *resumeScreen) when(sf surface) string {
 	}
 	long, short := "revier was shut down at "+when+".", "Shut down at "+when
 	if r.unclean {
-		long, short = "revier ended without a shutdown; last changed "+when+".", "Ended without shutdown · "+when
+		long, short = "What was open last changed at "+when+".", "Ended without shutdown · "+when
 	}
 	// A narrow list cuts the line's end, which is the time: the short form
 	// keeps it.

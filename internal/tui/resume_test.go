@@ -268,7 +268,7 @@ func TestADialogHeldBackKeepsWhyTheRestoreDidNotStart(t *testing.T) {
 		m, cmd = press(m, "enter")
 	}
 	m = seenSurvey(run(m, cmd))
-	if sub, foot := lines(m)[2], footer(m); !strings.Contains(sub, "revier ended without a shutdown") || !strings.Contains(foot, "hc is not installed") {
+	if sub, foot := lines(m)[2], footer(m); !strings.Contains(sub, "What was open last changed") || !strings.Contains(foot, "hc is not installed") {
 		t.Fatalf("subtitle %q, footer %q; want the dialog and why the restore did not start", sub, foot)
 	}
 }
@@ -599,7 +599,7 @@ func TestTheStartDialogOffersWhatWasLastSeenAfterAnUncleanEnd(t *testing.T) {
 	m, rt := seenWorld(t, root)
 	m = seenSurvey(seenSurvey(m))
 
-	if sub := lines(m)[2]; !strings.Contains(sub, "revier ended without a shutdown; last changed 2026-09-15 18:20.") {
+	if sub := lines(m)[2]; !strings.Contains(sub, "What was open last changed at 2026-09-15 18:20.") {
 		t.Fatalf("subtitle = %q, want the dialog after an end with no shutdown", sub)
 	}
 	all, err := session.List(root)
@@ -635,7 +635,7 @@ func TestNotNowSetsAnUncleanEndAsideForTheNextStart(t *testing.T) {
 
 	next, _ := seenWorld(t, root)
 	next = seenSurvey(seenSurvey(next))
-	if sub := lines(next)[2]; !strings.Contains(sub, "revier ended without a shutdown; last changed 2026-09-15 18:20.") {
+	if sub := lines(next)[2]; !strings.Contains(sub, "What was open last changed at 2026-09-15 18:20.") {
 		t.Fatalf("subtitle = %q at the next start, want the same dialog again", sub)
 	}
 	if p := pane(next); !strings.Contains(p, offered[0].ID) {
@@ -661,10 +661,10 @@ func TestTheRaiseOffersAnUncleanEndSetAside(t *testing.T) {
 	m, _ := seenWorld(t, root)
 	m = seenSurvey(seenSurvey(m.WithPopup()))
 	m, _ = press(m, "esc")
-	if sub := lines(m)[2]; strings.Contains(sub, "revier ended without a shutdown") {
+	if sub := lines(m)[2]; strings.Contains(sub, "What was open last changed") {
 		t.Fatalf("subtitle = %q, want the dialog closed", sub)
 	}
-	if sub := lines(m.Raised())[2]; !strings.Contains(sub, "revier ended without a shutdown; last changed 2026-09-15 18:20.") {
+	if sub := lines(m.Raised())[2]; !strings.Contains(sub, "What was open last changed at 2026-09-15 18:20.") {
 		t.Errorf("subtitle = %q after the raise, want the same dialog again", sub)
 	}
 }
@@ -705,11 +705,11 @@ func endElsewhere(t *testing.T, root string) {
 // record ends elsewhere: it never offers a restore over what was opened since.
 func TestAnOpenElsewhereTakesTheDialogOfAnEndSetAsideDown(t *testing.T) {
 	m, root := setAsideWorld(t)
-	if sub := lines(m)[2]; !strings.Contains(sub, "revier ended without a shutdown") {
+	if sub := lines(m)[2]; !strings.Contains(sub, "What was open last changed") {
 		t.Fatalf("subtitle = %q, want the dialog of the end set aside", sub)
 	}
 	endElsewhere(t, root)
-	if sub := lines(survey(m))[2]; strings.Contains(sub, "revier ended without a shutdown") {
+	if sub := lines(survey(m))[2]; strings.Contains(sub, "What was open last changed") {
 		t.Errorf("subtitle = %q after the record ended, want the dialog gone", sub)
 	}
 }
@@ -727,13 +727,13 @@ func TestAHeldEndSetAsideGoesWithItsRecord(t *testing.T) {
 	m = survey(m)
 
 	m = m.Raised()
-	if sub := lines(m)[2]; !strings.Contains(sub, "revier ended without a shutdown") {
+	if sub := lines(m)[2]; !strings.Contains(sub, "What was open last changed") {
 		t.Fatalf("subtitle = %q after the raise, want the dialog of the end set aside", sub)
 	}
 	for _, k := range []string{"down", "down", "enter"} {
 		m, _ = press(m, k)
 	}
-	if sub := lines(survey(m))[2]; strings.Contains(sub, "revier ended without a shutdown") {
+	if sub := lines(survey(m))[2]; strings.Contains(sub, "What was open last changed") {
 		t.Errorf("subtitle = %q after Start fresh, want the dialog not back", sub)
 	}
 
@@ -743,7 +743,7 @@ func TestAHeldEndSetAsideGoesWithItsRecord(t *testing.T) {
 	held = survey(held)
 	endElsewhere(t, root)
 	held, _ = press(survey(held), "backspace")
-	if sub := lines(survey(held))[2]; strings.Contains(sub, "revier ended without a shutdown") {
+	if sub := lines(survey(held))[2]; strings.Contains(sub, "What was open last changed") {
 		t.Errorf("subtitle = %q once the surface is plain, want the held dialog dropped with its record", sub)
 	}
 }
@@ -770,7 +770,7 @@ func TestTheDialogAfterAnUncleanEndGivesWhenTheSetLastChanged(t *testing.T) {
 	m, _ := seenWorld(t, root)
 	m = seenSurvey(seenSurvey(m))
 
-	if sub := lines(m)[2]; !strings.Contains(sub, "revier ended without a shutdown; last changed 2026-09-15 18:20.") {
+	if sub := lines(m)[2]; !strings.Contains(sub, "What was open last changed at 2026-09-15 18:20.") {
 		t.Errorf("subtitle = %q, want the time what was last seen last changed", sub)
 	}
 	if p := pane(m); !strings.Contains(p, held.ID) {
@@ -812,13 +812,13 @@ func TestTheDialogAfterAnUncleanEndWaitsForThePlainSurface(t *testing.T) {
 	m, _ := seenWorld(t, root)
 	m, _ = press(m, "x")
 	m = seenSurvey(seenSurvey(m))
-	if sub := lines(m)[2]; strings.Contains(sub, "revier ended without a shutdown") {
+	if sub := lines(m)[2]; strings.Contains(sub, "What was open last changed") {
 		t.Fatalf("subtitle = %q, want the dialog held back while a query is up", sub)
 	}
 
 	m, _ = press(m, "backspace")
 	m = seenSurvey(m)
-	if sub := lines(m)[2]; !strings.Contains(sub, "revier ended without a shutdown; last changed 2026-09-15 18:20.") {
+	if sub := lines(m)[2]; !strings.Contains(sub, "What was open last changed at 2026-09-15 18:20.") {
 		t.Errorf("subtitle = %q, want the dialog once the surface is plain", sub)
 	}
 }
@@ -845,7 +845,7 @@ func TestAShutdownRecordedWhileTheUncleanDialogWaitsTakesItsPlace(t *testing.T) 
 		m = run(m, cmd)
 	}
 	m = seenSurvey(seenSurvey(m))
-	if sub := lines(m)[2]; strings.Contains(sub, "revier ended without a shutdown") {
+	if sub := lines(m)[2]; strings.Contains(sub, "What was open last changed") {
 		t.Errorf("subtitle = %q, want no offer of the end before the recorded shutdown", sub)
 	}
 }
@@ -860,7 +860,7 @@ func TestARestoreMadeWhileTheUncleanDialogWaitsTakesItsPlace(t *testing.T) {
 	m, _ := seenWorld(t, root)
 	m, _ = press(m, "alt+s")
 	m = seenSurvey(seenSurvey(m))
-	if sub := lines(m)[2]; strings.Contains(sub, "revier ended without a shutdown") {
+	if sub := lines(m)[2]; strings.Contains(sub, "What was open last changed") {
 		t.Fatalf("subtitle = %q, want the dialog held back while the sessions screen is up", sub)
 	}
 
@@ -870,7 +870,7 @@ func TestARestoreMadeWhileTheUncleanDialogWaitsTakesItsPlace(t *testing.T) {
 		t.Fatalf("bar = %q, want the project list once the restore ended", bar)
 	}
 	m = seenSurvey(seenSurvey(m))
-	if sub := lines(m)[2]; strings.Contains(sub, "revier ended without a shutdown") {
+	if sub := lines(m)[2]; strings.Contains(sub, "What was open last changed") {
 		t.Errorf("subtitle = %q, want no offer of the end after a restore by hand", sub)
 	}
 }
@@ -884,7 +884,7 @@ func TestASaveMadeWhileTheUncleanDialogWaitsTakesItsPlace(t *testing.T) {
 	m, _ := seenWorld(t, root)
 	m, _ = press(m, "alt+s")
 	m = seenSurvey(seenSurvey(m))
-	if sub := lines(m)[2]; strings.Contains(sub, "revier ended without a shutdown") {
+	if sub := lines(m)[2]; strings.Contains(sub, "What was open last changed") {
 		t.Fatalf("subtitle = %q, want the dialog held back while the sessions screen is up", sub)
 	}
 
@@ -897,7 +897,7 @@ func TestASaveMadeWhileTheUncleanDialogWaitsTakesItsPlace(t *testing.T) {
 	}
 	m, _ = press(m, "esc")
 	m = seenSurvey(seenSurvey(m))
-	if sub := lines(m)[2]; strings.Contains(sub, "revier ended without a shutdown") {
+	if sub := lines(m)[2]; strings.Contains(sub, "What was open last changed") {
 		t.Errorf("subtitle = %q, want no offer of the end after a save by hand", sub)
 	}
 }

@@ -18,7 +18,7 @@ func TestAShutdownSaysWhenItWaitsAndWhenItIsComplete(t *testing.T) {
 
 	out := output(t, a, func() error { return cmdShutdown(context.Background(), a, nil) })
 	wait := strings.Index(out, "waiting for 2 to close\n")
-	if wait < 0 || wait > strings.Index(out, "2 closed\n") {
+	if wait < 0 || wait > strings.Index(out, "2 targets closed\n") {
 		t.Errorf("output = %q, want the wait for both steps said before the result", out)
 	}
 	if !strings.HasSuffix(out, "shutdown complete; safe to leave\n") {
@@ -52,7 +52,7 @@ func TestAShutdownThatLeavesATargetOpenFails(t *testing.T) {
 	if !errors.Is(err, errShutdownIncomplete) {
 		t.Errorf("err = %v, want the shutdown incomplete", err)
 	}
-	if !strings.Contains(out, "1 closed · 1 still open\n") || strings.Contains(out, "safe to leave") {
+	if !strings.Contains(out, "1 target closed · 1 still open\n") || strings.Contains(out, "safe to leave") {
 		t.Errorf("output = %q, want the target still open and no safe to leave said", out)
 	}
 }
@@ -102,7 +102,7 @@ func TestAShutdownThatLeavesASecondInstanceFails(t *testing.T) {
 		if !errors.Is(err, errShutdownIncomplete) {
 			t.Errorf("args %v: err = %v, want the shutdown incomplete", args, err)
 		}
-		if strings.Contains(out, "safe to leave") || !strings.Contains(out, "1 closed · 1 still open\n") ||
+		if strings.Contains(out, "safe to leave") || !strings.Contains(out, "1 target closed · 1 still open\n") ||
 			!strings.Contains(out, "still open: another instance, "+second.ID) {
 			t.Errorf("args %v: output = %q, want the second instance named and no safe to leave", args, out)
 		}

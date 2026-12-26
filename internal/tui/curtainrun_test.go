@@ -787,7 +787,7 @@ func TestAFullShutdownMarksAStepStillOpenOnTheCurtain(t *testing.T) {
 	rt.Refuses = map[string]bool{instances[0].Ref.ID: true}
 	l, seen := fullShutdownUnder(t, rt, c, projects, curtains, func(*watcher) {})
 	w, end := summarized(l, seen)
-	if end.OK || end.Summary != "0 closed · 1 still open" {
+	if end.OK || end.Summary != "0 targets closed · 1 still open" {
 		t.Fatalf("end = %+v, want the step still open", end)
 	}
 	st, _ := w.last()

@@ -97,7 +97,7 @@ func TestAShutdownCancelledWhileWaitingSaysSo(t *testing.T) {
 	next, _ := m.shutDown(shutdownMsg{closed: core.Closed{{CloseStep: homeStep, Open: true}}})
 	m = next.(Model)
 	rows := shutRowsText(m)
-	if !strings.Contains(rows, m.theme.Attention.Render("0 closed · 1 still open")) {
+	if !strings.Contains(rows, m.theme.Attention.Render("0 targets closed · 1 still open")) {
 		t.Errorf("rows = %q, want the result in the attention colour", rows)
 	}
 	if !strings.Contains(ansi.Strip(rows), "cancelled while waiting; they may still close") {
@@ -270,6 +270,8 @@ func TestAShutdownOfManyProjectsFitsThePane(t *testing.T) {
 // a project's shutdown, also of a part of it, within the list's column.
 func TestTheResultSaysWhatWasShutDown(t *testing.T) {
 	closed := core.Closed{{CloseStep: homeStep}}
+	one := make([]revier.AgentView, 1)
+	agents := core.Closed{{CloseStep: core.CloseStep{Project: "multi", Panel: "1", Agents: one}}, {CloseStep: core.CloseStep{Project: "multi", Panel: "2", Agents: one}}}
 	failed := core.Closed{{CloseStep: homeStep, Err: errors.New("broke")}}
 	long := revier.ProjectName("a-project-with-" + strings.Repeat("a-really-quite-long-", 8) + "name-of-its-own")
 	for _, tc := range []struct {
@@ -279,11 +281,11 @@ func TestTheResultSaysWhatWasShutDown(t *testing.T) {
 	}{
 		{"every project", shutdown{whole: true, closed: closed}, []string{"Every project is shut down"}},
 		{"a project", shutdown{project: "multi", closed: closed}, []string{"multi is shut down"}},
-		{"its agents", shutdown{project: "multi", scope: core.ShutdownAgents, closed: closed}, []string{"multi: agents closed", "Closed 1."}},
-		{"its targets", shutdown{project: "multi", scope: core.ShutdownTargets, closed: closed}, []string{"multi: targets with no agent closed", "Closed 1."}},
+		{"its agents", shutdown{project: "multi", scope: core.ShutdownAgents, closed: agents}, []string{"multi: agents closed", "Closed 2 agents."}},
+		{"its targets", shutdown{project: "multi", scope: core.ShutdownTargets, closed: closed}, []string{"multi: targets with no agent closed", "Closed 1 target."}},
 		{"a long name", shutdown{project: long, scope: core.ShutdownTargets, closed: closed}, []string{"a-proj", "…", "name-of-its-own: targets with no agent closed"}},
-		{"a failure", shutdown{whole: true, closed: failed}, []string{"Shutdown finished with problems", "0 closed · 1 failed"}},
-		{"a cancel", shutdown{whole: true, plan: []core.CloseStep{homeStep}, walk: walk{cancelled: true}}, []string{"Shutdown cancelled", "0 closed · 1 not reached"}},
+		{"a failure", shutdown{whole: true, closed: failed}, []string{"Shutdown finished with problems", "0 targets closed · 1 failed"}},
+		{"a cancel", shutdown{whole: true, plan: []core.CloseStep{homeStep}, walk: walk{cancelled: true}}, []string{"Shutdown cancelled", "nothing closed · 1 not reached"}},
 	} {
 		tc.s.step = shutDone
 		for _, width := range []int{60, 80, 120, 140} {
@@ -323,7 +325,7 @@ func TestANarrowResultNamesWhatIsLeft(t *testing.T) {
 		return ansi.Strip(m.View().Content)
 	}
 	got := shown()
-	for _, want := range []string{"2 closed · 1 failed · 37 not reached", "project-00: notes (hc: timeout)", "project-01: notes (not reached)", "project-02: home, notes (not reached)", "pgup/pgdown scroll"} {
+	for _, want := range []string{"2 targets closed · 1 failed · 37 not reached", "project-00: notes (hc: timeout)", "project-01: notes (not reached)", "project-02: home, notes (not reached)", "pgup/pgdown scroll"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("result lacks %q:\n%s", want, got)
 		}
@@ -587,6 +589,34 @@ func TestACloseOverAScrolledListAsksFromTheTop(t *testing.T) {
 		m.syncBody()
 		if got := ansi.Strip(m.body.View()); !strings.Contains(got, "Cancel") {
 			t.Errorf("%s: body = %q, want the choices", name, got)
+		}
+	}
+}
+
+// With no pane, the steps of a project that wrap start under the first one, a
+// project whose name leaves them no column beside it included.
+func TestAWrappedShortPlanStartsUnderItsFirstStep(t *testing.T) {
+	var plan []core.CloseStep
+	for _, name := range []revier.TargetName{"a-target-with-a-long-name-one", "a-target-with-a-long-name-two"} {
+		plan = append(plan, core.CloseStep{Project: "longtargets", Target: name})
+	}
+	for _, project := range []revier.ProjectName{"longtargets", "observability-platform-metrics-and-tracing"} {
+		plan[0].Project, plan[1].Project = project, project
+		text := ansi.Strip(shortPlan(theme.Default(), plan, 38))
+		starts := map[int]bool{}
+		for line := range strings.Lines(text) {
+			line = strings.TrimSuffix(line, "\n")
+			if _, steps, named := strings.Cut(line, ": "); named {
+				starts[len(line)-len(steps)] = true
+			} else if !strings.HasSuffix(line, ":") {
+				starts[len(line)-len(strings.TrimLeft(line, " "))] = true
+			}
+			if lipgloss.Width(line) > 38 {
+				t.Errorf("line %q is wider than the list", line)
+			}
+		}
+		if lines := strings.Count(text, "\n"); len(starts) != 1 || lines < 2 {
+			t.Errorf("plan:\n%s\nwant its steps wrapped and in one column, they start in %v", text, starts)
 		}
 	}
 }
