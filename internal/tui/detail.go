@@ -307,6 +307,8 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 		status, style = "invalid", th.PathMissing
 	case v.Held():
 		status, style = th.Glyphs.Running+" running", th.Open
+	case v.Unknown():
+		status, style = "unknown", th.NameDim
 	case !v.PathExists:
 		status, style = "not available", th.PathMissing
 	}
@@ -402,9 +404,16 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 		}
 		b.WriteString(hang("", none, w, th.NameDim) + "\n")
 	}
-	for i, row := range m.targetRows() {
+	rows := m.targetRows()
+	names, keys := make([]string, len(rows)), 0
+	for i, row := range rows {
+		names[i] = string(row.target.Name)
+		keys = max(keys, lipgloss.Width(keyLabel(row.target.Key)))
+	}
+	column := columnOf(names, gridRest(0, w)-keys)
+	for i, row := range rows {
 		m.tlines = append(m.tlines, lineNow())
-		b.WriteString(m.detailRow(row, w, m.focus == focusTargets && i == m.tcursor, m.over.is(hoverTarget, i)))
+		b.WriteString(m.detailRow(row, column, w, m.focus == focusTargets && i == m.tcursor, m.over.is(hoverTarget, i)))
 		b.WriteString("\n")
 	}
 
@@ -430,8 +439,16 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	// waiting for a yes: it is listed for what it says, and counts nowhere.
 	if len(v.Programs) > 0 {
 		b.WriteString(heading(th, "Programs", w))
+		names, messages := make([]string, len(v.Programs)), 0
+		for i, p := range v.Programs {
+			names[i] = programName(p)
+			messages = max(messages, lipgloss.Width(programMessage(p)))
+		}
+		// A message can be longer than any row: the names leave it half.
+		free := gridRest(0, w)
+		column := columnOf(names, free-min(messages, free/2))
 		for _, p := range v.Programs {
-			b.WriteString(programRow(m.spun(), p, w) + "\n")
+			b.WriteString(programRow(m.spun(), p, column, w) + "\n")
 		}
 	}
 	return b.String()
@@ -439,16 +456,22 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 
 // programRow is one row of the pane's Programs, on the pane's grid: the
 // program, its state in the record's own word, and the record's message on
-// one line. The program is the record's app, else what the panel runs, and
-// "program" only when neither is known.
-func programRow(th theme.Theme, p revier.ProgramView, w int) string {
-	r := p.Status
-	name := cmp.Or(plain.Line(r.App), plain.Line(p.Program), "program")
-	status, _ := r.Status()
+// one line.
+func programRow(th theme.Theme, p revier.ProgramView, column nameColumn, w int) string {
+	status, _ := p.Status.Status()
 	lead := strings.Repeat(" ", detailLeadWidth)
-	head := gridHead(lead, th.ProjectName.Render(name), statusStyle(th, status).Render(statusGlyph(th, status)+" "+r.State), lipgloss.NewStyle())
-	msg := strings.Join(strings.Fields(plainText(r.Msg)), " ")
-	return clipTo(head+th.Path.Render(ellipsis(msg, gridRest(w))), w)
+	head := gridHead(lead, programName(p), th.ProjectName, column, statusStyle(th, status).Render(statusGlyph(th, status)+" "+p.Status.State), lipgloss.NewStyle())
+	return clipTo(head+th.Path.Render(ellipsis(programMessage(p), gridRest(column.width, w))), w)
+}
+
+// programName is the record's app, else what the panel runs, and "program"
+// only when neither is known.
+func programName(p revier.ProgramView) string {
+	return cmp.Or(plain.Line(p.Status.App), plain.Line(p.Program), "program")
+}
+
+func programMessage(p revier.ProgramView) string {
+	return strings.Join(strings.Fields(plainText(p.Status.Msg)), " ")
 }
 
 // heading opens a section of the pane: a blank line, then the title with a
@@ -478,7 +501,7 @@ func screenHeading(th theme.Theme, title string, w int) string {
 // The row under the pane's cursor carries the list's bar and selection
 // background across its width, so the two cursors read as one; the row under
 // the pointer carries the hover background, because a click reaches it.
-func (m Model) detailRow(row targetRow, w int, sel, over bool) string {
+func (m Model) detailRow(row targetRow, column nameColumn, w int, sel, over bool) string {
 	th := *m.theme
 	style := rowStyle(th, sel, over)
 	bar := style(th.Path).Render(" ")
@@ -512,8 +535,8 @@ func (m Model) detailRow(row targetRow, w int, sel, over bool) string {
 	case !t.Ref.IsZero():
 		mark, state, stateStyle, name = th.Glyphs.Running, "running", th.Open, th.ProjectName
 	}
-	head := gridHead(lead, style(name).Render(string(t.Name)), style(stateStyle).Render(mark+" "+state), space)
-	return fill(clipTo(head+style(th.Help).Render(ellipsis(keyLabel(t.Key), gridRest(w))), w), w, style)
+	head := gridHead(lead, string(t.Name), style(name), column, style(stateStyle).Render(mark+" "+state), space)
+	return fill(clipTo(head+style(th.Help).Render(ellipsis(keyLabel(t.Key), gridRest(column.width, w))), w), w, style)
 }
 
 // kindMark is the end of a target row's lead, in front of its name: the window
@@ -552,8 +575,53 @@ func within(matches []int, start, n int) []int {
 // share: the lead, then the name and the state, each cut to leave a gap before
 // the next column, so no name or state can push the columns after it. space
 // styles the padding, so a selected row's background runs unbroken.
-func gridHead(lead, name, state string, space lipgloss.Style) string {
-	return lead + gridCell(name, detailNameWidth, space) + gridCell(state, detailStateWidth, space)
+func gridHead(lead, name string, style lipgloss.Style, column nameColumn, state string, space lipgloss.Style) string {
+	return lead + column.cell(name, style, space) + gridCell(state, detailStateWidth, space)
+}
+
+// nameColumn is the name column of a table's rows: its width, and which part a
+// name too long for it keeps.
+type nameColumn struct {
+	width int
+	start bool // cut at the end, so the start stays
+}
+
+// columnOf is the column of names: as wide as the widest of them and its gap,
+// at most room, which is what the other columns leave, and at least
+// detailNameWidth. Names that share their start were cut to the same letters
+// beside an empty half row, and a wrong name is how the wrong target closes.
+//
+// A name too long is cut in its middle, as a folded project's is: names that
+// share their start differ at the end. Where two names read the same by that
+// cut, they differ in the middle, and the cut at the end shows more of it.
+func columnOf(names []string, room int) nameColumn {
+	widest := 0
+	for _, name := range names {
+		widest = max(widest, lipgloss.Width(name)+1)
+	}
+	c := nameColumn{width: max(min(widest, room), detailNameWidth)}
+	drawn := map[string]string{}
+	for _, name := range names {
+		cut := c.cut(name, c.width-1)
+		if other, ok := drawn[cut]; ok && other != name {
+			c.start = true
+			break
+		}
+		drawn[cut] = name
+	}
+	return c
+}
+
+func (c nameColumn) cut(name string, width int) string {
+	if c.start {
+		return ellipsis(name, width)
+	}
+	return elide(name, width)
+}
+
+// cell is a name in the column.
+func (c nameColumn) cell(name string, style, space lipgloss.Style) string {
+	return gridCell(style.Render(c.cut(name, c.width-1)), c.width, space)
 }
 
 func gridCell(s string, width int, space lipgloss.Style) string {
@@ -561,17 +629,17 @@ func gridCell(s string, width int, space lipgloss.Style) string {
 	return s + space.Render(strings.Repeat(" ", width-lipgloss.Width(s)))
 }
 
-// gridRest is the width left after gridHead: a target's key, or the first line
-// of an agent's activity.
-func gridRest(w int) int {
-	return w - detailLeadWidth - detailNameWidth - detailStateWidth
+// gridRest is the width left after gridHead: a target's key, or a program's
+// message.
+func gridRest(nameWidth, w int) int {
+	return w - detailLeadWidth - nameWidth - detailStateWidth
 }
 
 // The pane's columns. Narrower than the list's, because the pane is. The lead
 // is the cursor bar, a space, and a target's kind mark and a space, which the
 // machines screen's agent row leaves blank. The state column fits the widest state, a
 // glyph and "no host here", and a gap, so the key or activity after it has the
-// room.
+// room. detailNameWidth is the least of the name column (columnOf).
 const (
 	detailLabelWidth = 9
 	detailLeadWidth  = 4

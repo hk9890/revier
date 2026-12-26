@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"log/slog"
 
 	"charm.land/bubbles/v2/key"
@@ -9,11 +10,11 @@ import (
 	"github.com/hk9890/revier/internal/core"
 )
 
-// The restore confirm stands before a restore while anything is open here:
-// Enter on a session, a double click on one, and the start dialog's "Restore
-// this session" ask first then, and restore at once while nothing is open. A
-// restore closes nothing, so the confirm says so, and the pane shows the
-// restore plan of the sessions screen.
+// The restore confirm stands before a restore while anything is open here, or
+// can be, as a host did not answer: Enter on a session, a double click on one,
+// and the start dialog's "Restore this session" ask first then, and restore at
+// once while nothing is open. A restore closes nothing, so the confirm says so,
+// and the pane shows the restore plan of the sessions screen.
 
 // restoreConfirm is the confirm while it is up: the cursor, and the screen it
 // was opened from, which Cancel and Esc go back to. The session is the one
@@ -30,12 +31,13 @@ const restoreCancelRow = 1
 
 // restoreHere restores the session under the sessions screen's cursor at
 // once when the last survey of this machine found nothing open, and else
-// asks first. Before the first survey what is open is not known, so it asks.
+// asks first. What is open is not known before the first survey, nor of a
+// project whose host did not answer, so it asks then too.
 func (m Model) restoreHere(back screen) (tea.Model, tea.Cmd) {
 	if _, ok := m.sessions.list.SelectedItem().(sessionItem); !ok {
 		return m, nil
 	}
-	if m.surveyed && openNow(m.surface()) == 0 {
+	if open, unknown := openNow(m.report); m.surveyed && open+unknown == 0 {
 		return m.runRestore(back)
 	}
 	m.err = nil
@@ -60,15 +62,18 @@ func (m Model) runRestore(from screen) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// openNow counts the projects with anything open at the last survey.
-func openNow(sf surface) int {
-	n := 0
-	for _, v := range sf.report.Views {
-		if v.Held() {
-			n++
+// openNow counts the projects with anything open at the last survey, and
+// those of which it could not tell.
+func openNow(r core.Report) (open, unknown int) {
+	for _, v := range r.Views {
+		switch {
+		case v.Held():
+			open++
+		case v.Unknown():
+			unknown++
 		}
 	}
-	return n
+	return open, unknown
 }
 
 // restores is the restore the confirm asks before. from is the screen it was
@@ -108,7 +113,8 @@ func (r *restoreConfirm) header(sf surface) header {
 	return header{title: "Restore", subtitle: " " + sf.theme.Meta.Render(r.question(sf))}
 }
 
-// question names the session, and how many projects are open now.
+// question names the session, and how many projects are open now, as far as
+// the last survey could tell.
 func (r *restoreConfirm) question(sf surface) string {
 	it, _ := r.sessions.list.SelectedItem().(sessionItem)
 	name := it.session.ID
@@ -119,11 +125,19 @@ func (r *restoreConfirm) question(sf surface) string {
 	if !sf.settled.Surveyed {
 		return q
 	}
-	open, are := openNow(sf), " are"
+	open, unknown := openNow(sf.report)
+	if open == 0 && unknown > 0 {
+		return q + " What is open now is unknown."
+	}
+	are := " are"
 	if open == 1 {
 		are = " is"
 	}
-	return q + " " + core.Count(open, "project") + are + " open now."
+	q += " " + core.Count(open, "project") + are + " open now"
+	if unknown > 0 {
+		q += fmt.Sprintf(", %d unknown", unknown)
+	}
+	return q + "."
 }
 
 // body is the choices, and that nothing closes.

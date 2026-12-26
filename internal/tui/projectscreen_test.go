@@ -210,6 +210,69 @@ func TestTheProjectScreenRenamesTheProject(t *testing.T) {
 	}
 }
 
+// namedSurface is the surface over a configuration root with a project file for
+// each of names, wide enough for the pane.
+func namedSurface(t *testing.T, names ...string) tui.Model {
+	t.Helper()
+	root := configRoot(t, "")
+	dir := config.ProjectsDir(root)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(dir, name+".toml"), []byte(demoProject), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, projects, err := config.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt")}
+	return resize(refreshed(t, c, projects, emptyState(t)), 140, 40)
+}
+
+// A project found by a query stays under the cursor through its rename. A
+// query the new name matches stays; one it does not match goes, as it would
+// hide the project.
+func TestARenameUnderAQueryKeepsTheCursorOnTheProject(t *testing.T) {
+	for name, line := range map[string]string{"ledger": "filter projects", "svc-07x": "svc-07"} {
+		t.Run(name, func(t *testing.T) {
+			m := namedSurface(t, "alpha", "svc-06", "svc-07", "svc-08")
+			m = typeInto(m, "svc-07")
+			m, _ = press(m, "alt+e")
+			m, _ = press(m, "enter")
+			m = typeInto(clearField(m), name)
+			m, _ = press(m, "enter")
+			m, _ = press(m, "esc")
+			if row := selectedRow(t, m); !strings.Contains(row, name) {
+				t.Errorf("selected row = %q, want %s", row, name)
+			}
+			if p := pane(m); !strings.Contains(p, name) {
+				t.Errorf("pane = %q, want %s", p, name)
+			}
+			if q := query(m); !strings.Contains(q, line) {
+				t.Errorf("query line = %q, want %q on it", q, line)
+			}
+		})
+	}
+}
+
+// Esc clears a query by going back to the project it began on, under the name
+// that project has now.
+func TestEscAfterARenameGoesBackToTheProjectTheQueryBeganOn(t *testing.T) {
+	m := namedSurface(t, "alpha", "svc-07")
+	m, _ = press(m, "down")
+	m = typeInto(m, "svc-07")
+	m, _ = press(m, "alt+e")
+	m, _ = press(m, "enter")
+	m = typeInto(m, "x")
+	m, _ = press(m, "enter")
+	m, _ = press(m, "esc")
+	m, _ = press(m, "esc")
+	wantSelected(t, m, "svc-07x", "the query began on it")
+}
+
 // A running project keeps its name: its session is found by a title the name
 // is part of.
 func TestTheProjectScreenRefusesToRenameARunningProject(t *testing.T) {

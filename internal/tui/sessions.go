@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -28,8 +29,8 @@ import (
 
 // The sessions screen: the saved sets of open projects, newest first, as
 // `revier session list` prints them. The pane says what restoring the one
-// under the cursor would do here now, Enter restores it, after a confirm
-// while anything is open (restoreconfirm.go), the save button records what is
+// under the cursor would do here now, Enter restores it, after its
+// confirm where one is due (restoreconfirm.go), the save button records what is
 // open now under an optional name, and the shutdown button opens the shutdown
 // confirm of every project (shutdown.go). They go through the core paths
 // `revier session save`, `revier session restore` and `revier shutdown` use.
@@ -179,7 +180,7 @@ type asksPause struct{}
 func (asksPause) apply(m *Model) tea.Cmd { return m.becomes(m.openPause(core.PauseScope{})) }
 
 // asksRestore is Enter on a session: the restore of the one under the cursor,
-// after its confirm while anything is open. from is the screen it is asked
+// after its confirm where one is due (restoreconfirm.go). from is the screen it is asked
 // from.
 type asksRestore struct{ from screen }
 
@@ -626,10 +627,23 @@ func (sc *sessionsScreen) nameScreen(sf surface) string {
 	say := func(s lipgloss.Style, text string) string {
 		return sayIn(s, text, w)
 	}
+	open := len(openHere(sf))
+	_, unknown := openNow(sf.report)
+	found := core.Count(open, "project") + " open at the last survey"
+	switch {
+	case open == 0 && unknown > 0:
+		found = openUnknown
+	case unknown > 0:
+		found += fmt.Sprintf(", %d unknown", unknown)
+	}
 	return say(th.NameDim, "Enter saves the projects open now") + "\n" +
-		say(th.Meta, core.Count(len(openHere(sf)), "project")+" open at the last survey") + "\n" +
+		say(th.Meta, found) + "\n" +
 		say(th.Meta, "a restore finds it by name too")
 }
+
+// openUnknown is what the name step says while no project is seen open and
+// the last survey could not tell of every one.
+const openUnknown = "what is open now is unknown"
 
 // openHere is the projects a save records: those open at the last survey.
 func openHere(sf surface) []revier.ProjectName {
@@ -777,7 +791,11 @@ func (sc *sessionsScreen) savePlan(sf surface) string {
 	b.WriteString(heading(th, "Saves", w))
 	open := openHere(sf)
 	if len(open) == 0 {
-		b.WriteString(hang("", "nothing is open", w, th.Meta) + "\n")
+		none := "nothing is open"
+		if _, unknown := openNow(sf.report); unknown > 0 {
+			none = openUnknown
+		}
+		b.WriteString(hang("", none, w, th.Meta) + "\n")
 	}
 	for _, name := range open {
 		b.WriteString(hang("", ellipsis(string(name), w), w, th.ProjectName) + "\n")
@@ -795,6 +813,14 @@ func (sc *sessionsScreen) savePlan(sf surface) string {
 // says what the step did.
 func restoreSteps(sf surface, steps core.Restored, w int, surveyed bool) []planBlock {
 	th := sf.spun
+	var names []string
+	for _, r := range steps {
+		names = append(names, string(r.Target))
+		for _, a := range r.Resumes {
+			names = append(names, recordedHarness(a))
+		}
+	}
+	column := planColumn(names, w)
 	var blocks []planBlock
 	var b strings.Builder
 	var project revier.ProjectName
@@ -831,29 +857,36 @@ func restoreSteps(sf surface, steps core.Restored, w int, surveyed bool) []planB
 		if surveyed {
 			tv, _ = targetView(sf.views, r.Project, r.Target)
 		}
-		mark, markStyle := th.Glyphs.Stopped+" stopped", th.Count
+		// down is the state of what does not run: unknown where the host did
+		// not answer the survey, and none with no survey to say it.
+		down := ""
+		if surveyed {
+			down = th.Count.Render(th.Glyphs.Stopped + " stopped")
+			if tv.Unknown != "" {
+				down = th.NameDim.Render(strings.Repeat(" ", lipgloss.Width(th.Glyphs.Stopped)) + " unknown")
+			}
+		}
+		state := down
 		switch {
 		case !tv.Ref.IsZero():
-			mark, markStyle = th.Glyphs.Running+" running", th.Open
+			state = th.Open.Render(th.Glyphs.Running + " running")
 		case r.Action == core.RestoreNoHost:
-			mark = "no host here"
+			state = th.Count.Render("no host here")
 		case r.Action == core.RestoreRefused:
-			mark = "refused"
+			state = th.Count.Render("refused")
 		case r.Action == core.RestoreCommand:
-			mark = "command"
-		case !surveyed:
-			mark = ""
+			state = th.Count.Render("command")
 		}
 		op, reason := targetOp(th, r)
-		b.WriteString(planRow(op, th.ProjectName.Render(string(r.Target)), markStyle.Render(mark),
-			reason, th.PathMissing, w) + "\n")
+		b.WriteString(planRow(th, op, string(r.Target), state,
+			reason, th.PathMissing, column, w) + "\n")
 		fine = fine && reason == ""
 		var live []revier.AgentView
 		if surveyed {
 			live = liveAgents(sf.views, r.Project, tv.Ref)
 		}
 		for i, a := range r.Resumes {
-			row, ok := planAgent(sf.projects, th, r, i, a, live, w, surveyed)
+			row, ok := planAgent(sf.projects, th, r, i, a, live, column, w, down)
 			b.WriteString(row + "\n")
 			fine = fine && ok
 		}
@@ -864,23 +897,19 @@ func restoreSteps(sf surface, steps core.Restored, w int, surveyed bool) []planB
 
 // planAgent is one recorded agent of a step: its operation, then the harness,
 // state and activity of the agent now running in its place, or, where none
-// runs, what the restore said about it or the conversation it holds. With no
-// survey newer than the step (surveyed false) it claims no state. ok is an
+// runs, what the restore said about it or the conversation it holds. down is
+// the state it then shows, empty with no survey newer than the step. ok is an
 // agent kept or started as recorded, with nothing to say about it.
-func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i int, a core.Resume, live []revier.AgentView, w int, surveyed bool) (row string, ok bool) {
+func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i int, a core.Resume, live []revier.AgentView, column nameColumn, w int, down string) (row string, ok bool) {
 	op, reason := agentOp(th, r, i)
-	harness := a.Harness
-	if harness == "" {
-		harness = "agent"
-	}
 	if i < len(live) {
 		s := live[i].State
-		return planRow(op, th.ProjectName.Render(harness),
-			statusStyle(th, s.Status).Render(statusLabel(th, s.Status)), s.Activity, th.Path, w), reason == ""
+		return planRow(th, op, recordedHarness(a),
+			statusStyle(th, s.Status).Render(statusLabel(th, s.Status)), s.Activity, th.Path, column, w), reason == ""
 	}
 	// A restore keeps a running target as it is, so an agent that no longer
 	// runs in it is not started.
-	if surveyed && r.Action == core.RestoreRunning {
+	if down != "" && r.Action == core.RestoreRunning {
 		op, reason = skipOp(th, planTense(r)("skip", "skipped")), "not running, and its target is kept as it is"
 	}
 	ok = reason == ""
@@ -894,24 +923,35 @@ func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i 
 			text += " in " + config.ContractHome(a.Dir)
 		}
 	}
-	state := ""
-	if surveyed {
-		state = th.Count.Render(th.Glyphs.Stopped + " stopped")
-	}
-	return planRow(op, th.ProjectName.Render(harness), state, text, style, w), ok
+	return planRow(th, op, recordedHarness(a), down, text, style, column, w), ok
+}
+
+// recordedHarness names a recorded agent on its row: its harness, or "agent"
+// for a session that records none.
+func recordedHarness(a core.Resume) string { return cmp.Or(a.Harness, "agent") }
+
+// planColumn is the name column of a plan's rows, over the names that share
+// it.
+func planColumn(names []string, w int) nameColumn {
+	return columnOf(names, w-1-planOpWidth-detailStateWidth)
 }
 
 // planRow is a row of the Targets or Agents section behind an operation: the
 // operation, the name, the state, and the rest. A row with no state, as every
-// row of a walk that runs has, keeps no column for it. A rest too long for
-// what the row leaves goes on lines of its own under the operation's word, at
+// row of a walk that runs has, keeps no column for it, and a name longer than
+// the name column runs on over it. A rest too long for what the row leaves goes on lines of its own under the operation's word, at
 // the pane's width: in the column right of the name a reason wrapped a few
 // words a line and pushed the rows after it off the pane.
-func planRow(op, name, state, rest string, restStyle lipgloss.Style, w int) string {
+func planRow(th theme.Theme, op, name, state, rest string, restStyle lipgloss.Style, column nameColumn, w int) string {
 	space := lipgloss.NewStyle()
-	head := " " + gridCell(op, planOpWidth, space) + gridCell(name, detailNameWidth, space)
-	if state != "" {
-		head += gridCell(state, detailStateWidth, space)
+	head := " " + gridCell(op, planOpWidth, space)
+	switch {
+	case state != "":
+		head += column.cell(name, th.ProjectName, space) + gridCell(state, detailStateWidth, space)
+	case lipgloss.Width(name) < column.width:
+		head += column.cell(name, th.ProjectName, space)
+	default:
+		head += th.ProjectName.Render(column.cut(name, w-lipgloss.Width(head))) + " "
 	}
 	head = clipTo(head, w)
 	if rest == "" {
@@ -930,9 +970,9 @@ func planRow(op, name, state, rest string, restStyle lipgloss.Style, w int) stri
 }
 
 // foldedRow is a project folded to one line: the operation, the project's
-// name whole, and what it holds, cut to what the name leaves. A name the
-// name column holds keeps the column, so the rows line up; a longer one
-// pushes what it holds right. Cut from its end, projects that share a prefix
+// name whole, and what it holds, cut to what the name leaves. A name shorter
+// than the least name column is padded to it, so short names line up; a longer
+// one pushes what it holds right. Cut from its end, projects that share a prefix
 // read as one, so a name wider than the line alone is cut in its middle and
 // keeps the end that tells it apart.
 func foldedRow(th theme.Theme, op string, project revier.ProjectName, holds string, w int) string {

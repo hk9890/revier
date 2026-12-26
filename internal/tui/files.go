@@ -44,7 +44,8 @@ func (m Model) highlighted() (core.Project, bool) {
 }
 
 // replaceProject puts p where the project called name was. A rename changes
-// the name, and the cursor stays on the project.
+// the name, and the cursor stays on the project: a query the new name does not
+// match goes, as it would hide the project.
 func (m *Model) replaceProject(name revier.ProjectName, p core.Project) {
 	// New lists, not writes into the old ones: a survey still running reads
 	// the old list on another goroutine.
@@ -68,7 +69,13 @@ func (m *Model) replaceProject(name revier.ProjectName, p core.Project) {
 	m.setKeys()
 	m.keepListed(p.Name)
 	m.reloadViews()
-	m.selectName(p.Name)
+	if m.before == name {
+		m.before = p.Name
+	}
+	if !m.selectName(p.Name) && m.filter != "" {
+		m.setFilter("")
+		m.selectName(p.Name)
+	}
 }
 
 // withoutView is views without the one of the project called name.
