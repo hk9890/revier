@@ -255,19 +255,19 @@ func TestCtrlVPastesIntoTheFieldWithTheCursor(t *testing.T) {
 		},
 	} {
 		m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
-		m = open(m)
+		m = typeInto(clearField(open(m)), "a")
 		m, cmd := send(m, ctrlV)
 		if cmd == nil {
 			t.Errorf("%s: ctrl+v reads no clipboard", name)
 		}
 		// A tool that reads the clipboard can take the focus for a moment.
-		answer := m.Clipboard("pasted\n", nil)
+		answer := m.Clipboard("a", "pasted\n", nil)
 		m, _ = update(m, tea.BlurMsg{})
 		m, _ = update(m, tea.FocusMsg{})
 		m, _ = press(m, "x") // typed into the same field before the answer
 		m, _ = update(m, answer)
-		if s := screen(m); !strings.Contains(s, "xpasted") {
-			t.Errorf("%s: the text is not in the field:\n%s", name, s)
+		if s := screen(m); !strings.Contains(s, "apastedx") {
+			t.Errorf("%s: the text is not in the field where it was asked for:\n%s", name, s)
 		}
 		for range 3 {
 			m, _ = press(m, "esc")
@@ -302,14 +302,14 @@ func TestAClipboardThatAnswersLateOrNotAtAll(t *testing.T) {
 	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
 	form, _ := press(m, "alt+e")
 	form, _ = press(configOn(t, form, "add a target"), "enter")
-	late := form.Clipboard("pasted", nil)
+	late := form.Clipboard("", "pasted", nil)
 	form, _ = update(downs(form, 1), late)
 	if s := screen(form); strings.Contains(s, "pasted") {
 		t.Errorf("the text lands in the next field:\n%s", s)
 	}
 
 	m = step(m, "alt+n")
-	answer := m.Clipboard("pasted", nil)
+	answer := m.Clipboard("", "pasted", nil)
 	m, _ = press(m, "esc")
 	m, _ = update(m, answer)
 	if q := query(m); strings.Contains(q, "pasted") {
@@ -320,7 +320,7 @@ func TestAClipboardThatAnswersLateOrNotAtAll(t *testing.T) {
 	if q := query(m); strings.Contains(q, "pasted") {
 		t.Errorf("field = %q on the next visit, want nothing pasted", q)
 	}
-	m, _ = update(m, m.Clipboard("", errors.New("no clipboard tool")))
+	m, _ = update(m, m.Clipboard("", "", errors.New("no clipboard tool")))
 	if f := footer(m); !strings.Contains(f, "no clipboard tool") {
 		t.Errorf("footer = %q, want why nothing was pasted", f)
 	}

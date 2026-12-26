@@ -857,6 +857,17 @@ func TestTheEndKeysBringBackARowTheWheelLeft(t *testing.T) {
 		t.Errorf("↓ does not go on to the last var:\n%s", s)
 	}
 
+	// The wheel past the row is reading on, and ↓ goes on with it.
+	onProject, _ = press(onProject, "home")
+	onProject, _ = press(onProject, "end")
+	onProject = resize(onProject, 80, 9)
+	for range 30 {
+		onProject = wheel(onProject, 5, tea.MouseWheelDown)
+	}
+	if onProject = downs(onProject, 1); cursorOn(onProject) != "" || !strings.Contains(screen(onProject), "omega") {
+		t.Errorf("↓ under the last row goes back to it:\n%s", screen(onProject))
+	}
+
 	configRoot(t, "[ui]\ntheme = \"nope\"\n")
 	_, _, c, projects := world(t, 1)
 	onConfig, _ := press(resize(refreshed(t, c, projects, emptyState(t)), 60, 10), "alt+c")

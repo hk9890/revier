@@ -249,7 +249,7 @@ func (ps *projectScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Back, sf.keys.Edit):
 		res.then = goes{layout: true}
 	case moves && by > 0 && ps.row == ps.addTagRow():
-		if ps.readsOn() {
+		if ps.readsOn(+1) {
 			res.scroll = by
 		}
 	case moves:

@@ -1281,7 +1281,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.err = fmt.Errorf("paste: %w", msg.err)
 			return m, nil
 		}
-		return m.keyIn(pastedText(msg.text))
+		paste := pastedText(msg.text)
+		paste.after = &msg.after
+		return m.keyIn(paste)
 	case tea.MouseMsg:
 		switch msg.(type) {
 		case tea.MouseClickMsg:

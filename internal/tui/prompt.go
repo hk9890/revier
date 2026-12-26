@@ -124,9 +124,10 @@ func typedView(in textinput.Model, width int, style func(lipgloss.Style) lipglos
 }
 
 // clipboardMsg is what the clipboard holds, read for a ctrl+v in a text field.
-// moves is Model.moves at that press.
+// moves is Model.moves at that press, and after the text in front of the cursor.
 type clipboardMsg struct {
 	moves int
+	after string
 	text  string
 	err   error
 }
@@ -140,10 +141,18 @@ func typeIn(in textinput.Model, msg keyPress, sf surface) (textinput.Model, tea.
 		*sf.typed = true
 	}
 	if key.Matches(msg, in.KeyMap.Paste) {
-		return in, readClipboard(sf.moves)
+		return in, readClipboard(sf.moves, string([]rune(in.Value())[:in.Position()]))
+	}
+	// What was typed since the ctrl+v stays behind the text pasted.
+	typed := 0
+	if msg.after != nil && strings.HasPrefix(in.Value(), *msg.after) {
+		at := utf8.RuneCountInString(*msg.after)
+		typed = max(in.Position()-at, 0)
+		in.SetCursor(in.Position() - typed)
 	}
 	in, cmd := in.Update(msg.input())
 	if msg.pasted {
+		in.SetCursor(in.Position() + typed)
 		// A field matches its suggestions again at a key and not at a paste, and
 		// tab then cuts one by the length of the text pasted.
 		in.SetSuggestions(in.AvailableSuggestions())
@@ -153,14 +162,14 @@ func typeIn(in textinput.Model, msg keyPress, sf surface) (textinput.Model, tea.
 
 // readClipboard reads the clipboard through the field's own read, whose answer
 // is the text, or an error.
-func readClipboard(moves int) tea.Cmd {
+func readClipboard(moves int, after string) tea.Cmd {
 	return func() tea.Msg {
 		answer := textinput.Paste()
 		if err, failed := answer.(error); failed {
-			return clipboardMsg{moves: moves, err: clipboardFault(err)}
+			return clipboardMsg{moves: moves, after: after, err: clipboardFault(err)}
 		}
 		text, err := clipboardText(fmt.Sprint(answer))
-		return clipboardMsg{moves: moves, text: text, err: err}
+		return clipboardMsg{moves: moves, after: after, text: text, err: err}
 	}
 }
 
@@ -169,8 +178,11 @@ var errNoText = errors.New("the clipboard holds no text")
 // clipboardText is what a tool read from the clipboard, where it is text: one
 // can print the bytes of an image too.
 func clipboardText(read string) (string, error) {
-	if read == "" || !utf8.ValidString(read) || strings.ContainsRune(read, 0) {
+	if strings.Trim(read, "\r\n") == "" {
 		return "", errNoText
+	}
+	if !utf8.ValidString(read) || strings.ContainsRune(read, 0) {
+		return "", errors.New("the clipboard holds no UTF-8 text")
 	}
 	return read, nil
 }
@@ -183,10 +195,10 @@ func clipboardFault(err error) error {
 		return err
 	}
 	said, _, _ := strings.Cut(strings.TrimSpace(string(exited.Stderr)), "\n")
-	if said == "" {
+	if said = strings.TrimSpace(plain.Line(said)); said == "" {
 		return errNoText
 	}
-	return errors.New(plain.Line(said))
+	return errors.New(said)
 }
 
 // typedGap is the blank between a field typed in place and its note: one,

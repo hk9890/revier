@@ -156,7 +156,7 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		// The screen took the pane's width; the list gets its own back.
 		res.then = goes{layout: true}
 	case cs.row == int(rowTheme) && len(cs.problems) > 0 && key.Matches(msg, sf.keys.Up):
-		if cs.readsOn() {
+		if cs.readsOn(-1) {
 			res.scroll = -1
 		}
 	case moves:
