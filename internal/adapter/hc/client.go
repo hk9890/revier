@@ -170,6 +170,39 @@ func connect(ctx context.Context, socket string) (net.Conn, error) {
 	}
 }
 
+// errRestarts is a core that is away while the programs it started run on. A
+// restart takes a moment. A core that crashed is started again by its holder,
+// which waits longer after each try that fails, so the user can do it too.
+var errRestarts = errors.New("hc: the core is away while its programs run on; it comes back by itself, or with hc server start")
+
+// coreRestarts reports that a holder of the core on socket still listens. hc
+// keeps each program under a holder, a process beside the core that starts the
+// core again and that a stop of the core ends, so with no core a live holder
+// tells a restart from a stop. A holder listens on <socket's name>.holder.sock
+// or <socket's name>.holder.<id>.sock, and takes a connection for a core only
+// once it says hello, which this one never does.
+func coreRestarts(ctx context.Context, socket string) bool {
+	var d net.Dialer
+	dir, name := filepath.Split(socket)
+	prefix := strings.TrimSuffix(name, filepath.Ext(name)) + ".holder."
+	files, _ := os.ReadDir(filepath.Clean(dir))
+	for _, f := range files {
+		if !strings.HasPrefix(f.Name(), prefix) || !strings.HasSuffix(f.Name(), "sock") {
+			continue
+		}
+		conn, err := d.DialContext(ctx, "unix", filepath.Join(dir, f.Name()))
+		if err == nil {
+			_ = conn.Close()
+		}
+		// Only a file that nobody listens on is a holder that is gone: one too
+		// busy to take the connection is there.
+		if !errors.Is(err, os.ErrNotExist) && !errors.Is(err, syscall.ECONNREFUSED) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *session) close() {
 	s.stop()
 	_ = s.conn.Close()

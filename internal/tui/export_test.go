@@ -66,6 +66,12 @@ func (m Model) WithErr(err error) Model {
 	return m
 }
 
+// RestoreCancelled is the answer of a restore of the session called name that was
+// cancelled with left targets not reached.
+func RestoreCancelled(name string, left int) tea.Msg {
+	return restoredMsg{name: name, notReached: left}
+}
+
 // SaveFailed is the answer of a save that failed.
 func SaveFailed(err error) tea.Msg { return savedMsg{err: err} }
 
@@ -226,3 +232,10 @@ func (m Model) Core() *core.Core { return m.core }
 
 // Projects is the projects the surface holds.
 func (m Model) Projects() []core.Project { return m.projects }
+
+// FooterErrAt is when the error in the footer was set, which the logs screen
+// opens on.
+func (m Model) FooterErrAt() time.Time {
+	at, _ := m.footerErr()
+	return at
+}

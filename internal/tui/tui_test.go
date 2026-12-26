@@ -556,7 +556,7 @@ func TestSurveyErrorIsShownNotFatal(t *testing.T) {
 	m := refreshed(t, c, projects, emptyState(t))
 	rt.InstancesErr = errors.New("hc went away")
 	m, _ = update(m, m.Survey()())
-	if view := drawn(m); !strings.Contains(view, "hc went away") || !strings.Contains(view, "project-00") {
+	if view := drawn(m); !strings.Contains(view, "rt does not answer") || !strings.Contains(view, "project-00") {
 		t.Errorf("want the error in the footer and the rows kept:\n%s", view)
 	}
 }
@@ -963,6 +963,7 @@ func TestFooterNamesTheHighlightedProjectsTargetKeys(t *testing.T) {
 // at a width a popup has, no key is cut.
 func TestBesideThePaneTheFooterLeavesTheTargetKeysOut(t *testing.T) {
 	_, _, c, projects := world(t, 2)
+	inFiles(projects)
 	m := resize(refreshed(t, c, projects, emptyState(t)), 180, 20)
 
 	f := footer(m)
@@ -1581,17 +1582,16 @@ func TestAnOpenProjectsMarkIsNotAnAgentsColour(t *testing.T) {
 // An error of several lines - a project file with two mistakes - keeps the
 // footer one line, so the frame stays the height of the terminal.
 func TestAMultiLineErrorKeepsTheFooterOneLine(t *testing.T) {
-	rt, _, c, projects := world(t, 2)
+	_, _, c, projects := world(t, 2)
 	m := resize(refreshed(t, c, projects, emptyState(t)), 100, 20)
 	height := len(strings.Split(drawn(m), "\n"))
 
-	rt.InstancesErr = errors.New("hc went away\nand took its socket with it")
-	m = survey(m)
+	m = m.WithErr(errors.New("path is not absolute\nno target is marked home"))
 	if got := len(strings.Split(drawn(m), "\n")); got != height {
 		t.Errorf("the surface is %d lines with the error, %d without:\n%s", got, height, drawn(m))
 	}
-	if f := footer(m); !strings.Contains(f, "hc went away") {
-		t.Errorf("footer = %q, want the error's first line", f)
+	if f := footer(m); !strings.Contains(f, "path is not absolute; no target") {
+		t.Errorf("footer = %q, want the error's lines on one", f)
 	}
 }
 

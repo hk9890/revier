@@ -364,7 +364,7 @@ func LoadProject(path string, inh Inherited) core.Project {
 // operation on it fails closed with the reason.
 func invalid(path string, err error) core.Project {
 	p := core.PrepareProject(revier.Project{Name: nameOf(path)})
-	p.File, p.Invalid = path, err
+	p.File, p.Invalid, p.Unparsed = path, err, true
 	return p
 }
 
