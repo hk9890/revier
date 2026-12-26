@@ -786,7 +786,7 @@ func TestTheNotesOfTheTargetsStandInOneColumn(t *testing.T) {
 			m           tui.Model
 			target, add string
 		}{{onConfig, "window: ", "every project has it"}, {onProject, "config.toml · window: ", "this project only"}} {
-			for _, width := range []int{80, 140} {
+			for _, width := range []int{60, 80, 140} {
 				m := resize(screenOf.m, width, 60)
 				target, add := -1, -1
 				for _, line := range targetSection(m) {

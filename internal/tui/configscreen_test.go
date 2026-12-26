@@ -315,6 +315,9 @@ func TestTheWindowHostSaysWhereItComesFrom(t *testing.T) {
 	if s := oneLine(m); !strings.Contains(s, "Window none from [hosts] in config.toml") || strings.Contains(s, "detected at start") {
 		t.Errorf("config screen does not say that config.toml sets the window host:\n%s", screen(m))
 	}
+	if s := screen(resize(m, 40, 20)); !strings.Contains(s, "from [hosts] in c…") {
+		t.Errorf("the note is cut with no mark at 40 columns:\n%s", s)
+	}
 	there, _ := press(resize(tui.NewWithoutWaits(c, projects, emptyState(t), root, cfg, time.Second, theme.Default(), "").WithDesktop("buildbox", func() {}), 120, 20), "alt+c")
 	if s := oneLine(there); strings.Contains(s, "from [hosts]") {
 		t.Errorf("on another machine's desktop, which reads no [hosts], the screen names it:\n%s", screen(there))

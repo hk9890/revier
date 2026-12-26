@@ -578,7 +578,7 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	}
 	info := func(label, value, note string) {
 		line := th.Path.Render("  ") + th.Label.Render(pad(label, configLabelWidth)) + th.NameDim.Render(value) + th.Path.Render("  "+note)
-		b.WriteString(clipTo(line, w) + "\n")
+		b.WriteString(ellipsis(line, w) + "\n")
 	}
 
 	// The problems stand over the rows: a theme the file names and the

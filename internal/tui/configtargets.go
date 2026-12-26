@@ -724,7 +724,8 @@ func keyCell(key string, column int) string { return pad(ellipsis(key, column-1)
 // add, so the notes after them stand in one column. Where that pad would
 // cut the note of a shorter one, the pad stops at a third of what the key
 // column leaves: one long name padded every short one's note off a narrow
-// row, and a name wider than that puts its own note after it. The name of a
+// row, and a name wider than that, on a row under 50 cells the add row's too,
+// puts its own note after it. The name of a
 // target that is refused is cut, as the pane cuts one, where the row would lose
 // the word that says so.
 func targetNames(th theme.Theme, targets []revier.Target, notes []string, addNote string, w int) (names, marks []string, add string) {

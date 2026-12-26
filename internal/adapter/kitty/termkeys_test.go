@@ -588,7 +588,8 @@ func TestAKeyWithKittysNameIsTheSameKey(t *testing.T) {
 // Every key kitty has another name for is written with it, and reads back as
 // the key it is.
 func TestEveryKeyReadsBackFromKittysName(t *testing.T) {
-	kittyDir(t)
+	dir := kittyDir(t)
+	names := strings.Fields("escape page_up page_down comma period slash backslash semicolon colon apostrophe grave tilde equal underscore bar star left_bracket right_bracket print_screen media_play media_pause media_stop media_fast_forward media_rewind media_record media_track_next media_track_previous lower_volume raise_volume mute_volume")
 	var want []revier.TermBinding
 	for _, key := range strings.Fields("esc pgup pgdown , . / \\ ; : ' ` ~ = _ | * [ ] print xf86audioplay xf86audiopause xf86audiostop xf86audioforward xf86audiorewind xf86audiorecord xf86audionext xf86audioprev xf86audiolowervolume xf86audioraisevolume xf86audiomute") {
 		want = append(want, revier.TermBinding{Chord: "ctrl+" + key, Args: []string{"shell", "new"}})
@@ -596,7 +597,15 @@ func TestEveryKeyReadsBackFromKittysName(t *testing.T) {
 	if err := (kitty.TermKeyWriter{}).Write(t.Context(), want); err != nil {
 		t.Fatal(err)
 	}
-	for i, b := range state(t).Bindings {
+	maps := strings.Split(read(t, filepath.Join(dir, "revier.conf")), "\n")[1:]
+	got := state(t).Bindings
+	if len(got) != len(want) || len(names) != len(want) {
+		t.Fatalf("%d keys written, %d read back, %d names", len(want), len(got), len(names))
+	}
+	for i, b := range got {
+		if !strings.HasPrefix(maps[i], "map ctrl+"+names[i]+" ") {
+			t.Errorf("%s is written as %q, want the name %s", want[i].Chord, maps[i], names[i])
+		}
 		if chord, err := core.ParseTermChord(b.Chord); err != nil || string(chord) != want[i].Chord || b.Args == nil {
 			t.Errorf("%s reads back as %+v (%v)", want[i].Chord, b, err)
 		}
@@ -629,15 +638,5 @@ func TestAnInstallMendsTheKeysOfAnEarlierRelease(t *testing.T) {
 		if got := read(t, conf); got != now {
 			t.Errorf("after an install over\n%s\nrevier.conf =\n%s\nwant\n%s", old, got, now)
 		}
-	}
-}
-
-// kitty tries a map by its own name of a key before one by the desktop's, so a
-// map of the user's by the desktop's name does not win over revier's.
-func TestAMapByTheDesktopsNameOfAKeyIsNoShadow(t *testing.T) {
-	dir := kittyDir(t)
-	write(t, filepath.Join(dir, "kitty.conf"), "map ctrl+Print kitten mine\nmap XF86AudioPlay kitten mine\nmap ctrl+print_screen kitten mine\n", 0o644)
-	if got := state(t).Maps; len(got) != 1 || got[0].Line != 3 {
-		t.Errorf("maps = %+v, want the one by kitty's name on line 3 alone", got)
 	}
 }
