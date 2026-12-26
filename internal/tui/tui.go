@@ -176,6 +176,7 @@ type Model struct {
 	raisedAt     int                               // errands at the last press of the popup's key, a raise or a switch; a go pressed before it brings the popup back when it lands
 	acts         int                               // the presses, pastes, clicks, wheel turns and picks so far; a close asks its question only when none came since its own press
 	closeAsks    []closeAsk                        // the closes whose surveys are out, the last one last
+	underWait    bool                              // the wait of a close stood in the footer at the last act, over a failed survey
 	raises       int                               // the times the popup was raised; a close a del planned before the last raise asks nothing
 	report       core.Report                       // the last survey
 	cloneFailed  map[revier.ProjectName]cloneFail  // the last clone of each project that failed, until one succeeds
@@ -288,7 +289,11 @@ func New(c *core.Core, projects []core.Project, stateRoot, configRoot string, cf
 	// own answer to fill in, they reach only the second one, a refresh later.
 	// After a full shutdown the first screen offers the restore, which keep
 	// puts up.
-	m.keep(c.Ledger.State())
+	st := c.Ledger.State()
+	if st.Unclean != nil && st.ShutDown == nil {
+		m.uncleanOffer = new(m.setAside(*st.Unclean))
+	}
+	m.keep(st)
 	// The project field has the cursor from the start: the surface filters as
 	// you type, so it is where a keystroke lands. Init focuses it again for
 	// the blink command; this is what makes it accept keys at all.
@@ -816,10 +821,7 @@ func (m *Model) takeSurveyFailure(r core.Report) {
 // fails again, or fails in another way. One it does not show, as under a
 // question, a screen or the frame a selection holds still, nobody has read.
 func (m *Model) hush() {
-	// The act that hushes is counted already: before it, the wait of a close stood
-	// in the footer, unless a note took its place.
-	since, waits := m.closeSince()
-	if _, shown := m.footerErr(); shown == nil || m.err != nil || m.sel.active || waits && since == 1 && m.said == "" {
+	if _, shown := m.footerErr(); shown == nil || m.err != nil || m.sel.active || m.underWait {
 		return
 	}
 	m.hushOutages(true)
@@ -1416,17 +1418,18 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // acted counts a press, a paste, a click or a wheel turn: an errand that the
 // person meant for this surface.
 func (m *Model) acted() {
+	m.underWait = m.waitShown()
 	m.errands++
 	m.acts++
 }
 
 // keyIn is a press or a paste, which a drag in progress holds back.
 func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
+	m.copied, m.said, m.closeNote = 0, "", heldNote{}
 	// The logs key opens the logs on what the footer shows, and hides it there.
 	if !key.Matches(msg, m.keys.Logs) {
 		m.hush()
 	}
-	m.copied, m.said, m.closeNote = 0, "", heldNote{}
 	if m.walking() {
 		return m.lockedKey(msg)
 	}
@@ -1466,9 +1469,10 @@ func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
 // shutdown has no record to go with, so only a choice takes it down; held back
 // from a surface that is not plain, it too comes up at the next state read that finds the
 // surface plain, unless a shutdown recorded since, or a restore or a save made
-// since, has taken its place. One that is on record (resumeScreen.onRecord, notNow): it
-// comes up as a held one does, once for each surface that has not offered it,
-// and goes, up or held, once its record ends, as the shutdown's dialog does.
+// since, has taken its place. One on record goes, up or held, once its record ends,
+// as the shutdown's dialog does. It comes up at a start and at a raise of the popup
+// alone: another surface can put it on record, and a surface that runs then keeps
+// its list under the person's hands.
 func (m *Model) keep(st *state.State) {
 	m.bound, m.pending, m.late = st.Bound, st.Launch, st.Late
 	m.onRecord = st.ShutDown != nil || st.Unclean != nil
@@ -1497,12 +1501,6 @@ func (m *Model) keep(st *state.State) {
 	}
 	if m.uncleanOffer != nil && m.uncleanOffer.ended(st) {
 		m.uncleanOffer = nil
-	}
-	if u := st.Unclean; u != nil && st.ShutDown == nil && m.uncleanOffer == nil {
-		if offered := m.resume.unclean && u.At.Equal(m.resume.at); !offered {
-			again := m.setAside(*u)
-			m.uncleanOffer = &again
-		}
 	}
 	m.offerUnclean()
 }

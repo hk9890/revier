@@ -967,3 +967,67 @@ func TestAnErrorThatComesWhileACloseWaitsIsShown(t *testing.T) {
 		t.Errorf("footer = %q, want the error", f)
 	}
 }
+
+// onNotes moves the cursor to the notes target in the pane.
+func onNotes(m tui.Model) tui.Model {
+	m, _ = press(m, "alt+t")
+	for range 5 {
+		if strings.Contains(paneCursor(m), "notes") {
+			break
+		}
+		m, _ = press(m, "down")
+	}
+	return m
+}
+
+// An alt+del dropped while a del of its row runs says that nothing was deleted: the
+// close that runs keeps the entry in the file.
+func TestAnAltDelDroppedForADelSaysNothingWasDeleted(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	rt.Add("notes", "less")
+	m, file := notesProject(t, rt)
+	m = onNotes(resize(m, 150, 30))
+	m, del := press(m, "delete")
+	m, drop := press(m, "alt+delete")
+	m, runs := deliver(m, del)
+	m = survey(run(run(m, drop), runs))
+	if f := footer(m); !strings.Contains(f, "notes: not deleted") || !strings.Contains(fileText(t, file), "notes") {
+		t.Errorf("footer = %q, want it said that notes stays in the file", f)
+	}
+}
+
+// A del dropped for a confirm of its project says that nothing closed: a confirm
+// that asks has closed nothing, and can be cancelled.
+func TestADelDroppedForAConfirmSaysNothingClosed(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	projects[1] = withNotes(projects[1])
+	rt.Add("notes:project-01", "kitty")
+	m := onNotes(resize(refreshed(t, c, projects, emptyState(t)), 150, 30))
+	m, notes := press(m, "delete")
+	m, _ = press(m, "esc")
+	m, _ = press(m, "alt+q")
+	if f := footer(run(m, notes)); !strings.Contains(f, "notes: not closed") {
+		t.Errorf("footer = %q, want it said that notes stays open", f)
+	}
+}
+
+// The logs key hides a failed survey that a note uncovered, as any key does.
+func TestTheLogsKeyHidesAFailedSurveyThatANoteUncovered(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m, _ = press(m, "delete")
+	m, _ = update(silence(m, rt), tui.Saved())
+	x, y := cellOf(t, m, "rt does not answer")
+	for name, open := range map[string]func() tui.Model{
+		"key":   func() tui.Model { m, _ := press(m, "alt+l"); return m },
+		"click": func() tui.Model { return clickAt(m, x, y) },
+	} {
+		logs := open()
+		if bar := barLine(logs); !strings.Contains(bar, "Logs") {
+			t.Fatalf("%s: top line = %q, want the logs", name, bar)
+		}
+		if back, _ := press(logs, "esc"); strings.Contains(footer(back), "rt does not answer") {
+			t.Errorf("%s: footer = %q back from the logs, want the failure read and gone", name, footer(back))
+		}
+	}
+}

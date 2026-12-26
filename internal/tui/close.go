@@ -227,7 +227,7 @@ func silentOver(c *core.Core, r core.Report, project revier.ProjectName) string 
 }
 
 // saysNotClosed says in the footer that a close was dropped, unless a later press
-// has the footer, or the close that runs or asks is of the same row.
+// has the footer, or the close that runs does the same (closing).
 func (m *Model) saysNotClosed(msg closePlannedMsg) {
 	since, waits := m.closeSince()
 	if m.said != "" || waits && since == 0 || m.closing(msg) {
@@ -253,11 +253,19 @@ func (msg closePlannedMsg) silence() string {
 	return ": " + msg.silent + "; nothing was " + msg.kept()
 }
 
-// closing reports that the close which runs, or asks, holds the row of msg.
+// closing reports that the close which runs does what msg asked: it holds the row
+// of msg, and deletes it where msg does.
 func (m Model) closing(msg closePlannedMsg) bool {
 	s := m.shut
-	return (s.running || m.under() == s) &&
+	return s.running && (s.drop || !msg.drop) &&
 		(s.whole || s.project == msg.project && (s.pick == core.CloseRow{} || s.pick == msg.row))
+}
+
+// waitShown reports the wait of a close in the footer: the person did nothing since
+// its press, and no error or note came since.
+func (m Model) waitShown() bool {
+	since, waits := m.closeSince()
+	return waits && since == 0 && m.screen == nil && m.err == nil && m.said == ""
 }
 
 // closePlanned takes the plan a del asked for. A screen opened since, a close

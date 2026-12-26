@@ -119,7 +119,9 @@ func (m Model) setAside(u state.Unclean) resumeScreen {
 func (r *resumeScreen) onRecord(c *core.Core) {
 	if r.unclean && !r.setAside {
 		app.SetUncleanAside(c, r.at, r.session.ID)
-		r.setAside = true
+		// A state that cannot be written has no record to end with.
+		u := c.Ledger.State().Unclean
+		r.setAside = u != nil && u.At.Equal(r.at)
 	}
 }
 

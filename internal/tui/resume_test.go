@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -222,7 +223,7 @@ func TestARestoreWithTargetsThatFailEndsOnTheListAndSaysSo(t *testing.T) {
 
 // The start dialog opens with its keys in the footer, and not with what an
 // earlier restore came to, which reads as an error of the dialog: on the raise,
-// on a refresh, and after an end with no shutdown.
+// also after an end with no shutdown, and on a refresh.
 func TestTheStartDialogOpensWithNoMessageOfAnEarlierRestore(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -232,7 +233,6 @@ func TestTheStartDialogOpensWithNoMessageOfAnEarlierRestore(t *testing.T) {
 		{"raise", func(root, session string) { shutDownAt(t, root, time.Now(), session) }, tui.Model.Raised},
 		{"refresh", func(root, session string) { shutDownAt(t, root, time.Now(), session) }, survey},
 		{"raise after an unclean end", func(root, session string) { setAside(t, root, session) }, tui.Model.Raised},
-		{"refresh after an unclean end", func(root, session string) { setAside(t, root, session) }, survey},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, rt, root, s := shutDownWorld(t)
@@ -1129,5 +1129,49 @@ func TestAnOpenElsewhereEndsTheUncleanOfferBehindTheSessions(t *testing.T) {
 	m, _ = press(survey(m), "esc")
 	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Errorf("top line = %q, want the project list", bar)
+	}
+}
+
+// A surface that runs keeps its list when another one puts an end with no shutdown
+// on record: an Enter meant for a project must not reach the dialog. The next start
+// offers it.
+func TestAnEndAnotherSurfaceSetsAsideLeavesARunningOneAlone(t *testing.T) {
+	for name, keys := range map[string][]string{"pick": {"down", "enter"}, "restore": {"enter"}, "not now": {"esc"}} {
+		root := t.TempDir()
+		uncleanEnd(t, root)
+		a, _ := seenWorld(t, root)
+		a = seenSurvey(seenSurvey(a))
+		b, _ := seenWorld(t, root)
+		b = seenSurvey(seenSurvey(b))
+		for _, k := range keys {
+			a, _ = press(a, k)
+		}
+		if st, err := state.Load(root); err != nil || st.Unclean == nil {
+			t.Fatalf("%s: end on record = %+v, %v, want it", name, st.Unclean, err)
+		}
+		if bar := barLine(survey(b)); !strings.Contains(bar, "sessions s") {
+			t.Errorf("%s: top line of the other surface = %q, want its list", name, bar)
+		}
+		if next, _ := seenWorld(t, root); !strings.Contains(barLine(next), "revier ended unexpectedly") {
+			t.Errorf("%s: top line of the next start = %q, want the dialog", name, barLine(next))
+		}
+	}
+}
+
+// Where the state cannot be written, the dialog of an end with no shutdown is still
+// the way back: its offer is nowhere else.
+func TestAnEndThatCannotGoOnRecordKeepsItsDialog(t *testing.T) {
+	root := t.TempDir()
+	uncleanEnd(t, root)
+	m, _ := seenWorld(t, root)
+	m = seenSurvey(seenSurvey(m))
+	if err := os.Chmod(root, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(root, 0o755) })
+	m, _ = press(m, "down")
+	m, _ = press(m, "enter")
+	if m, _ = press(survey(m), "esc"); !strings.Contains(barLine(m), "revier ended unexpectedly") {
+		t.Errorf("top line = %q, want the dialog", barLine(m))
 	}
 }
