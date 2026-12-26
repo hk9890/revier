@@ -1309,3 +1309,9 @@ func numbered(prefix string, n int) []string {
 	}
 	return out
 }
+
+// saysMore reports a body whose last line says that more is below.
+func saysMore(m tui.Model) bool {
+	all := lines(m)
+	return strings.HasSuffix(all[len(all)-2], "↓ more")
+}

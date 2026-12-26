@@ -7,17 +7,18 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	catppuccin "github.com/catppuccin/go"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/lucasb-eyer/go-colorful"
 )
 
 // The indices are the ones termenv chose, which revier drew with before it
-// rendered through lipgloss v2: in 16 colours a mocha hover row on bright
-// black, where v2's own choice is black, and dim text in bright blue. The red
-// of what needs the user and latte's yellow in 16 colours are chosen apart
-// (TestAttentionIsRedInEveryProfile).
+// rendered through lipgloss v2, such as dim text in bright blue in 16 colours.
+// The colours chosen apart from termenv's (In) are pinned with them.
 func TestA256Or16ColourTerminalGetsTheIndexRevierAlwaysDrew(t *testing.T) {
 	type pair struct{ c256, c16 int }
+	const none = -1
 	roles := []struct {
 		name string
 		of   func(Theme) color.Color
@@ -34,10 +35,10 @@ func TestA256Or16ColourTerminalGetsTheIndexRevierAlwaysDrew(t *testing.T) {
 		{"Meta", func(th Theme) color.Color { return th.Meta.GetForeground() }},
 	}
 	for flavour, want := range map[string][]pair{
-		"catppuccin-mocha":     {{103, 12}, {146, 12}, {59, 8}, {59, 8}, {189, 13}, {183, 13}, {211, 9}, {223, 11}, {117, 14}, {146, 12}},
-		"catppuccin-macchiato": {{103, 12}, {146, 12}, {59, 8}, {59, 8}, {189, 13}, {183, 13}, {210, 9}, {223, 11}, {116, 14}, {146, 12}},
-		"catppuccin-frappe":    {{103, 12}, {146, 12}, {59, 8}, {59, 8}, {189, 13}, {182, 13}, {174, 9}, {186, 11}, {116, 14}, {146, 12}},
-		"catppuccin-latte":     {{60, 12}, {60, 12}, {188, 7}, {146, 12}, {59, 8}, {99, 12}, {161, 9}, {137, 3}, {67, 6}, {60, 12}},
+		"catppuccin-mocha":     {{103, 12}, {146, 12}, {236, none}, {237, 8}, {189, 13}, {183, 13}, {211, 9}, {223, 11}, {117, 14}, {146, 12}},
+		"catppuccin-macchiato": {{103, 12}, {146, 12}, {237, none}, {238, 8}, {189, 13}, {183, 13}, {210, 9}, {223, 11}, {116, 14}, {146, 12}},
+		"catppuccin-frappe":    {{103, 12}, {146, 12}, {238, none}, {239, 8}, {189, 13}, {182, 13}, {174, 9}, {186, 11}, {116, 14}, {146, 12}},
+		"catppuccin-latte":     {{60, 12}, {60, 12}, {254, none}, {188, none}, {59, 8}, {99, 12}, {161, 9}, {95, 3}, {67, 6}, {60, 12}},
 	} {
 		th, err := Lookup(flavour, DefaultGlyphs)
 		if err != nil {
@@ -48,8 +49,12 @@ func TestA256Or16ColourTerminalGetsTheIndexRevierAlwaysDrew(t *testing.T) {
 			if got := role.of(in256); got != ansi.IndexedColor(want[i].c256) {
 				t.Errorf("%s %s in 256 colours = %v, want index %d", flavour, role.name, got, want[i].c256)
 			}
-			if got := role.of(in16); got != ansi.BasicColor(want[i].c16) {
-				t.Errorf("%s %s in 16 colours = %v, want index %d", flavour, role.name, got, want[i].c16)
+			var want16 color.Color = lipgloss.NoColor{}
+			if want[i].c16 != none {
+				want16 = ansi.BasicColor(want[i].c16)
+			}
+			if got := role.of(in16); got != want16 {
+				t.Errorf("%s %s in 16 colours = %v, want %v", flavour, role.name, got, want16)
 			}
 		}
 		if got := th.In(colorprofile.TrueColor).Hover.GetBackground(); got != th.Hover.GetBackground() {
@@ -225,6 +230,9 @@ func TestTheSelectedRowLiftsADimGrey(t *testing.T) {
 		}
 		for _, p := range []colorprofile.Profile{colorprofile.TrueColor, colorprofile.ANSI256, colorprofile.ANSI} {
 			in := th.In(p)
+			if in.Cursor.GetReverse() {
+				continue // no text there has a colour (TestLattesSelectedRowReadsIn16Colours)
+			}
 			// In 16 colours a grey and its lift can be one colour, but no
 			// text on the band is drawn in the band's own colour.
 			for role, s := range map[string]lipgloss.Style{
@@ -258,7 +266,8 @@ func TestTheSelectedRowLiftsADimGrey(t *testing.T) {
 
 // Colour is for agent state: an open project's mark is not the colour of an
 // agent in a turn, and no grey of the ladder is a state's colour, in any
-// profile. On the selected row a state keeps its colour too.
+// profile. On the selected row a state keeps its colour too, except where the
+// row is in reverse video.
 func TestOnlyAnAgentStateIsColoured(t *testing.T) {
 	for _, name := range Themes() {
 		th, err := Lookup(name, DefaultGlyphs)
@@ -274,6 +283,9 @@ func TestOnlyAnAgentStateIsColoured(t *testing.T) {
 						t.Errorf("%s in %v: %s is an agent state's colour %v", name, p, role, s.GetForeground())
 					}
 				}
+			}
+			if in.Cursor.GetReverse() {
+				continue
 			}
 			for _, state := range states {
 				if got := in.OnSelection(state).GetForeground(); !sameColor(got, state.GetForeground()) {
@@ -340,7 +352,7 @@ func TestDoneIsNeitherAWarningNorWorking(t *testing.T) {
 }
 
 // A stale status is told from a fresh one in every profile: where the two
-// greys are one colour, it is faint.
+// greys are one colour, or the terminal shows none, it is faint.
 func TestAStaleStatusDiffersFromAFreshOne(t *testing.T) {
 	for _, name := range Themes() {
 		th, err := Lookup(name, DefaultGlyphs)
@@ -352,6 +364,136 @@ func TestAStaleStatusDiffersFromAFreshOne(t *testing.T) {
 			if sameColor(in.Stale.GetForeground(), in.Help.GetForeground()) && !in.Stale.GetFaint() {
 				t.Errorf("%s in %v: a stale status is drawn as a fresh one", name, p)
 			}
+		}
+		if !th.In(colorprofile.ASCII).Stale.GetFaint() {
+			t.Errorf("%s with no colour: a stale status is drawn as a fresh one", name)
+		}
+		if th.Stale.GetFaint() {
+			t.Errorf("%s in true colour: a stale status is faint, want its own grey alone", name)
+		}
+	}
+}
+
+// contrast is the WCAG contrast ratio of two colours.
+func contrast(a, b color.Color) float64 {
+	hi, lo := luminance(a), luminance(b)
+	return (max(hi, lo) + 0.05) / (min(hi, lo) + 0.05)
+}
+
+func luminance(col color.Color) float64 {
+	c, _ := colorful.MakeColor(col)
+	r, g, b := c.LinearRgb()
+	return 0.2126*r + 0.7152*g + 0.0722*b
+}
+
+// The row under the pointer is marked, and not as the selected row is, in any
+// flavour and any profile: which of the two Enter means must be readable. In
+// the dark flavours its band is the darker one. With no colour to tell it by, it
+// is underlined.
+func TestTheRowUnderThePointerDoesNotLookSelected(t *testing.T) {
+	for _, name := range Themes() {
+		th, err := Lookup(name, DefaultGlyphs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range []colorprofile.Profile{colorprofile.TrueColor, colorprofile.ANSI256, colorprofile.ANSI} {
+			in := th.In(p)
+			selected, over := in.OnSelection(in.ProjectName), in.OnHover(in.ProjectName)
+			if selected.GetReverse() == over.GetReverse() && sameColor(selected.GetBackground(), over.GetBackground()) {
+				t.Errorf("%s in %v: both rows have the band %v", name, p, over.GetBackground())
+			}
+			if over.Render("x") == in.ProjectName.Render("x") {
+				t.Errorf("%s in %v: the row under the pointer has no mark", name, p)
+			}
+			if p != colorprofile.ANSI && name != "catppuccin-latte" && luminance(over.GetBackground()) >= luminance(selected.GetBackground()) {
+				t.Errorf("%s in %v: the band under the pointer, %v, is not darker than the selection's, %v", name, p, over.GetBackground(), selected.GetBackground())
+			}
+			// Seen at a glance: a step from the ground, and one more to the selection.
+			if p == colorprofile.TrueColor {
+				ground := contrast(over.GetBackground(), lipgloss.Color(flavors[name].Base().Hex))
+				if apart := contrast(over.GetBackground(), selected.GetBackground()); ground < 1.2 || apart < 1.15 {
+					t.Errorf("%s: the band under the pointer has a contrast of %.2f to the ground and %.2f to the selection", name, ground, apart)
+				}
+			}
+		}
+		if in := th.In(colorprofile.ASCII); !in.OnHover(in.ProjectName).GetUnderline() || in.OnSelection(in.ProjectName).GetUnderline() {
+			t.Errorf("%s with no colour: the row under the pointer is not told apart by an underline", name)
+		}
+	}
+}
+
+// The selected row is the one being read: its path has no less contrast with
+// the band than the path of another row has with the background. In 256 colours
+// latte's falls short of it: its lifted text is no darker than its path there.
+func TestTheSelectedRowReadsAsWellAsTheOthers(t *testing.T) {
+	for _, name := range Themes() {
+		th, err := Lookup(name, DefaultGlyphs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range []colorprofile.Profile{colorprofile.TrueColor, colorprofile.ANSI256} {
+			if name == "catppuccin-latte" && p == colorprofile.ANSI256 {
+				continue
+			}
+			in := th.In(p)
+			path := in.OnSelection(in.Path)
+			on, off := contrast(path.GetForeground(), path.GetBackground()), contrast(in.Path.GetForeground(), lipgloss.Color(flavors[name].Base().Hex))
+			if on < off {
+				t.Errorf("%s in %v: a path has a contrast of %.2f on the selected row and %.2f on another", name, p, on, off)
+			}
+		}
+	}
+}
+
+// On latte's light ground a coloured text reads no worse than a path, the
+// weakest grey text there is.
+func TestLattesColoursReadAsWellAsAPath(t *testing.T) {
+	th, err := Lookup("catppuccin-latte", DefaultGlyphs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := lipgloss.Color(catppuccin.Latte.Base().Hex)
+	least := contrast(th.Path.GetForeground(), base)
+	for role, s := range map[string]lipgloss.Style{
+		"Warning": th.Warning, "PathMissing": th.PathMissing, "Idle": th.Idle, "Working": th.Working,
+		"Done": th.Done, "Running": th.Running, "Match": th.Match,
+	} {
+		if got := contrast(s.GetForeground(), base); got < least {
+			t.Errorf("%s has a contrast of %.2f, want a path's %.2f at least", role, got, least)
+		}
+	}
+	// 256 colours have no such colours that are not a grey: no accent there is
+	// left as pale as the flavour's own.
+	in := th.In(colorprofile.ANSI256)
+	for role, s := range map[string]lipgloss.Style{"Warning": in.Warning, "Idle": in.Idle, "Done": in.Done, "Working": in.Working, "Match": in.Match} {
+		if got := contrast(s.GetForeground(), base); got < 3 {
+			t.Errorf("%s in 256 colours has a contrast of %.2f, want 3 at least", role, got)
+		}
+	}
+}
+
+// In 16 colours latte's band and the text on it had one lightness. Reverse
+// video is the terminal's own two colours, so all of the row reads: the cursor
+// bar, the names, and the state of an agent, whose glyph still tells it.
+func TestLattesSelectedRowReadsIn16Colours(t *testing.T) {
+	th, err := Lookup("catppuccin-latte", DefaultGlyphs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := th.In(colorprofile.ANSI)
+	for role, s := range map[string]lipgloss.Style{
+		"Cursor": in.Cursor, "ProjectName": in.OnSelection(in.ProjectName), "Path": in.OnSelection(in.Path),
+		"NameDim": in.OnSelection(in.NameDim), "Meta": in.OnSelection(in.Meta), "Attention": in.OnSelection(in.Attention),
+		"Working": in.OnSelection(in.Working), "Done": in.OnSelection(in.Done), "Idle": in.OnSelection(in.Idle),
+	} {
+		fg, bg := s.GetForeground(), s.GetBackground()
+		_, ownFg := fg.(lipgloss.NoColor)
+		_, ownBg := bg.(lipgloss.NoColor)
+		if s.GetReverse() && ownFg && ownBg {
+			continue
+		}
+		if got := contrast(fg, bg); got < 4.5 {
+			t.Errorf("%s is %v on %v, a contrast of %.2f", role, fg, bg, got)
 		}
 	}
 }

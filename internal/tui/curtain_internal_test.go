@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/core"
@@ -689,5 +690,15 @@ func TestTheCurtainDrawsNoStepOrNoteAsAKeyHint(t *testing.T) {
 		if !strings.Contains(tc.drawn, tc.want) {
 			t.Errorf("%s: drawn %q, want %q in it", tc.name, tc.drawn, tc.want)
 		}
+	}
+}
+
+// The curtain draws in the colours the terminal shows, as the surface does.
+func TestTheCurtainIsInTheColoursTheTerminalShows(t *testing.T) {
+	m := sized(curtainModel{main: true, th: theme.Default()}, 100, 40)
+	next, _ := m.Update(tea.ColorProfileMsg{Profile: colorprofile.ANSI})
+	want := theme.Default().In(colorprofile.ANSI).ProjectName.GetForeground()
+	if got := next.(curtainModel).th.ProjectName.GetForeground(); got != want {
+		t.Errorf("a name in 16 colours = %v, want %v", got, want)
 	}
 }

@@ -62,3 +62,39 @@ func TestTheHelpScreenReadsTheSurfaceWithNoRootModel(t *testing.T) {
 		t.Errorf("footer starts with %q, want the scroll keys", keys[0].Help().Desc)
 	}
 }
+
+// Help lists the keys of the screens that have their own: each key a footer of
+// the config screen shows is in its Config section, which a narrow footer cuts.
+func TestHelpListsTheKeysOfTheScreensWithTheirOwn(t *testing.T) {
+	th := theme.Default()
+	keys := newKeyMap()
+	sections := map[string]map[string]bool{}
+	for _, s := range helpSections(surface{theme: th, spun: th, keys: keys}) {
+		sections[s.title] = map[string]bool{}
+		for _, e := range s.entries {
+			for _, k := range strings.Split(e.key, " / ") {
+				sections[s.title][k] = true
+			}
+		}
+	}
+	for h := configOnSetting; h <= configOnText; h++ {
+		for _, b := range keys.helpForConfig(h) {
+			for _, k := range strings.Split(b.Help().Key, "/") {
+				if !sections["Config"][k] {
+					t.Errorf("the Config section does not list %q, which the footer shows", k)
+				}
+			}
+		}
+	}
+	for title, want := range map[string][]string{
+		"Project screen": {"↑↓", "enter", "alt+del", "tab", "esc"},
+		"New project":    {"↑↓", "enter", "tab", "esc"},
+		"Top bar":        {burgerLabel},
+	} {
+		for _, k := range want {
+			if !sections[title][k] {
+				t.Errorf("the section %q does not list %q", title, k)
+			}
+		}
+	}
+}
