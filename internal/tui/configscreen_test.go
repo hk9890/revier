@@ -411,3 +411,54 @@ func TestAMisspelledKeyIsRefusedAndNotWritten(t *testing.T) {
 		}
 	}
 }
+
+// The rows of [ui] are read again with the files, so a value chosen there is
+// the one after what the file holds now, and Enter twice on the trigger key
+// writes nothing over a change made elsewhere.
+func TestTheConfigScreenReadsTheUISettingsAgainAtTheFocus(t *testing.T) {
+	const text = "[ui]\ntheme = \"%s\"\nglyphs = \"%s\"\ntrigger_key = \"%s\"\n"
+	root := configRoot(t, fmt.Sprintf(text, "catppuccin-mocha", "nerd", "alt-x"))
+	_, _, c, projects := world(t, 1)
+	cfg, err := config.Read(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := resize(tui.NewWithoutWaits(c, projects, emptyState(t), root, cfg, time.Second, theme.Default(), ""), 120, 20)
+
+	m, _ = press(m, "alt+c")
+	now := fmt.Sprintf(text, "catppuccin-latte", "ascii", "alt-r")
+	m = rewritten(t, m, root, now)
+	for _, want := range []string{"catppuccin-latte", "ascii", "alt-r"} {
+		if !strings.Contains(screen(m), want) {
+			t.Errorf("config screen does not show %q, which config.toml holds now:\n%s", want, screen(m))
+		}
+	}
+	m = configOn(t, m, "Trigger key")
+	m, _ = press(m, "enter")
+	m, _ = press(m, "enter")
+	if got := fileText(t, config.File(root)); got != now {
+		t.Errorf("config.toml = %q after Enter twice, want it as it was", got)
+	}
+	m = configOn(t, m, "Trigger key")
+	m, _ = press(m, "up")
+	press(m, "right")
+	if got, want := fileText(t, config.File(root)), fmt.Sprintf(text, "catppuccin-latte", "nerd", "alt-r"); got != want {
+		t.Errorf("config.toml = %q after the next glyph set, want %q", got, want)
+	}
+}
+
+// config.toml can change while the screen keeps the focus. A step on one row
+// of [ui] leaves the other rows at what the file holds.
+func TestAStepOnOneSettingShowsTheOthersAsTheFileHoldsThem(t *testing.T) {
+	root := configRoot(t, "[ui]\nglyphs = \"nerd\"\n")
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
+	m, _ = press(m, "alt+c")
+	if err := os.WriteFile(config.File(root), []byte("[ui]\nglyphs = \"ascii\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = press(m, "right")
+	if !strings.Contains(screen(m), "ascii") {
+		t.Errorf("config screen does not show the glyph set of the file it wrote:\n%s", screen(m))
+	}
+}

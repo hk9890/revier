@@ -37,7 +37,7 @@ const (
 // open, and the keys of config.toml it changes itself.
 type configScreen struct {
 	root      string          // the configuration root config.toml and tags.md are under
-	ui        config.UI       // [ui] as Load resolved it: an unknown theme or glyph set is empty
+	ui        config.UI       // [ui] as config.toml holds it, read with problems: an unknown theme or glyph set is empty
 	problems  []error         // what config.toml declares that nothing can use, read at the open, after each write and with the files
 	refused   []error         // why each shared target cannot be used, parallel to them and read with them (config.SharedRefusals)
 	row       int             // the row the cursor is on
@@ -46,7 +46,7 @@ type configScreen struct {
 	drop      *revier.Target  // the shared target the delete question waits on a y for, nil for none
 	filter    string          // [filter] default as config.toml holds it
 	text      textinput.Model // the default filter or a tag's description, while it is typed
-	opened    string          // what text held as it opened, which Enter does not write: the file can hold another value by then
+	opened    string          // what chord or text held as it opened, which Enter does not write: the file can hold another value by then
 	described *catalogRow     // the tag whose description text holds; nil for the default filter
 	lines     map[int]int     // the row drawn on each body line, for a click and a page key
 	headings  map[int]bool    // the body lines a section's heading is drawn on
@@ -180,6 +180,7 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		return res, cs.openTargetForm(sf, cs.row-int(configRows))
 	case configRow(cs.row) == rowTrigger && key.Matches(msg, sf.keys.Enter):
 		cs.chord.SetValue(cs.ui.TriggerKey)
+		cs.opened = cs.chord.Value()
 		cs.chord.CursorEnd()
 		return res, cs.chord.Focus()
 	case msg.bare(tea.KeyLeft):
@@ -202,7 +203,7 @@ func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		return res, nil
 	case key.Matches(msg, sf.keys.Enter):
 		raw := strings.TrimSpace(cs.chord.Value())
-		if raw != "" && raw == cs.ui.TriggerKey {
+		if raw != "" && raw == cs.opened {
 			// The file can hold another key by now, which nobody asked to lose.
 			cs.chord.Blur()
 			return res, nil
@@ -213,7 +214,6 @@ func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		if res.err = cs.set("ui", "trigger_key", raw); res.err != nil {
 			return res, nil
 		}
-		cs.ui.TriggerKey = raw
 		cs.chord.Blur()
 		return res, nil
 	case altRune(msg):
@@ -226,29 +226,25 @@ func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 
 // change steps the value of the row under the cursor.
 func (cs *configScreen) change(step int) outcome {
-	ui := cs.ui
 	switch configRow(cs.row) {
 	case rowTheme:
-		ui.Theme = cycle(theme.Themes(), cmp.Or(ui.Theme, theme.DefaultTheme), step)
-		return cs.setUI(ui, "theme", ui.Theme)
+		return cs.setUI("theme", cycle(theme.Themes(), cmp.Or(cs.ui.Theme, theme.DefaultTheme), step))
 	case rowGlyphs:
-		ui.Glyphs = cycle(theme.GlyphSets(), cmp.Or(ui.Glyphs, theme.DefaultGlyphs), step)
-		return cs.setUI(ui, "glyphs", ui.Glyphs)
+		return cs.setUI("glyphs", cycle(theme.GlyphSets(), cmp.Or(cs.ui.Glyphs, theme.DefaultGlyphs), step))
 	}
 	return outcome{}
 }
 
 // setUI writes one key of [ui], and hands back the theme the surface is
 // repainted in.
-func (cs *configScreen) setUI(ui config.UI, key, value string) outcome {
-	th, err := theme.Lookup(ui.Theme, ui.Glyphs)
-	if err != nil {
-		return outcome{err: err}
-	}
+func (cs *configScreen) setUI(key, value string) outcome {
 	if err := cs.set("ui", key, value); err != nil {
 		return outcome{err: err}
 	}
-	cs.ui = ui
+	th, err := theme.Lookup(cs.ui.Theme, cs.ui.Glyphs)
+	if err != nil {
+		return outcome{err: err}
+	}
 	return outcome{then: configWritten{theme: &th}}
 }
 
@@ -297,7 +293,8 @@ func (cs *configScreen) follow(was, now int) {
 }
 
 // readProblems takes the problems of config.toml as the file holds it now,
-// and its default filter.
+// its [ui] and its default filter. The surface keeps the theme it is drawn in
+// until one is chosen here.
 // A file that does not decode has that as its one problem.
 func (cs *configScreen) readProblems() {
 	cfg, err := config.Read(cs.root)
@@ -306,6 +303,7 @@ func (cs *configScreen) readProblems() {
 		return
 	}
 	cs.problems = cfg.Problems
+	cs.ui = cfg.UI
 	cs.filter = cfg.Filter.Default
 }
 
