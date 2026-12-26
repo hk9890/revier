@@ -273,6 +273,50 @@ func TestADialogHeldBackKeepsWhyTheRestoreDidNotStart(t *testing.T) {
 	}
 }
 
+// So does the dialog of a shutdown that another process recorded while the
+// sessions screen was up. A shutdown recorded after the restore opens its dialog
+// without it, and so does a raise.
+func TestADialogOfAShutdownKeepsWhyTheRestoreBeforeItDidNotStart(t *testing.T) {
+	const why = "hc is not installed"
+	_, _, c, projects := world(t, 2)
+	rt := c.Runtime.(*hosttest.FakeRuntime)
+	for _, tc := range []struct {
+		name  string
+		held  bool
+		opens func(tui.Model) tui.Model
+		keeps bool
+	}{
+		{"held back", true, survey, true},
+		{"held back, at a raise", true, tui.Model.Raised, false},
+		{"recorded after", false, survey, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := emptyState(t)
+			rt.ProbeErr = nil
+			c.Ledger = nil
+			s := saved(t, root, "", 10, homeOf("project-00"))
+			m := resize(refreshed(t, c, projects, root), 150, 30)
+			m, _ = press(m, "alt+s")
+			if tc.held {
+				shutDownAt(t, root, time.Now().Add(-time.Minute), s.ID)
+			}
+			rt.ProbeErr = errors.New(why)
+			m, cmd := restoreConfirmed(t, m)
+			m = run(m, cmd)
+			if !tc.held {
+				shutDownAt(t, root, time.Now().Add(time.Minute), s.ID)
+			}
+			m = tc.opens(m)
+			if sub := lines(m)[2]; !strings.Contains(sub, "revier was shut down") {
+				t.Fatalf("subtitle = %q, want the dialog", sub)
+			}
+			if foot := footer(m); strings.Contains(foot, why) != tc.keeps {
+				t.Errorf("footer = %q, want the reason kept: %v", foot, tc.keeps)
+			}
+		})
+	}
+}
+
 // The start dialog keeps an error that is not an earlier restore's: a press can
 // fail just before a refresh finds the shutdown, and nothing else says so.
 func TestTheStartDialogKeepsTheErrorOfAPress(t *testing.T) {

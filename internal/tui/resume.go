@@ -58,7 +58,7 @@ type resumeRow struct {
 // The session it names comes first, whatever its reason: it is what that
 // shutdown closed. One deleted since gives way to the newest save of the
 // whole set. A shutdown that saved none offers none.
-func (m *Model) openResume(sd state.ShutDown) {
+func (m *Model) openResume(sd state.ShutDown, raised bool) {
 	var s session.Session
 	if sd.Session != "" {
 		var err error
@@ -66,15 +66,19 @@ func (m *Model) openResume(sd state.ShutDown) {
 			s, _ = session.Load(m.stateRoot, "")
 		}
 	}
-	m.showResume(resumeScreen{at: sd.At, session: s})
+	m.showResume(resumeScreen{at: sd.At, session: s}, raised)
 }
 
-// showResume puts the dialog r up over the surface. The error of an earlier
-// restore goes: in the dialog's footer it reads as the dialog's own. Another
-// error stays, as a press can fail just before a refresh puts the dialog up.
-func (m *Model) showResume(r resumeScreen) {
+// showResume puts the dialog r up over the surface, at a raise or at a refresh.
+// The error of an earlier restore goes: in the dialog's footer it reads as the
+// dialog's own. At a refresh, that of a restore which started nothing stays when
+// the end that r is for came before it: the restore held the dialog back, and
+// nobody has read the reason yet. Another error stays, as a press can fail just
+// before a refresh puts the dialog up.
+func (m *Model) showResume(r resumeScreen, raised bool) {
 	*m.resume, m.screen = r, m.resume
-	if m.err == m.restoreErr {
+	heldBack := !raised && !m.restoreRan && r.at.Before(m.errAt)
+	if m.err == m.restoreErr && !heldBack {
 		m.err = nil
 	}
 }

@@ -1458,7 +1458,7 @@ func (m *Model) keep(st *state.State) {
 		m.setUnder(nil)
 	case sd != nil && !sd.At.Equal(m.resume.at) && (m.plain() || m.under() == m.resume):
 		logs := m.screen == m.logs
-		m.openResume(*sd)
+		m.openResume(*sd, false)
 		if logs {
 			m.screen = m.logs
 		}
@@ -1519,9 +1519,9 @@ func (m *Model) offerResume() {
 	}
 	switch st := m.core.Ledger.State(); {
 	case st.ShutDown != nil:
-		m.openResume(*st.ShutDown)
+		m.openResume(*st.ShutDown, true)
 	case st.Unclean != nil:
-		m.showResume(m.setAside(*st.Unclean))
+		m.showResume(m.setAside(*st.Unclean), true)
 		m.uncleanOffer = nil
 	}
 }
