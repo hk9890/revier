@@ -17,8 +17,9 @@ import (
 //
 // Only the binding is written, and the mark of a workspace the person has not
 // reached: the current project and the shutdown on record are the person's
-// (decisions/0234). The launch writes the "go" line of
-// goToResuming, and one that failed is an "agent new" of the state record.
+// (decisions/0234). The mark comes once every tab of the layout is open, so a
+// full shutdown that finds the workspace before then takes it for the person's.
+// The launch writes the "go" line of goToResuming, and one that failed is an "agent new" of the state record.
 func (c *Core) openUnshown(ctx context.Context, w Workspace, req TabRequest) (started bool, err error) {
 	p, r := w.Project, req.Resume
 	r.Dir = req.Dir

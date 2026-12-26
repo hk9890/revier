@@ -319,7 +319,9 @@ func TestARestoreNamesTheConversationsOfAProjectStartedMeanwhile(t *testing.T) {
 func TestARestoreSaysWhereItCannotTellIfAConversationRuns(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("session:revier", "kitty", agent("1", "runs", ""), agent("2", "", ""))
-	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
+	claude := resumable()
+	claude.State.Harness = "claude"
+	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{claude}}
 	projects := []core.Project{prepared(t, agentProject())}
 	s := savedAgents(session.Agent{Harness: "claude", Session: "runs"}, session.Agent{Harness: "claude", Session: "abc-123"})
 
@@ -329,5 +331,41 @@ func TestARestoreSaysWhereItCannotTellIfAConversationRuns(t *testing.T) {
 		if got, want := out[0].Note(), "running, unknown whether an agent holds 1 conversation: abc-123"; got != want {
 			t.Errorf("%s: note = %q, want %q", what, got, want)
 		}
+	}
+}
+
+// An agent of another harness cannot hold the conversation, so its unknown one
+// leaves no doubt.
+func TestAnUnreadAgentOfAnotherHarnessLeavesNoDoubt(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	other := agent("1", "", "")
+	other.Title = "opencode"
+	rt.Add("session:revier", "kitty", other)
+	opencode := &hosttest.FakeProbe{Harness: "opencode", Marker: "opencode", State: revier.AgentState{Harness: "opencode"}}
+	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable(), opencode}}
+	projects := []core.Project{prepared(t, agentProject())}
+
+	out := c.RestorePreview(savedAgents(session.Agent{Harness: "claude", Session: "abc-123"}), survey(t, c, projects), projects)
+	if got, want := out[0].Note(), "running, 1 conversation not resumed: abc-123"; got != want {
+		t.Errorf("note = %q, want %q", got, want)
+	}
+}
+
+// A restore that shows the person a workspace an agent started is their first
+// reach of it: an end set aside later is not ended by a second one.
+func TestARestoreThatShowsAStartedWorkspaceIsTheFirstReach(t *testing.T) {
+	c, _, view, projects := closedDemo(t)
+	placeTab(t, c, projects, unshown)
+	saved := session.Session{Projects: []session.Project{{Name: "demo", Targets: []session.Target{{Name: "home"}}}}}
+	if _, back := c.Restore(t.Context(), saved, survey(t, c, projects), projects, core.RestoreOpts{}); back != nil || len(view.windows) != 1 {
+		t.Fatalf("back = %v, windows = %v; want the workspace shown", back, view.windows)
+	}
+	endOnRecord(c)
+
+	if _, err := press(t.Context(), c, projects[0], "home"); err != nil {
+		t.Fatal(err)
+	}
+	if st := c.Ledger.State(); st.ShutDown == nil || st.Unclean == nil {
+		t.Errorf("shutdown %+v, end set aside %+v; want both kept", st.ShutDown, st.Unclean)
 	}
 }

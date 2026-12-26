@@ -311,7 +311,9 @@ you open first ends that offer. A full shutdown is not remembered when:
 One you stopped before it saved the session leaves an earlier full shutdown
 remembered. So does one that closes only projects that agents started with no
 window since then, and that you did not go to: revier offers the earlier session,
-and saves the later one as `project closed`.
+and saves the later one as `project closed`. An end without a shutdown that you
+answered with Not now stays offered in the same way. An earlier shutdown with
+`--no-session-save` has nothing to offer, so the later one takes its place.
 
 A shutdown waits for what it closed to go. When something failed, stayed
 open or was left by a cancel, it exits `1`, so `revier shutdown && poweroff`

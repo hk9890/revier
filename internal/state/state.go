@@ -368,9 +368,14 @@ func (s *State) Landed(p revier.ProjectName, t revier.TargetName, ref revier.Tar
 func (s *State) Entered(p revier.ProjectName, ref revier.TargetRef) {
 	s.Current = p
 	if _, unreached := s.UnreachedSince(ref); unreached {
-		s.Unreached = slices.DeleteFunc(s.Unreached, func(u Unreached) bool { return key(u.Ref) == key(ref) })
+		s.Shown(ref)
 		s.ClearShutDown()
 	}
+}
+
+// Shown removes the mark of the workspace ref: the person has it before them.
+func (s *State) Shown(ref revier.TargetRef) {
+	s.Unreached = slices.DeleteFunc(s.Unreached, func(u Unreached) bool { return key(u.Ref) == key(ref) })
 }
 
 // StartedUnshown marks the workspace ref, which an agent started at at, as one

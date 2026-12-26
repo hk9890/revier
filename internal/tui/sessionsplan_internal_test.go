@@ -187,6 +187,19 @@ func TestThePlanPairsARecordedAgentWithTheOneThatHoldsItsConversation(t *testing
 	}
 }
 
+// A conversation that may run must be read, so a cut plan counts it.
+func TestACutPlanCountsAConversationThatMayRun(t *testing.T) {
+	th := theme.Default()
+	plan := core.Restored{{
+		RestoreStep: core.RestoreStep{Project: "shop", Target: "home", Action: core.RestoreRunning, Resumes: []core.Resume{{Harness: "claude", Session: "abc-123"}}},
+		Agents:      []core.AgentOutcome{core.AgentMayRun},
+	}}
+	b := restoreSteps(surface{theme: th, spun: th}, session.Session{}, plan, 80, true)[0]
+	if got := countWords(b.must); got != "1 unknown" {
+		t.Errorf("counted as %q, want 1 unknown", got)
+	}
+}
+
 // The footer names what a restore left out and why: a project whose file is
 // gone once, a target of any other by its project, and the agents by their
 // count. It names what failed first. A window, which no restore opens, and a
@@ -203,6 +216,9 @@ func TestTheFooterNamesWhatARestoreSkipped(t *testing.T) {
 	left := step("shop", "home", core.RestoreRunning)
 	left.Agents = []core.AgentOutcome{0, core.AgentNotResumed}
 	left.Resumes = make([]core.Resume, 2)
+	doubt := step("shop", "home", core.RestoreRunning)
+	doubt.Agents = []core.AgentOutcome{core.AgentMayRun, core.AgentNotResumed}
+	doubt.Resumes = make([]core.Resume, 2)
 	for _, tc := range []struct {
 		name     string
 		restored core.Restored
@@ -217,6 +233,8 @@ func TestTheFooterNamesWhatARestoreSkipped(t *testing.T) {
 			"the restore of work: shop:home did not open; broken:home skipped (refused by its project file; see revier doctor)"},
 		{"agents", core.Restored{half}, nil, "the restore of work: 2 agents skipped (no agent panel to start in)"},
 		{"left in an open workspace", core.Restored{left}, nil, "the restore of work: 1 agent skipped (not resumed: its workspace ran already)"},
+		{"in doubt", core.Restored{doubt}, nil,
+			"the restore of work: 1 agent skipped (not resumed: its workspace ran already); unknown whether an agent holds 1 conversation"},
 		{"no way home", core.Restored{step("deleted", "home", core.RestoreNoProject)}, errors.New("could not return to shop: boom"),
 			"the restore of work: deleted skipped (no such project); return home failed: shop"},
 		{"nothing skipped", core.Restored{step("a", "home", core.RestoreRunning), step("b", "home", core.RestoreLaunch), step("b", "editor", core.RestoreWindow)}, nil, ""},

@@ -155,10 +155,11 @@ on a fresh start. Any open of the person's ends the memory, so a desktop key
 pressed in the meantime is never answered later by a dialog about a desktop that
 is gone. A workspace that an agent started ends nothing, because the person did
 not choose it over the restore (decisions/0234). It ends the memory when the
-person first reaches it. Until then a second full shutdown keeps the memory of
-the first, and after an end with no shutdown the workspace counts as lost. The
-restore leaves such a workspace as it is, and names the conversations it did not
-resume there, or says that it cannot tell.
+person first reaches it, also through a restore. Until then a second full
+shutdown keeps the memory of the first when that has a session, and after an end
+with no shutdown the workspace counts as lost. The restore leaves such a
+workspace as it is, and names the conversations it did not resume there, or says
+that it cannot tell.
 
 A surface without the focus refreshes slowly, since nobody reads it.
 

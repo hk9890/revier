@@ -84,9 +84,9 @@ type CloseResult struct {
 // the next surface must not offer a restore over what still runs.
 //
 // A workspace an agent started is not the person's open (decisions/0234). One
-// that the check finds takes nothing back. A full shutdown whose plan holds
-// nothing else, with an earlier one on record, keeps that record, and saves as
-// a project's close, which a plain restore steps over.
+// that the check finds takes nothing back. A full shutdown that closes nothing
+// else keeps the earlier end on record (endOnRecord) when that one has a session
+// to restore, and saves as a project's close, which a plain restore steps over.
 func Close(ctx context.Context, req CloseRequest) (CloseResult, error) {
 	c := req.Core
 	var res CloseResult
@@ -99,7 +99,7 @@ func Close(ctx context.Context, req CloseRequest) (CloseResult, error) {
 	}
 	// A save that writes a session logs this reason in the by field of its
 	// "session saved" line: "shutdown" for every project, "project-closed" for
-	// one, and for a full shutdown that keeps the record of an earlier one.
+	// one, and for a full shutdown that keeps the record of an earlier end.
 	reason := session.ReasonShutdown
 	if req.Project != "" {
 		reason = session.ReasonProjectClosed
@@ -122,7 +122,7 @@ func Close(ctx context.Context, req CloseRequest) (CloseResult, error) {
 	if req.Save || record != nil {
 		opts.Before = func(saving context.Context, now core.Report) error {
 			var id string
-			reason, keeps := reason, record != nil && onlyUnreached(c.Ledger.State(), req.Plan)
+			reason, keeps := reason, record != nil && onlyUnreached(c.Ledger.State(), req.Plan, now.Instances)
 			if keeps {
 				reason = session.ReasonProjectClosed
 			}
@@ -170,12 +170,27 @@ func Close(ctx context.Context, req CloseRequest) (CloseResult, error) {
 	return res, err
 }
 
-// onlyUnreached reports a full shutdown on record whose restore is still to be
-// offered over plan: agents started all that plan closes since.
-func onlyUnreached(st *state.State, plan []core.CloseStep) bool {
-	return st.ShutDown != nil && !slices.ContainsFunc(plan, func(s core.CloseStep) bool {
+// endOnRecord is the end the next surface offers to restore, a full shutdown or
+// an end set aside: when it was, zero with none, and the session it offers.
+func endOnRecord(st *state.State) (at time.Time, sessionID string) {
+	switch {
+	case st.ShutDown != nil:
+		return st.ShutDown.At, st.ShutDown.Session
+	case st.Unclean != nil:
+		return st.Unclean.At, st.Unclean.Session
+	}
+	return time.Time{}, ""
+}
+
+// onlyUnreached reports an end on record whose restore is still to be offered
+// over plan: agents started since all of plan that instances still list.
+func onlyUnreached(st *state.State, plan []core.CloseStep, instances []revier.Instance) bool {
+	_, offered := endOnRecord(st)
+	return offered != "" && !slices.ContainsFunc(plan, func(s core.CloseStep) bool {
 		_, unreached := st.UnreachedSince(s.Ref)
-		return !unreached
+		return !unreached && slices.ContainsFunc(instances, func(in revier.Instance) bool {
+			return in.Ref.Host == s.Ref.Host && in.Ref.ID == s.Ref.ID
+		})
 	})
 }
 
@@ -199,7 +214,7 @@ type ShutdownRecord struct {
 	root    string // the state root, whose record of what was last seen the shutdown ends
 	mu      sync.Mutex
 	at      time.Time // when this shutdown wrote its record, which the state may not hold; zero when it holds none
-	earlier bool      // at is of an earlier shutdown's record, which this one keeps and never ends
+	earlier bool      // at is of an earlier end's record, which this one keeps and never ends
 	started bool      // Close runs a full shutdown on this record
 	steps   int
 	reached int
@@ -249,8 +264,8 @@ func (r *ShutdownRecord) Recorded() bool {
 	if at.IsZero() {
 		return false
 	}
-	sd := r.c.Ledger.State().ShutDown
-	return sd != nil && sd.At.Equal(at)
+	onRecord, _ := endOnRecord(r.c.Ledger.State())
+	return onRecord.Equal(at)
 }
 
 func (r *ShutdownRecord) start(steps int) {
@@ -289,8 +304,9 @@ func (r *ShutdownRecord) write(ctx context.Context, sessionID string, keeps bool
 		}
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		if r.earlier = keeps && st.ShutDown != nil; r.earlier {
-			r.at = st.ShutDown.At
+		earlier, _ := endOnRecord(st)
+		if r.earlier = keeps && !earlier.IsZero(); r.earlier {
+			r.at = earlier
 			return false
 		}
 		st.MarkShutDown(at, sessionID)
@@ -324,7 +340,7 @@ func (r *ShutdownRecord) end(applies func() bool) {
 	r.c.Ledger.Update(func(st *state.State) bool {
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		if r.at.IsZero() || !applies() || st.ShutDown == nil || !st.ShutDown.At.Equal(r.at) {
+		if at, _ := endOnRecord(st); r.at.IsZero() || !applies() || !at.Equal(r.at) {
 			return false
 		}
 		r.at = time.Time{}

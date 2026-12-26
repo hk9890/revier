@@ -132,28 +132,28 @@ func (c *Core) RestorePreview(s session.Session, r Report, projects []Project) R
 // notResumed marks each recorded agent of a step whose target runs already
 // that held a conversation no agent of the survey r holds: the restore leaves
 // the target as it is, and does not resume it. Where r does not know the
-// conversation of every agent of the target, one of them may hold it. An
-// unfiled one never got a prompt, so nothing is lost with it. Every other agent
-// has no outcome.
+// conversation of every agent of its harness in the target, one of them may hold
+// it. An unfiled one never got a prompt, so nothing is lost with it. Every other
+// agent has no outcome.
 func notResumed(step RestoreStep, r Report) []AgentOutcome {
 	at := instanceOf(step, r)
-	outcome := AgentNotResumed
-	if at.IsZero() {
-		outcome = AgentMayRun
-	}
+	unread := map[string]bool{}
 	held := map[revier.SessionID]bool{}
 	for _, v := range r.Views {
 		for _, a := range v.Agents {
 			held[a.State.Session] = true
 			if a.State.Session == "" && key(a.Ref) == key(at) {
-				outcome = AgentMayRun
+				unread[a.State.Harness] = true
 			}
 		}
 	}
 	outcomes := make([]AgentOutcome, len(step.Resumes))
 	for i, a := range step.Resumes {
 		if a.Session != "" && !a.Unfiled && !held[a.Session] {
-			outcomes[i] = outcome
+			outcomes[i] = AgentNotResumed
+			if at.IsZero() || unread[a.Harness] {
+				outcomes[i] = AgentMayRun
+			}
 		}
 	}
 	return outcomes
@@ -276,7 +276,7 @@ func (c *Core) Restore(ctx context.Context, s session.Session, r Report, project
 // project, target and err: the runtime did not list, or the view's window
 // did not open over it again, or that panel did not become current. For a
 // tab, target is the target the tab is inside. The target runs, and the next
-// press shows it.
+// press shows it. A workspace an agent started is reached once it shows.
 func (c *Core) showRunning(ctx context.Context, p Project, name revier.TargetName) {
 	if c.View == nil {
 		return
@@ -317,7 +317,9 @@ func (c *Core) showRunning(ctx context.Context, p Project, name revier.TargetNam
 	}
 	if err != nil {
 		slog.Warn("restore: show a running target", "project", p.Name, "target", name, "err", err)
+		return
 	}
+	c.update(func(st *state.State) { st.Shown(inst.Ref) })
 }
 
 // stepLine is the state record's line of one launch of a restore: where it

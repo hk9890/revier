@@ -571,10 +571,11 @@ func (sc *sessionsScreen) restored(msg restoredMsg) error {
 
 // skipsOf says what a restore left out, a part for each reason in the order
 // the restore met them: the targets by name, a project whose file is gone by
-// its own, and then the agents by their count.
+// its own, the agents by their count, and then how many conversations may run.
 func skipsOf(restored core.Restored) []string {
 	var reasons, agentReasons []string
 	names, agents := map[string][]string{}, map[string]int{}
+	inDoubt := 0
 	for _, r := range restored {
 		if r.Action.Skips() {
 			name, why := string(r.Project)+":"+string(r.Target), r.Action.String()
@@ -589,6 +590,9 @@ func skipsOf(restored core.Restored) []string {
 			}
 		}
 		for i, o := range r.Agents {
+			if mayRun(r, i) {
+				inDoubt++
+			}
 			if !o.Skips() {
 				continue
 			}
@@ -605,6 +609,9 @@ func skipsOf(restored core.Restored) []string {
 	}
 	for _, why := range agentReasons {
 		said = append(said, fmt.Sprintf("%s skipped (%s)", core.Count(agents[why], "agent"), why))
+	}
+	if inDoubt > 0 {
+		said = append(said, "unknown whether an agent holds "+core.Count(inDoubt, "conversation"))
 	}
 	return said
 }
@@ -841,13 +848,14 @@ const (
 	mustFailed  = "failed"
 	mustOpen    = "still open"
 	mustSkip    = "skipped"
+	mustMayRun  = "unknown"
 	mustRunning = "closing"
 )
 
 // countWords counts what must be read, as "3 working · 1 needs you".
 func countWords(words []string) string {
 	var says []string
-	for _, word := range []string{mustWorking, mustAnswer, mustFailed, mustOpen, mustSkip, mustRunning} {
+	for _, word := range []string{mustWorking, mustAnswer, mustFailed, mustOpen, mustSkip, mustMayRun, mustRunning} {
 		n := 0
 		for _, w := range words {
 			if w == word {
@@ -1051,8 +1059,11 @@ func restoreSteps(sf surface, s session.Session, steps core.Restored, w int, sur
 			row, ok, skips := planAgent(sf.projects, th, r, i, a, running[i], column, w, down)
 			b.WriteString(row + "\n")
 			fine = fine && ok
-			if skips {
+			switch {
+			case skips:
 				must = append(must, mustSkip)
+			case mayRun(r, i):
+				must = append(must, mustMayRun)
 			}
 		}
 	}

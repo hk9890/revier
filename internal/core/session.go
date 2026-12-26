@@ -125,7 +125,8 @@ const (
 	// conversations (decisions/0234). The session keeps it.
 	AgentNotResumed
 	// AgentMayRun is AgentNotResumed where the survey could not read the
-	// conversation of every agent of the target: one of them may hold it.
+	// conversation of every agent of its harness in the target: one of them may
+	// hold it.
 	AgentMayRun
 )
 
