@@ -103,29 +103,34 @@ type Model struct {
 	// Two failures, because they end differently. err is what a key or an
 	// activation ran into, and it stays until the next key: a refusal that
 	// the next refresh wiped would be on screen for under a second.
-	// surveyErr is the last refresh's, and the next refresh replaces it.
-	err       error
-	errAt     time.Time // when err was set: the logs screen opens on the newest line this process wrote at or before it
-	surveyErr error
-	focus     focus
-	tcursor   int                // the target row the pane's cursor is on
-	tlines    []int              // the pane line each target row is on, for the cursor and a click
-	acursor   int                // the agent row the pane's cursor is on
-	aorderAt  time.Time          // the moment the pane last ordered its agent rows at: a press acts on the rows as drawn, not as a cache gone cold since reorders them
-	afilter   string             // the query over the agent rows
-	ainput    textinput.Model    // the agent query, with its own cursor
-	alines    []lineSpan         // the pane lines each agent row takes, for the cursor and a click
-	afield    int                // the pane line the agent query is on, -1 with no Agents section
-	actionsAt int                // the agent list's pane line its Actions stand on, -1 with none
-	copyAt    []copySpot         // the copy buttons of the agent list's pane
-	tagspan   lineSpan           // the pane lines of the tags row while a click on it opens or closes it, empty otherwise
-	tagsOpen  bool               // the tags row shows every tag, one to a line
-	before    revier.ProjectName // the project the cursor was on when the query began, for when it is cleared
-	confirm   revier.ProjectName // the project a delete is waiting on an answer for
-	ctarget   revier.TargetName  // the target of confirm whose entry the delete removes, empty for the file
-	screen    screen             // the dialog standing over the surface; nil is the surface itself, where it is nearly always
-	width     int
-	height    int
+	// surveyErr is the last refresh's, worded for the footer, and the next
+	// refresh replaces it. A key press hides it, and it stays hidden while each
+	// refresh fails in the same way.
+	err         error
+	errAt       time.Time // when err was set: the logs screen opens on the newest line this process wrote at or before it
+	errUnlogged bool      // err is an outcome the log has at INFO at most, which the logs screen does not show
+	surveyErr   error
+	surveyErrAt time.Time             // when the newest of the failures in surveyErr began: the logs screen opens on its line
+	outages     map[string]hostOutage // the hosts that do not answer, each until it does
+	focus       focus
+	tcursor     int                // the target row the pane's cursor is on
+	tlines      []int              // the pane line each target row is on, for the cursor and a click
+	acursor     int                // the agent row the pane's cursor is on
+	aorderAt    time.Time          // the moment the pane last ordered its agent rows at: a press acts on the rows as drawn, not as a cache gone cold since reorders them
+	afilter     string             // the query over the agent rows
+	ainput      textinput.Model    // the agent query, with its own cursor
+	alines      []lineSpan         // the pane lines each agent row takes, for the cursor and a click
+	afield      int                // the pane line the agent query is on, -1 with no Agents section
+	actionsAt   int                // the agent list's pane line its Actions stand on, -1 with none
+	copyAt      []copySpot         // the copy buttons of the agent list's pane
+	tagspan     lineSpan           // the pane lines of the tags row while a click on it opens or closes it, empty otherwise
+	tagsOpen    bool               // the tags row shows every tag, one to a line
+	before      revier.ProjectName // the project the cursor was on when the query began, for when it is cleared
+	confirm     revier.ProjectName // the project a delete is waiting on an answer for
+	ctarget     revier.TargetName  // the target of confirm whose entry the delete removes, empty for the file
+	screen      screen             // the dialog standing over the surface; nil is the surface itself, where it is nearly always
+	width       int
+	height      int
 
 	// The project list. Cursor, paging and filtering are the component's;
 	// the order of the rows a query leaves is ranked's, and what a row looks
@@ -154,6 +159,8 @@ type Model struct {
 	pick         popupPick                         // what `revier popup` asked the popup to open on, until it shows it (popuppick.go)
 	raisedOver   revier.ProjectName                // the project of the window the key that raises the hidden popup was pressed over, until the raise opens on it
 	raisedOn     revier.ProjectName                // the project the last raise opened on, listed whatever the filter says until a raise opens on another or the filter changes
+	resized      resizedView                       // the list's view as a run of resizes began, and as the last one left it
+	resizing     bool                              // the terminal took another size since the rows were drawn
 	shifted      bool                              // a reload moved the cursor's row; the next body sync places the list around it if the row left the view
 	endHung      func()                            // ends the host command of a step that hangs, as the second ctrl+c quits; nil to leave it
 	curtain      curtainArgv                       // the launch of a curtain a full shutdown or a restore runs under; nil for none
@@ -364,8 +371,9 @@ type hiddenMsg struct {
 }
 
 // reloadedMsg is the project files read again: on the raise of the popup,
-// what `revier new` or an edit changed while it was hidden, and after
-// the assistant, what it wrote.
+// what `revier new` or an edit changed while it was hidden, after
+// the assistant, what it wrote, and after a write that found config.toml
+// changed, what changed it (filesChanged).
 type reloadedMsg struct {
 	shared   []map[string]any
 	agents   []map[string]any
@@ -571,6 +579,7 @@ func (m Model) takesHide() bool {
 // desktop hid the popup.
 func (m *Model) clearForRaise() {
 	m.copied, m.said, m.closeNote = 0, "", heldNote{}
+	m.hushOutages(false)
 	if m.afilter != "" {
 		m.query(focusAgents, "")
 	}
@@ -749,6 +758,59 @@ func (m Model) Survey() tea.Cmd {
 	}
 }
 
+// hostOutage is a host that fails each survey in one way: how (failureKind),
+// since when, which is when its line was logged, and whether a key press hid it.
+type hostOutage struct {
+	kind   string
+	since  time.Time
+	hushed bool
+}
+
+// takeSurveyFailure holds for the footer what the survey failed over, without
+// the hosts whose failure a key press has hidden already: hc that is not
+// installed fails every refresh, and would take the keys away after each.
+func (m *Model) takeSurveyFailure(r core.Report) {
+	outages, said := map[string]hostOutage{}, map[string]error{}
+	m.surveyErrAt = time.Time{}
+	for host, err := range r.Failed {
+		out, had := m.outages[host]
+		if kind := failureKind(err); !had || out.kind != kind {
+			out = hostOutage{kind: kind, since: m.now()}
+		}
+		outages[host] = out
+		if out.hushed {
+			continue
+		}
+		said[host] = err
+		if out.since.After(m.surveyErrAt) {
+			m.surveyErrAt = out.since
+		}
+	}
+	m.outages, m.surveyErr = outages, surveyFailure(m.core, said)
+}
+
+// hush hides the failed survey the footer shows, until a host of it answers and
+// fails again, or fails in another way. One it does not show, as under a
+// question, a screen or the frame a selection holds still, nobody has read.
+func (m *Model) hush() {
+	if _, shown := m.footerErr(); shown == nil || m.err != nil || m.sel.active {
+		return
+	}
+	m.hushOutages(true)
+	m.surveyErr, m.surveyErrAt = nil, time.Time{}
+}
+
+// hushOutages marks each outage hidden or not, for the surveys to come. The map
+// is a new one, as copies of the model share the old.
+func (m *Model) hushOutages(hushed bool) {
+	outages := map[string]hostOutage{}
+	for host, out := range m.outages {
+		out.hushed = hushed
+		outages[host] = out
+	}
+	m.outages = outages
+}
+
 // show puts the last survey on the screen.
 func (m *Model) show() {
 	views := m.known(m.uncovered(m.report.Views))
@@ -881,9 +943,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// logged as is at or before that time: the logs screen opens on it.
 	if mm.err != nil && mm.err != m.err {
 		if !loggedAlready(msg) {
-			slog.Error("tui", "err", mm.err)
+			logFailure(mm.err)
 		}
 		mm.errAt = mm.now()
+		mm.errUnlogged = isOutcome(msg)
 	}
 	// The pointer moving within one row, or over nothing, changes nothing on
 	// the screen, and a terminal reports every cell it crosses.
@@ -949,6 +1012,24 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return mm, cmd
 }
 
+// logFailure logs an error the footer shows that no operation logged. An
+// operation that failed is named as the footer names it, "open failed",
+// "edit failed", "config load failed", "assist failed" or "machine failed",
+// with its error in err and the project it was on, if any, in project. Any
+// other error, such as a form refused, has the msg "tui" and err alone.
+func logFailure(err error) {
+	f, ok := errors.AsType[*failed](err)
+	if !ok || f.what == "" {
+		slog.Error("tui", "err", err)
+		return
+	}
+	attrs := []any{"err", err}
+	if f.project != "" {
+		attrs = append(attrs, "project", f.project)
+	}
+	slog.Error(f.what+" failed", attrs...)
+}
+
 // loggedAlready reports a message whose error the operation behind it has
 // logged: a press, a bind, a focus, a clone, or a close that found nothing to
 // close. Every other error set on m.err - a form refused, a file
@@ -962,10 +1043,25 @@ func loggedAlready(msg tea.Msg) bool {
 	return false
 }
 
+// isOutcome reports a message whose plain error is what a walk or a save came to,
+// such as a target a restore skipped or a cancel: a normal end, at INFO in the
+// log. One that failed is a *failed, and is in the log as an error.
+func isOutcome(msg tea.Msg) bool {
+	switch msg.(type) {
+	case restoredMsg, savedMsg, shutdownMsg:
+		return true
+	}
+	return false
+}
+
 func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		m.beginResize()
+		_, was := m.inner()
 		m.width, m.height = msg.Width, msg.Height
+		_, now := m.inner()
+		m.logs.grown += now - was
 		// Another width splits the buttons into other pages.
 		m.barTurn = 0
 		m.layout()
@@ -992,7 +1088,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.mirror.held = false
 		// A host that could not list degraded the survey rather than
 		// failing it: the view stands, and the footer says which host.
-		m.surveyErr = msg.report.HostErr()
+		m.takeSurveyFailure(msg.report)
 		// What the survey settles in state - prune, claim, expire - is
 		// the core's, on the state on disk: the launch may have been
 		// written by another process.
@@ -1001,7 +1097,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !m.pick.IsZero() && !msg.asked.Before(m.pick.at) {
 			m.pick.surveyed = true
 		}
+		was := m.fscreen.place(m.surface())
 		m.show()
+		m.fscreen.stay(m.surface(), was)
 		picked := m.takePick()
 		if m.closeNote.text != "" && !msg.asked.Before(m.closeNote.since) {
 			m.said, m.closeNote = m.closeNote.text, heldNote{}
@@ -1114,6 +1212,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The statuses run on whatever was read last: a failed read keeps
 		// the old ones running, as it keeps the old list.
 		statuses := m.status.config
+		onConfig, onFilter := m.config.place(m.surface()), m.fscreen.place(m.surface())
 		m.tagDoc, m.tagDocErr = msg.tagDoc, msg.tagErr
 		switch {
 		case msg.err == nil:
@@ -1121,7 +1220,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// again, so the rest they hold of the files is too. config.toml
 			// is read here once more: a screen can have written it since
 			// the read this message answers.
-			m.config.follow(len(m.shared), len(msg.shared))
 			m.setFiles(msg.shared, msg.agents, msg.projects)
 			m.config.refused = msg.refused
 			m.config.readProblems()
@@ -1137,9 +1235,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		default:
 			// The old list stands: a file broken while hidden must not
 			// empty the popup. Logs "reload on raise" at Warn with err: the
-			// read of config.toml and the project files on the raise failed.
+			// read of config.toml and the project files failed, on the raise or
+			// the focus, or after a write that found config.toml changed.
 			slog.Warn("reload on raise", "err", msg.err)
 		}
+		m.config.follow(m.surface(), onConfig)
+		m.fscreen.stay(m.surface(), onFilter)
 		status := m.retakeStatuses(statuses)
 		// A read that failed is a read too: the pick waits for no other.
 		m.pick.read = !m.pick.IsZero()
@@ -1258,6 +1359,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // keyIn is a press or a paste, which a drag in progress holds back.
 func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
 	m.copied, m.said, m.closeNote = 0, "", heldNote{}
+	// The logs key opens the logs on what the footer shows, and hides it there.
+	if !key.Matches(msg, m.keys.Logs) {
+		m.hush()
+	}
 	if m.walking() {
 		return m.lockedKey(msg)
 	}
@@ -1606,8 +1711,14 @@ func (m Model) page(dir int) int {
 	return m.listPage()
 }
 
-// listPage is how many rows of the list in view the body shows at once.
+// listPage is how many rows of the list in view the body shows at once. A text
+// longer than the body has a line less, also at its end: the page before the
+// end has the mark that says more is below on its last line.
 func (m Model) listPage() int {
+	if m.screen != nil && m.shape().list == nil && m.bodyScrolls() {
+		_, h := m.inner()
+		return h - 1
+	}
 	return max(m.body.Height()/m.itemHeight(), 1)
 }
 
@@ -1752,7 +1863,11 @@ func (m Model) goTargetPressed(p core.Project, name revier.TargetName, errands i
 		defer cancel()
 		_, _, err := c.ActivateWaiting(ctx, p, name, nil)
 		if !refused(p, err) {
-			err = fail("go", p.Name, err)
+			what := "go to " + string(name)
+			if home, ok := p.Home(); ok && home.Name == name {
+				what = "open"
+			}
+			err = fail(what, p.Name, err)
 		}
 		return actedMsg{err: err, errands: errands}
 	}

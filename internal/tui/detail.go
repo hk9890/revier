@@ -307,6 +307,10 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 		status, style = "invalid", th.PathMissing
 	case v.Held():
 		status, style = th.Glyphs.Running+" running", th.Open
+	// git makes the directory as it starts, so the word is the same before
+	// and after a survey finds it: nothing opens there yet.
+	case m.cloning == v.Project.Name:
+		status, style = "cloning", th.NameDim
 	case m.unknown(v):
 		status, style = "unknown", th.NameDim
 	case !v.PathExists:
@@ -358,11 +362,14 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 			b.WriteString("\n")
 		}
 		// What Enter does about it. After a clone that failed, why it failed
-		// is said in full, for the same reason as a file that did not load;
-		// Enter is offered again only when git ran, since a refusal before it
-		// repeats until the file changes. A git_url that cannot be cloned is
-		// said before Enter is pressed.
+		// is said in full, for the same reason as a file that did not load. A
+		// git_url that cannot be cloned is said before Enter is pressed.
 		last, cloneFailed := m.lastClone(v.Project)
+		enter := m.enterClones(v)
+		does := "Enter: " + enter
+		if enter != "" && m.cloning != "" {
+			does = "Enter clones it once the clone of " + string(m.cloning) + " is done"
+		}
 		var unclonable error
 		if v.Project.GitURL != "" {
 			unclonable = config.ValidateCloneURL(v.Project.GitURL)
@@ -371,16 +378,16 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 		// Enter is refused while the clone runs, so the pane offers none.
 		case m.cloning == v.Project.Name:
 			b.WriteString(hang("", "Cloning; it opens once the clone is done", w, th.Meta))
-		case cloneFailed && last.ran:
-			b.WriteString(hang("", "Clone failed: "+last.why, w, th.PathMissing))
-			b.WriteString("\n")
-			b.WriteString(th.Meta.Render(clipTo("Enter: clone again", w)))
 		case cloneFailed:
 			b.WriteString(hang("", "Clone failed: "+last.why, w, th.PathMissing))
+			if enter != "" {
+				b.WriteString("\n")
+				b.WriteString(hang("", does, w, th.Meta))
+			}
 		case unclonable != nil:
 			b.WriteString(hang("", "git_url: "+unclonable.Error(), w, th.PathMissing))
-		case v.Project.GitURL != "":
-			b.WriteString(th.Meta.Render(clipTo("Enter: clone and open", w)))
+		case enter != "":
+			b.WriteString(hang("", does, w, th.Meta))
 		default:
 			b.WriteString(th.PathMissing.Render(clipTo("No git_url recorded to clone it from", w)))
 		}
@@ -498,9 +505,9 @@ func screenHeading(th theme.Theme, title string, w int) string {
 // detailRow is one row of the Targets section: the target's name, whether it is
 // up, and its key in the spelling the footer uses. A stopped target says
 // "stopped" rather than "-", which would read as a value that failed to load.
-// The row under the pane's cursor carries the list's bar and selection
-// background across its width, so the two cursors read as one; the row under
-// the pointer carries the hover background, because a click reaches it.
+// The row under the pane's cursor carries the list's bar and the selection's
+// band across its width, so the two cursors read as one; the row under the
+// pointer carries the hover's mark, because a click reaches it.
 func (m Model) detailRow(row targetRow, column nameColumn, w int, sel, over bool) string {
 	th := *m.theme
 	style := rowStyle(th, sel, over)
@@ -622,6 +629,9 @@ func cutApart(names []string, width int) map[string]string {
 		alike := map[string][]string{}
 		for name, drawn := range cuts {
 			alike[drawn] = append(alike[drawn], name)
+		}
+		if len(alike) == len(cuts) {
+			break
 		}
 		for _, group := range alike {
 			if len(group) > 1 {

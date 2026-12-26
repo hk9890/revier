@@ -23,8 +23,8 @@ doc reads what it already did.
 - The TUI's logs screen (alt+l) writes nothing to the log.
 - A footer error opens the logs screen on the newest `WARN` or `ERROR` line of
   the TUI's `pid` at or before the error. That line is the error's own only when
-  the error wrote one: a survey error has no time, and an `INFO` outcome has
-  no such line.
+  the error wrote one: an `INFO` outcome has no such line. A survey error opens
+  it on the start of the host's outage.
 
 ## Fields
 
@@ -39,7 +39,7 @@ doc reads what it already did.
 ## Levels
 
 - `INFO` — an operation that succeeded.
-- `ERROR` — an operation that failed. An error the TUI showed in its footer that no operation logged has `msg` `tui`.
+- `ERROR` — an operation that failed. An error the TUI showed in its footer that no operation logged has as `msg` what the footer said, such as `open failed`, and the `project` it was on; one that names no operation, such as a form that was refused, has `msg` `tui`.
 - `WARN` — an error revier carried on past: a state file it could not read or save, a probe that reported unknown, a window it could not place or bind.
 - A failure that recurs every refresh — a probe, a host's listing (`instances`), the TUI's state file — is one `WARN` per different `err`, then one `INFO` `<msg>: recovered`. `go doc ./internal/logging Repeat` names the fields of both.
 - Silence after a `WARN` means no refresh of that process succeeded since: it still failed, with an `err` already written, or it did not refresh. Read the end of an outage from `last_failed`, not from the time of the line.

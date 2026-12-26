@@ -1,10 +1,15 @@
 package core
 
 import (
+	_ "embed"
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
+	"sync"
+	"unicode"
+	"unicode/utf8"
 )
 
 // One chord already has three spellings in this repository:
@@ -91,7 +96,16 @@ var fnKey = regexp.MustCompile(`^f([1-9]|1[0-9]|2[0-4])$`)
 // It is deliberately strict about modifiers: an unknown one is an error naming
 // it, because silently dropping a modifier would make two different chords
 // compare equal and report a key as held when it is not.
-func ParseChord(s string) (Chord, error) {
+func ParseChord(s string) (Chord, error) { return parseChord(s, named) }
+
+// keyShape is the shape of a key's name, on the desktop and in a terminal.
+var keyShape = regexp.MustCompile(`^[a-z0-9_]+$`)
+
+// ParseTermChord is ParseChord for a key of a terminal, which has key names of
+// its own: a name is taken by its shape, and the terminal judges it.
+func ParseTermChord(s string) (Chord, error) { return parseChord(s, keyShape.MatchString) }
+
+func parseChord(s string, known func(key string) bool) (Chord, error) {
 	raw := strings.TrimSpace(s)
 	if raw == "" {
 		return "", errors.New("empty key")
@@ -142,7 +156,7 @@ func ParseChord(s string) (Chord, error) {
 		seen[canon] = true
 	}
 
-	canon, err := canonicalKey(key)
+	canon, err := canonicalKey(key, known)
 	if err != nil {
 		return "", fmt.Errorf("key %q: %w", s, err)
 	}
@@ -171,13 +185,44 @@ func (c Chord) split() (key string, held map[string]bool) {
 	return parts[len(parts)-1], held
 }
 
-// keysymName is the shape of every keysym name, lowercased.
-var keysymName = regexp.MustCompile(`^[a-z0-9_]+$`)
+// keysymNames is every keysym name libxkbcommon 1.13 reads, lowercased, one a
+// line. GNOME reads a key with that library, in any case.
+//
+//go:embed keysyms.txt
+var keysymNames string
 
-// canonicalKey is the one spelling of a key. A key GNOME has no name for is
-// refused here, so a project file that asks for one fails at load rather than
+var keysyms = sync.OnceValue(func() map[string]bool {
+	out := map[string]bool{}
+	for name := range strings.Lines(keysymNames) {
+		out[strings.TrimSpace(name)] = true
+	}
+	return out
+})
+
+// The key codes a desktop on Linux gives its keys: the kernel's, 0 to 0x2ff,
+// each 8 more.
+const minKeycode, maxKeycode = 0x8, 0x307
+
+// numbered reports whether k is a key by its number, as GNOME reads one: u and
+// the code point of a character, or 0x and a key code of two digits or more.
+func numbered(k string) bool {
+	if code, ok := strings.CutPrefix(k, "0x"); ok {
+		n, err := strconv.ParseUint(code, 16, 32)
+		return err == nil && len(code) >= 2 && n >= minKeycode && n <= maxKeycode
+	}
+	point, ok := strings.CutPrefix(k, "u")
+	n, err := strconv.ParseUint(point, 16, 32)
+	return ok && err == nil && n <= unicode.MaxRune && utf8.ValidRune(rune(n)) && !unicode.IsControl(rune(n))
+}
+
+// named reports whether GNOME has a name for the key k, as canonicalKey
+// lowercased it.
+func named(k string) bool { return gnomeKey[k] != "" || keysyms()[k] || numbered(k) }
+
+// canonicalKey is the one spelling of a key. A key that is not known is refused
+// here, so a project file that asks for one fails at load rather than
 // installing an accelerator the desktop ignores.
-func canonicalKey(key string) (string, error) {
+func canonicalKey(key string, known func(key string) bool) (string, error) {
 	if name, ok := punctKeysym[key]; ok {
 		if key == "+" || key == "-" {
 			return name, nil
@@ -191,10 +236,14 @@ func canonicalKey(key string) (string, error) {
 	if c, ok := keyAlias[k]; ok {
 		return c, nil
 	}
-	if !keysymName.MatchString(k) {
-		return "", fmt.Errorf("%q is not a key the desktop has a name for", key)
+	if known(k) {
+		return k, nil
 	}
-	return k, nil
+	// GNOME reads a media key without its XF86 too, and with a line after it.
+	if media := "xf86" + strings.TrimPrefix(k, "xf86_"); known(media) {
+		return media, nil
+	}
+	return "", fmt.Errorf("%q is no key name", key)
 }
 
 // splitAngle reads the <Modifier> prefixes off a GNOME accelerator.

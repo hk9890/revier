@@ -31,7 +31,9 @@ the `revier list` table and exits.
 - **The footer** shows the keys for where the cursor is. Beside the pane, it
   leaves out the target keys: the pane shows each target's key. An error replaces
   them until the next key press; the [logs screen](#screens) has the full
-  error.
+  error. While hc or the window host does not answer, the footer of the project
+  list and of the agent list says so in the same way. A footer too narrow for all
+  keys ends in `…` and the key that quits; on a screen it keeps Esc too.
 
 A [status](extending/status.md#places) can show on the rule under the top
 line, and in the pane.
@@ -86,7 +88,9 @@ for the pane, the project's second line says that the file does not load; press
 Enter on it, then alt+l, to read the reason on the logs screen.
 
 When the project directory is missing and the project has a `git_url`, Enter
-clones it. To cancel the clone, press del on the project's row. git cannot ask
+clones it, and the footer says `clone and open`. While the clone runs, the
+project's status is `cloning`, and the footer names the clone in front of the
+keys, where it has room. To cancel the clone, press del on the project's row. git cannot ask
 for a password or a host key in the TUI: for a repository that needs one, use
 a credential helper or an ssh agent, or run `revier open <project>` in a
 terminal.
@@ -105,11 +109,15 @@ terminal.
 
 The row the keys act on has a bar and a band across it. The project list and
 the Agents each keep their row while the cursor is in another section: a thin
-bar marks it, so you see which project and which agent the pane shows.
+bar marks it, so you see which project and which agent the pane shows. The row
+under the pointer has a weaker band; in a terminal of 16 colours, or with
+`NO_COLOR`, its text is underlined instead.
 
 Type to filter the project list or the Agents, where the cursor is. The
-Targets have no filter. The match is fuzzy. The TUI has no single-letter
-keys, so every letter goes to the query. The query matches names, not
+Targets have no filter. The match is fuzzy. In the project list, the
+cursor goes to the project with exactly that name, else to the first row that
+holds the query in one piece. The TUI has no single-letter keys, so every letter
+goes to the query. The query matches names, not
 tags: to select by tags, use the filter.
 
 | Key | Does |
@@ -173,7 +181,8 @@ Click the button, or press the filter screen's key (see [Screens](#screens)),
 to change it. The screen lists the tag keys on the left, each with what you
 chose for it, such as `is go, java`. On the right it lists the values of
 the open key, with what each means. The number beside a value is how many
-projects have it and match your other choices.
+projects have it and match your other choices. A window too narrow for both
+lists shows the open key alone, with its place among the keys.
 
 - Press tab or click a key to open it. Press space or click a value to
   choose it, and again to take it out.
@@ -186,7 +195,8 @@ projects have it and match your other choices.
 - Type to find a tag among every key, and press Enter to choose it.
 - The line over the tags shows the filter as an expression. To type the
   expression yourself, press alt+e, or click `edit`; alt+e goes back to the
-  tags. An error shows at the place where the expression stops. A part that
+  tags. An error shows at the place where the expression stops, and the
+  tags show the part before it. A part that
   names more than one key shows as an `also` row under the keys; space on
   it takes it out.
 - ctrl+u clears the search, then every choice. The count over the tags says
@@ -334,21 +344,23 @@ kitty, and GNOME with the Window Control extension. See
 
 ## Screens
 
-Each screen takes the place of the list. Esc goes back one step.
+Each screen takes the place of the list. Esc goes back one step. When the text
+of the config, project or help screen, or of an opened log line, does not fit,
+the line above the footer says `↓ more`.
 
 | Key | Screen | Does |
 |---|---|---|
 | alt+n | new | Add a project. Type a path, a name, or a git URL to clone. |
 | alt+r | machines | This machine and the ones you added, each with its revier version, in the warning colour where it is not this machine's. Enter shows a machine in place of this one: see [Work on another machine](machines.md). On the screen, alt+n adds a machine from `~/.ssh/config`, and alt+d removes the machine. |
-| alt+e | project | Edit the project's name, path, git URL, targets and tags. Each change is written at once. The targets stand in the order of their files, so the row of a tab names the target it opens inside, as `agent in home`. The row of a target whose configuration is wrong says `invalid` and why. While you type a tag, it suggests the keys and values in use or described, with their descriptions. |
+| alt+e | project | Edit the project's name, path, git URL, targets and tags. Each change is written at once. The targets stand in the order of their files, so the row of a tab names the target it opens inside, as `agent in home`. The row of a target whose configuration is wrong says `invalid` and why. While you type a tag, it suggests the keys and values in use or described, with their descriptions. On a short terminal, press ↓ on the last row to read the `vars` under it. |
 | alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s (the screen says the save runs, and the footer names the new session), pause every agent with alt+p, or shut down every project with alt+q. While anything is open, or hc does not answer, Enter asks first, and says that nothing closes: the projects open now that the session does not hold stay open. The cursor starts on the session `revier session restore` opens. Each row gives the session's name and why it was saved, and, where it has room, how many projects and agents it holds; the pane always says how many. A long name is cut for the other columns, and the pane has it whole. Its top line has the save, pause and shut down buttons. See [projects.md](projects.md#save-and-restore-sessions). |
 | alt+p | pause | Ask the working agents of what the cursor is on to finish their step and stop: the agent of an agent row, the project of a project row, every agent on the sessions screen. The footer names it. A confirm shows what the pause asks of each agent, and the message; nothing is typed before Enter. When it asks no agent, its pause is dim and the cursor stays on Cancel. See [projects.md](projects.md#pause-agents). |
 | alt+q | shutdown | Close what the cursor is on: the agent of an agent row, the project of a project row, every project on the sessions screen. The footer names it. For a project, choose all of it, only its agents, or only its targets with no agent. It shows the plan; a shutdown of a project or of every project saves the session first. When the plan ends an agent that works or waits for an answer, it says how many, the cursor starts on Cancel, and, when a pause can ask one of them, alt+p opens the pause of the same agents first. The plan follows the agents while the question stands; when one starts to work, the cursor goes to Cancel. While hc does not answer, it says so and closes nothing. A plan too long for the pane shows a project whose agents are idle, done or unknown on one line. Projects with no agent that works or waits for an answer are left out first; the last line counts what is left out, and the agents in it that work or wait. On a terminal too narrow for the pane, the plan stands under the choices; when it is longer than the screen, pgup, pgdown, home, end and the wheel scroll it. Esc goes back to where you opened it. |
-| alt+c | config | Change theme, glyphs, trigger key and shared targets. Each change is written to `config.toml` at once. The row of a shared tab names the target it opens inside, and the row of a shared target that is wrong for your projects says `invalid` and why, as on the project screen. Its Tags section sets the default filter, says as you type where it does not parse, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. On a short terminal, the problems of `config.toml` stand over the rows: press ↑ on the first row, or turn the wheel, to read them. |
+| alt+c | config | Change theme, glyphs, trigger key and shared targets. ←→, or a click on ‹ or ›, steps the theme and the glyphs. Each change is written to `config.toml` at once. The row of a shared tab names the target it opens inside, and the row of a shared target that is wrong for your projects says `invalid` and why, as on the project screen. Its Tags section sets the default filter, says as you type where it does not parse, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. On a short terminal, the problems of `config.toml` stand over the rows: press ↑ on the first row, or turn the wheel, to read them. |
 | alt+f | filter | Change the [tag filter](#filter-by-tags), or save it as the default. |
 | alt+a | assist | Raise `revier-config-assistant`: Claude Code beside the TUI, briefed to fix your configuration. See [agents.md](agents.md#let-an-agent-configure-revier). |
-| alt+h | help | Every key the TUI knows, including your target keys |
-| alt+l | logs | The warnings and errors of this machine's log over the last 14 days, newest first. Enter, or a click, shows every field of a line. When revier cannot read the log or a part of it, the screen says so. It opens from every screen; Esc or alt+l goes back to the screen you opened it from. The operations on another machine are in its own log. |
+| alt+h | help | Every key the TUI knows, those of each screen and your target keys included |
+| alt+l | logs | The warnings and errors of this machine's log over the last 14 days, newest first: an error has the mark of a failed agent, a warning a dot. Enter, or a click, shows every field of a line. When revier cannot read the log or a part of it, the screen says so. It opens from every screen; Esc or alt+l goes back to the screen you opened it from. The operations on another machine are in its own log. |
 
 In a form, Tab and ↑ ↓ move between fields, Enter saves, Esc cancels. The
 fields are those of [configuration.md](configuration.md).

@@ -261,8 +261,8 @@ func TestTheBarOffersRemoveOnAnotherMachineAlone(t *testing.T) {
 }
 
 // The band of the selected row runs under the machine's icon too, on the
-// machines and on the ssh hosts, and the icon of a row that is not selected has
-// none.
+// machines and on the ssh hosts, as the light under the pointer does. The icon of
+// another row has none.
 func TestTheSelectionRunsUnderTheMachinesIcon(t *testing.T) {
 	inColour(t)
 	th := theme.Default()
@@ -279,6 +279,10 @@ func TestTheSelectionRunsUnderTheMachinesIcon(t *testing.T) {
 		}
 		if !strings.Contains(list, th.Remote.Render(icon)) {
 			t.Errorf("%s =\n%q\nwant the icon of another row with no band", name, list)
+		}
+		x, y := cellOf(t, m, map[string]string{"machines": "farbox", "ssh hosts": "switch"}[name])
+		if lit := listColumn(motion(m, x, y)); !strings.Contains(lit, th.OnHover(th.Remote).Render(icon)) {
+			t.Errorf("%s =\n%q\nwant the icon of the row under the pointer lit with it", name, lit)
 		}
 	}
 }

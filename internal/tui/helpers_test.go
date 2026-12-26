@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -682,6 +683,20 @@ func rewritten(t *testing.T, m tui.Model, root, text string) tui.Model {
 	return m
 }
 
+// docWritten writes text as tags.md while the surface is away, and is the
+// surface once the focus is back and the files are read again.
+func docWritten(t *testing.T, m tui.Model, root, text string) tui.Model {
+	t.Helper()
+	if err := os.WriteFile(config.TagDocFile(root), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return rewritten(t, m, root, fileText(t, config.File(root)))
+}
+
+// firstTag is a tag key that sorts before those of taggedDoc, at the head of
+// the frontmatter.
+const firstTag = "---\naaa:\n  description: New.\n"
+
 const sharedTargets = `[[target]]
 name = "home"
 home = true
@@ -710,6 +725,26 @@ name = "agent"
     [[target.runtime.panels]]
     kind = "shell"
     title = "shell"
+`
+
+// notesTarget is a shared target that config.toml gets above the others
+// while the surface is away.
+const notesTarget = `[[target]]
+name = "notes"
+  [target.window]
+  launch = ["notes"]
+  match = { class = "^notes$" }
+
+`
+
+// editorTarget is the editor of sharedTargets, as its text stands there.
+const editorTarget = `[[target]]
+name = "editor"
+key = "ctrl-shift-o"
+  [target.window]
+  launch = ["idea", "{{.Path}}"] # IntelliJ
+  match = { class = "^jetbrains-idea" }
+
 `
 
 func downs(m tui.Model, n int) tui.Model {
@@ -1308,4 +1343,52 @@ func numbered(prefix string, n int) []string {
 		out = append(out, fmt.Sprintf("%s %02d", prefix, i))
 	}
 	return out
+}
+
+// named is a world of projects with the names given, in that file order, none
+// of them open.
+func named(t *testing.T, names ...string) (*hosttest.FakeRuntime, *core.Core, []core.Project) {
+	t.Helper()
+	rt := hosttest.NewRuntime("rt")
+	c := &core.Core{Runtime: rt, View: rt, Window: hosttest.New("wm")}
+	var raw []revier.Project
+	for _, name := range names {
+		raw = append(raw, revier.Project{Name: revier.ProjectName(name), Path: "/p/" + name, Targets: []revier.Target{
+			{Name: "home", Home: true, Runtime: &revier.Realization{
+				Name: "session:" + name, Launch: []string{"x"}, Match: revier.Match{Title: "^session:" + name + "$"}}},
+		}})
+	}
+	return rt, c, hosttest.Prepare(raw)
+}
+
+// namedOrder is the projects on the list, top row first.
+func namedOrder(m tui.Model, names ...string) []string {
+	var out []string
+	for _, row := range rows(m) {
+		// A row's second line is its path, which ends in the name too.
+		if strings.Contains(row, "/p/") {
+			continue
+		}
+		for _, name := range names {
+			if strings.Contains(row, name) {
+				out = append(out, name)
+			}
+		}
+	}
+	return out
+}
+
+// listedOrderOf is the names of the project list, from the top.
+func listedOrderOf(m tui.Model) []string {
+	var out []string
+	for _, row := range listedRows(m) {
+		out = append(out, regexp.MustCompile(`project-\d+`).FindString(row))
+	}
+	return out
+}
+
+// saysMore reports a body whose last line says that more is below.
+func saysMore(m tui.Model) bool {
+	all := lines(m)
+	return strings.HasSuffix(all[len(all)-2], "↓ more")
 }

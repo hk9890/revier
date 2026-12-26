@@ -64,6 +64,7 @@ type projectScreen struct {
 	dropping bool               // whether the tag or target under the cursor waits on a y to be deleted
 	hints    map[string]string  // what each tag edit suggests means, as tags.md says it
 	lines    map[int]int        // the row drawn on each body line, for a click and a page key
+	reading  bool               // a key that moves on from the last row scrolled the body, to the vars under it: it stays so until the next key or click
 }
 
 func newProjectScreen(th theme.Theme) projectScreen {
@@ -90,7 +91,11 @@ func (w projectWritten) apply(m *Model) tea.Cmd {
 // openProject is alt+e and a click on the pane's name.
 func (m Model) openProject() (tea.Model, tea.Cmd) {
 	p, ok := m.highlighted()
-	if !ok || p.File == "" {
+	if !ok {
+		return m, nil
+	}
+	if p.File == "" {
+		m.err = m.inNoFile(p.Name)
 		return m, nil
 	}
 	if err := m.proj.open(p, m.usable); err != nil {
@@ -114,6 +119,7 @@ func (ps *projectScreen) open(p core.Project, usable config.Inherited) error {
 	ps.edit.Blur()
 	ps.tform = targetForm{}
 	ps.dropping = false
+	ps.reading = false
 	return nil
 }
 
@@ -221,6 +227,7 @@ func (ps *projectScreen) value(f projectField) string {
 
 // key is every press on the project screen.
 func (ps *projectScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
+	ps.reading = false
 	switch {
 	case ps.edit.Focused():
 		return ps.editKey(sf, msg)
@@ -238,12 +245,15 @@ func (ps *projectScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	var res outcome
 	i, onTarget := ps.targetRow()
 	tag, onTag := ps.tagRow()
-	by, moves := sf.keys.move(msg, rowsOnPage(ps.lines, ps.row, sf.room))
+	by, moves := sf.keys.move(msg, rowsOnPage(ps.lines, ps.row, sf.page))
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back, sf.keys.Edit):
 		res.then = goes{layout: true}
+	case moves && by > 0 && ps.row == ps.addTagRow():
+		ps.reading = true
+		res.scroll = by
 	case moves:
 		ps.row = clampRow(ps.row+by, ps.addTagRow()+1)
 	case onTag && key.Matches(msg, sf.keys.Delete):
@@ -596,8 +606,11 @@ func (ps *projectScreen) header(sf surface) header {
 }
 
 func (ps *projectScreen) body(sf surface) bodyText {
-	text, at := ps.screen(sf)
-	return bodyText{text: text, offset: followed(text, sf.offset, at, sf.room)}
+	text, top, at := ps.screen(sf)
+	if ps.reading {
+		return bodyText{text: text, offset: sf.offset, more: true}
+	}
+	return bodyText{text: text, offset: inViewOverMore(text, sf.offset, top, at, sf.room), more: true}
 }
 
 // mouse is a click on a row: it puts the cursor there, and a second one runs
@@ -606,7 +619,7 @@ func (ps *projectScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	if p.over.kind != hoverSetting {
 		return outcome{err: sf.err}, nil
 	}
-	ps.row = p.over.index
+	ps.row, ps.reading = p.over.index, false
 	if !p.twice {
 		return outcome{}, nil
 	}
@@ -614,13 +627,13 @@ func (ps *projectScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	return ps.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter}))
 }
 
-// screen stands in the list's place while the screen is up, and the line the
-// cursor is on, which the body keeps in view.
-func (ps *projectScreen) screen(sf surface) (string, int) {
+// screen stands in the list's place while the screen is up, and the lines the
+// body keeps in view, from top, the line the cursor is on, to at, the line under
+// it that offers a tag while one is typed.
+func (ps *projectScreen) screen(sf surface) (text string, top, at int) {
 	th := sf.theme
 	w, hover := sf.list, sf.over.at(hoverSetting)
 	var b strings.Builder
-	at := 0
 	ps.lines = map[int]int{}
 	marked := func(r int, label, value, mark, note string, noteStyle lipgloss.Style, isKey bool) {
 		// While a form is open its own cursor is the one on screen.
@@ -628,7 +641,7 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 		line := strings.Count(b.String(), "\n")
 		ps.lines[line] = r
 		if sel {
-			at = line
+			top, at = line, line
 		}
 		b.WriteString(markedLine(th, sel, r == hover, label, value, mark, note, noteStyle, w, isKey) + "\n")
 	}
@@ -660,7 +673,8 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 	base := len(projectFields)
 	form := func() {
 		lines, line := ps.tform.lines(th, w)
-		at = strings.Count(b.String(), "\n") + line
+		top = strings.Count(b.String(), "\n") + line
+		at = top
 		b.WriteString(strings.Join(lines, "\n") + "\n")
 	}
 	targets := make([]revier.Target, len(ps.text.Targets))
@@ -689,8 +703,8 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 		}
 		return value, note
 	}
-	// The line under a tag typed is the one the body keeps in view, so the
-	// row's suggestion is not drawn under the screen's last line.
+	// The line under a tag typed is kept in view with the row, so the row's
+	// suggestion is not drawn under the screen's last line.
 	suggested := func(r int) {
 		if ps.edit.Focused() && ps.row == r {
 			if line := ps.suggestion(th, w); line != "" {
@@ -716,7 +730,7 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 			info(name, ps.text.Vars[name])
 		}
 	}
-	return b.String(), at
+	return strings.TrimSuffix(b.String(), "\n"), top, at
 }
 
 // rowAt is the row drawn on a body line. A form, a value being typed and a
@@ -757,7 +771,7 @@ func markedLine(th theme.Theme, sel, over bool, label, value, mark, note string,
 	if mark != "" {
 		valueText += style(th.Count).Render(mark)
 	}
-	line := cursor(th, sel) + style(labelStyle).Render(pad(label, configLabelWidth)) + valueText
+	line := rowCursor(th, sel, over) + style(labelStyle).Render(pad(label, configLabelWidth)) + valueText
 	if note != "" && !fragment(note, w-lipgloss.Width(line)-2) {
 		line += style(noteStyle).Render("  " + note)
 	}
@@ -828,13 +842,16 @@ func (m Model) nameButton(name revier.ProjectName, w int) string {
 // it, in a line w wide. A name too long for the line is cut and marked, so
 // the hint keeps its place: a name cut with no mark reads as the whole name.
 // The width the pointer is matched against is read off the same text, so the
-// two cannot disagree. The built-in has no file to edit, and says so where
-// the key would stand.
+// two cannot disagree. The built-in has no file to edit, and a file that did
+// not parse cannot be opened: each says so where the key would stand.
 func (m Model) nameButtonText(name revier.ProjectName, w int) (text, hint string) {
 	edit := m.keys.Edit.Help()
 	hint = edit.Desc + " " + edit.Key + " "
 	if m.isAssistant(name) {
 		hint = "built in, in no file "
+	}
+	if p, _ := m.project(name); p.Unparsed {
+		hint = "does not load "
 	}
 	room := w - nameButtonStart - lipgloss.Width(hint) - 2 // the spaces around the name
 	return " " + ellipsis(string(name), room) + " ", hint

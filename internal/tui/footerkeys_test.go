@@ -1,10 +1,21 @@
 package tui_test
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"github.com/hk9890/revier/internal/checkout"
+	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/tui"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // alt+t is offered where it does something. A project with no target row has
@@ -28,6 +39,7 @@ func TestTheFooterOffersTheTargetsKeyOnlyWhereThereAreTargets(t *testing.T) {
 // that matches the project offers them again.
 func TestTheFooterOffersTheRowKeysOnlyWhereThereIsARow(t *testing.T) {
 	_, _, c, projects := world(t, 1)
+	inFiles(projects)
 	m := resize(refreshed(t, c, projects, emptyState(t)), 400, 24)
 
 	none := typeInto(m, "zzz")
@@ -135,6 +147,7 @@ func TestTheNarrowFooterOfAVisitKeepsEsc(t *testing.T) {
 // and the footer does not offer it.
 func TestTheFooterOffersNoTabOnAProjectWithNoAgents(t *testing.T) {
 	_, _, c, projects := world(t, 2)
+	checkedOut(t, projects)
 	m := resize(refreshed(t, c, projects, emptyState(t)), 400, 24)
 	if got := footer(m); !strings.Contains(got, "tab section") {
 		t.Errorf("footer = %q on a project with an agent, want tab", got)
@@ -153,5 +166,329 @@ func TestTheTargetsFooterSaysTabGoesBackToTheProjects(t *testing.T) {
 	m, _ = press(m, "alt+t")
 	if got := footer(m); !strings.Contains(got, "back to projects") {
 		t.Errorf("footer = %q in the targets, want tab said to go back to the projects", got)
+	}
+}
+
+// Enter on a project whose directory is missing clones it, and the footer says
+// so, on a terminal with no pane too: the clone goes to the network and writes
+// a directory.
+func TestTheFooterSaysThatEnterClones(t *testing.T) {
+	testenv.NoTools(t)
+	rt := hosttest.NewRuntime("rt")
+	projects, _ := onDisk(t, []string{"alsogone", "cloneable", "present", "stuck"}, map[string]string{"alsogone": "/nowhere/c", "cloneable": "/nowhere/a", "stuck": "/nowhere/b"},
+		map[string]string{"alsogone": "/srv/git/c.git", "cloneable": "/srv/git/a.git", "present": "/srv/git/b.git"})
+	for _, width := range []int{100, 140} {
+		m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), width, 30)
+		for name, want := range map[string]string{"cloneable": "enter clone and open ", "present": "enter open ", "stuck": "esc clear "} {
+			if got := strings.TrimSpace(footer(typeInto(m, name))); !strings.HasPrefix(got, want) {
+				t.Errorf("at %d columns footer = %q on %s, want it to start with %q", width, got, name, want)
+			}
+		}
+		running, _ := press(typeInto(m, "cloneable"), "enter")
+		running = typeInto(running, "alsogone")
+		if got := footer(running); strings.Contains(got, "enter") {
+			t.Errorf("at %d columns footer = %q on a second project to clone, want no Enter while a clone runs", width, got)
+		}
+		if body := pane(running); width == 140 && !strings.Contains(body, "Enter clones it once the clone of cloneable is") {
+			t.Errorf("pane = %q, want the running clone said to come first", body)
+		}
+		m, _ = m.Cloned(projects[1], &checkout.CloneError{Project: "cloneable", URL: "/srv/git/a.git", Reason: "no route to host"})
+		m = typeInto(m, "cloneable")
+		if got := strings.TrimSpace(footer(m)); !strings.HasPrefix(got, "enter clone again ") {
+			t.Errorf("at %d columns footer = %q after a clone that failed, want the clone offered again", width, got)
+		}
+	}
+}
+
+// A clone can take minutes, and the keys work meanwhile: its note stands in
+// front of them, on every row and on the agent list.
+func TestARunningCloneLeavesTheKeysInTheFooter(t *testing.T) {
+	testenv.NoTools(t)
+	rt := hosttest.NewRuntime("rt")
+	projects, _ := onDisk(t, []string{"cloneable", "present"}, map[string]string{"cloneable": "/nowhere/a"},
+		map[string]string{"cloneable": "/srv/git/a.git"})
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 160, 30)
+	m, _ = press(m, "enter")
+	if got := footer(m); !strings.Contains(got, "cloning cloneable… · del cancel clone · ") || strings.Contains(got, "enter") || strings.Contains(got, "alt+del") {
+		t.Errorf("footer = %q on the row of the clone, want del first and no key that the clone refuses", got)
+	}
+	m, _ = press(m, "down")
+	if got := footer(m); !strings.Contains(got, "cloning cloneable… · enter open · ") {
+		t.Errorf("footer = %q on another project, want the clone and that row's keys", got)
+	}
+	for _, width := range []int{80, 60, 40} {
+		narrow := resize(m, width, 24)
+		if got := footer(narrow); !strings.Contains(got, "cloning cloneable… · ") || strings.Contains(got, "· … ·") || !strings.HasSuffix(got, "ctrl+c quit") || lipgloss.Width(got) > width {
+			t.Errorf("at %d columns footer = %q, want the clone and quit on one line", width, got)
+		}
+	}
+	if got := footer(switched(m)); !strings.Contains(got, "cloning cloneable… · esc ") {
+		t.Errorf("footer = %q on the agent list, want the clone and that list's keys", got)
+	}
+}
+
+// A long name gives way to the keys that must stay: del on the row of the
+// clone, and quit.
+func TestTheNoteOfACloneLeavesRoomForDelAndQuit(t *testing.T) {
+	testenv.NoTools(t)
+	rt := hosttest.NewRuntime("rt")
+	projects, _ := onDisk(t, []string{longName}, map[string]string{longName: "/nowhere/a"}, map[string]string{longName: "/srv/git/a.git"})
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 60, 20)
+	m, _ = press(m, "enter")
+	if got := footer(m); !strings.Contains(got, "cloning a-proj") || !strings.Contains(got, "… · del cancel clone") || !strings.HasSuffix(got, "ctrl+c quit") || lipgloss.Width(got) > 60 {
+		t.Errorf("footer = %q, want the name cut for del and quit", got)
+	}
+	if got := strings.TrimSpace(footer(resize(m, 40, 12))); got != "del cancel clone … · ctrl+c quit" {
+		t.Errorf("footer = %q at 40 columns, want del and quit with no note", got)
+	}
+	if got := strings.TrimSpace(footer(resize(m, 30, 12))); got != "cloning a-proj… · ctrl+c quit" {
+		t.Errorf("footer = %q at 30 columns, want the note and quit", got)
+	}
+	for width := 1; width <= 60; width++ {
+		if got := footer(resize(m, width, 12)); lipgloss.Width(got) > width || width >= 16 && !strings.HasSuffix(got, "ctrl+c quit") {
+			t.Errorf("at %d columns footer = %q, want quit whole within the terminal", width, got)
+		}
+	}
+}
+
+// The Targets of a project with nothing open offer no key that would only say
+// so, as the project list does not.
+func TestTheTargetsOfAStoppedProjectOfferNoClose(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	inFiles(projects)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 200, 30)
+	stopped, _ := press(typeInto(m, "project-00"), "alt+t")
+	got := footer(stopped)
+	for _, k := range []string{"del close", "pause project", "shut down project"} {
+		if strings.Contains(got, k) {
+			t.Errorf("footer = %q in the targets of a stopped project, want no %q", got, k)
+		}
+	}
+	if !strings.Contains(got, "alt+e edit") {
+		t.Errorf("footer = %q in the targets of a stopped project, want alt+e", got)
+	}
+	open, _ := press(typeInto(m, "project-01"), "alt+t")
+	if got := footer(open); !strings.Contains(got, "del close") {
+		t.Errorf("footer = %q in the targets of an open project, want del", got)
+	}
+}
+
+// A project in no file has none to edit or to delete.
+func TestTheBuiltInProjectOffersNoFileKeys(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
+	m := resize(refreshed(t, c, projects, emptyState(t)).WithAssistant(builtin), 200, 30)
+	m = typeInto(m, "revier-config")
+	if got := footer(m); strings.Contains(got, " edit") || strings.Contains(got, " delete") {
+		t.Errorf("footer = %q on the built-in, want no edit and no delete", got)
+	}
+	m, _ = press(m, "alt+e")
+	if got := footer(m); !strings.Contains(got, "revier-config-assistant is built in and in no file") {
+		t.Errorf("footer = %q after alt+e on the built-in, want why nothing opened", got)
+	}
+	m, _ = press(m, "down")
+	if got := footer(m); strings.Contains(got, "built in") {
+		t.Errorf("footer = %q after the next key, want the keys back", got)
+	}
+}
+
+// The project screen cannot open a file that does not parse, and opens one that
+// only breaks a rule.
+func TestTheFooterOffersEditOnlyWhereTheFileReads(t *testing.T) {
+	for body, edit := range map[string]bool{
+		"path = \"/tmp/demo\"\n[[target\nname = \"x\"\n": false,
+		"path = \"not/absolute\"\n":                      true,
+		"git_url = \"https://example.com/demo.git\"\n":   true,
+	} {
+		m, _, _ := projectSurface(t, body, hosttest.NewRuntime("rt"))
+		m = resize(m, 200, 30)
+		got := footer(m)
+		if name, _, _ := strings.Cut(pane(m), "\n"); strings.Contains(name, "edit alt+e") != edit {
+			t.Errorf("pane's name line = %q for the file\n%s\nwant edit offered = %v", name, body, edit)
+		}
+		if strings.Contains(got, "alt+e edit") != edit || !strings.Contains(got, "alt+del delete") {
+			t.Errorf("footer = %q for the file\n%s\nwant delete, and edit offered = %v", got, body, edit)
+		}
+	}
+}
+
+// A narrow footer keeps the way out of a screen: esc, and then quit.
+func TestANarrowFooterKeepsEscOnAScreen(t *testing.T) {
+	filter, _ := taggedWorld(t, "")
+	filter, _ = press(resize(filter, 80, 24), "alt+f")
+	if got := footer(filter); !strings.Contains(got, "esc cancel") || !strings.HasSuffix(got, "ctrl+c quit") || !strings.Contains(got, " … ") {
+		t.Errorf("footer of the filter at 80 columns = %q, want esc cancel and quit after the cut", got)
+	}
+
+	surface, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	for screen, key := range map[string]string{
+		"project": "alt+e", "config": "alt+c", "logs": "alt+l", "new": "alt+n", "sessions": "alt+s", "help": "alt+h", "machines": "alt+r", "shutdown": "alt+q", "pause": "alt+p",
+	} {
+		for _, size := range [][2]int{{60, 20}, {40, 12}, {24, 12}, {12, 12}} {
+			m, _ := press(resize(surface, size[0], size[1]), key)
+			got := footer(m)
+			if !strings.Contains(got, "esc") || lipgloss.Width(got) > size[0] {
+				t.Errorf("footer of the %s screen at %d columns = %q, want esc within the terminal", screen, size[0], got)
+			}
+			if size[0] >= 40 && !strings.HasSuffix(got, "ctrl+c quit") {
+				t.Errorf("footer of the %s screen at %d columns = %q, want quit last", screen, size[0], got)
+			}
+		}
+	}
+}
+
+// A host that does not answer is said in words, with the key that shows the
+// error, on the two lists alone: a screen keeps its keys. A key press on a list
+// brings the keys back, until a host fails that answered, or another one does.
+func TestASilentHostIsSaidOnTheListsAndHidesNoKeysForLong(t *testing.T) {
+	rt, wm, c, projects := world(t, 2)
+	checkedOut(t, projects)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 30)
+	said := "rt does not answer; what is open is not known (alt+l for details)"
+	m = silence(m, rt)
+	if got := strings.TrimSpace(footer(m)); got != said {
+		t.Errorf("footer of the projects = %q, want %q", got, said)
+	}
+	m = silence(survey(switched(m)), rt)
+	if got := strings.TrimSpace(footer(m)); got != said {
+		t.Errorf("footer of the agents = %q, want %q", got, said)
+	}
+	m = survey(switched(m))
+
+	for _, key := range []string{"alt+s", "alt+q"} {
+		on, _ := press(m, key)
+		on = silence(on, rt)
+		if got := footer(on); !strings.Contains(got, "esc back") || strings.Contains(got, "answer") {
+			t.Errorf("footer after %s = %q, want the screen's keys", key, got)
+		}
+		on, _ = press(on, "esc")
+		if got := footer(on); !strings.Contains(got, said) {
+			t.Errorf("footer = %q back on the list, want the failure nobody has read yet", got)
+		}
+		m = survey(on)
+	}
+
+	m, _ = press(silence(m, rt), "down")
+	m = silence(silence(m, rt), rt)
+	if got := footer(m); !strings.Contains(got, "enter ") {
+		t.Errorf("footer = %q after a key press and two more failed surveys, want the keys", got)
+	}
+	m = silence(survey(m), rt)
+	if got := footer(m); !strings.Contains(got, said) {
+		t.Errorf("footer = %q as the host fails again after an answer, want it said", got)
+	}
+	m = survey(m)
+	if got := footer(m); strings.Contains(got, "answer") {
+		t.Errorf("footer = %q once the host answers, want the keys", got)
+	}
+
+	wm.SetInstancesErr(errors.New("wctl: timed out"))
+	if got := footer(survey(m)); !strings.Contains(got, "wm does not answer; which windows are open is not known (alt+l for details)") {
+		t.Errorf("footer = %q, want the window host named", got)
+	}
+	rt.SetInstancesErr(errors.New("socket timed out"))
+	if got := footer(survey(m)); !strings.Contains(got, "rt and wm do not answer; what is open is not known (alt+l for details)") {
+		t.Errorf("footer = %q, want both hosts named", got)
+	}
+}
+
+// A refusal the footer cuts names the key that shows it whole. One that fits
+// names none.
+func TestACutRefusalNamesTheLogsKey(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	refusal := errors.New("target \"diff\" runtime realization has an empty match; it has no launch argv and no tabs, and nothing can find it again")
+	for _, width := range []int{60, 80, 100} {
+		m := resize(refreshed(t, c, projects, emptyState(t)), width, 30).WithErr(refusal)
+		if got := footer(m); !strings.HasSuffix(got, "… (alt+l for details)") || lipgloss.Width(got) > width {
+			t.Errorf("at %d columns footer = %q, want the cut marked and the logs key", width, got)
+		}
+	}
+	m := resize(refreshed(t, c, projects, emptyState(t)), 24, 30).WithErr(refusal)
+	if got := footer(m); strings.Contains(got, "alt+l") || !strings.HasPrefix(strings.TrimSpace(got), `target "diff"`) || !strings.HasSuffix(got, "…") {
+		t.Errorf("footer = %q at 24 columns, want the words of the refusal and no key", got)
+	}
+	m = resize(refreshed(t, c, projects, emptyState(t)), 160, 30).WithErr(refusal)
+	if got := footer(m); strings.Contains(got, "alt+l") || !strings.Contains(got, "find it again") {
+		t.Errorf("footer = %q with room for the refusal, want it whole and no key", got)
+	}
+}
+
+// A failed survey the footer did not show is not hidden by the next key: a
+// question held the line. A host that fails beside a runtime that cannot be used
+// is said too, though a key press hid the runtime's own words.
+func TestAFailedSurveyIsHiddenOnlyOnceItWasShown(t *testing.T) {
+	rt, wm, c, projects := world(t, 2)
+	inFiles(projects)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 160, 30)
+	m, _ = press(typeInto(m, "project-00"), "alt+delete")
+	m = silence(m, rt)
+	if got := footer(m); !strings.Contains(got, "delete project-00?") {
+		t.Fatalf("footer = %q, want the question over the failed survey", got)
+	}
+	m, _ = press(m, "n")
+	if got := footer(silence(m, rt)); !strings.Contains(got, "rt does not answer") {
+		t.Errorf("footer = %q once the question is answered, want the failed survey said", got)
+	}
+
+	rt.SetInstancesErr(fmt.Errorf("rt: %w", fmt.Errorf("rt is not installed: %w", revier.ErrNoRuntime)))
+	m, _ = press(survey(m), "down")
+	if got := footer(survey(m)); strings.Contains(got, "installed") {
+		t.Fatalf("footer = %q after a key press, want the keys", got)
+	}
+	wm.SetInstancesErr(errors.New("wctl: timed out"))
+	m = survey(m)
+	if got := strings.TrimSpace(footer(m)); got != "wm does not answer; which windows are open is not known (alt+l for details)" {
+		t.Errorf("footer = %q, want the window host said, and not the runtime again", got)
+	}
+	wm.SetInstancesErr(nil)
+	if got := footer(survey(m)); strings.Contains(got, "installed") {
+		t.Errorf("footer = %q once the window host answers, want the runtime left hidden", got)
+	}
+}
+
+// A failed survey under a drag is not hidden by the key that ends the drag: the
+// frame stood still. One that a key hid leaves the logs key nothing to open on.
+func TestAKeyThatEndsADragHidesNoFailure(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 30)
+	next, _ := m.Update(tea.MouseClickMsg{X: 5, Y: 6, Button: tea.MouseLeft})
+	next, _ = next.Update(tea.MouseMotionMsg{X: 20, Y: 8, Button: tea.MouseLeft})
+	m = silence(next.(tui.Model), rt)
+	m, _ = press(m, "esc")
+	if got := footer(silence(m, rt)); !strings.Contains(got, "rt does not answer") {
+		t.Errorf("footer = %q after the drag, want the failure nobody has read", got)
+	}
+	m, _ = press(silence(m, rt), "down")
+	if at := m.FooterErrAt(); !at.IsZero() {
+		t.Errorf("time = %v with no error in the footer, want none", at)
+	}
+}
+
+// What a restore came to is no error in the log, so the footer names no key for
+// one it cuts.
+func TestACutOutcomeNamesNoLogsKey(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 80, 30)
+	next, _ := m.Update(tui.RestoreCancelled(strings.Repeat("a long session name ", 4), 3))
+	if got := footer(next.(tui.Model)); !strings.HasSuffix(got, "…") || !strings.Contains(got, "the restore of a long") {
+		t.Errorf("footer = %q, want the outcome cut with no key", got)
+	}
+}
+
+// On the screens over the lists of a visit, esc goes to the list and ctrl+c to
+// the machine the person came from: both stand on a narrow footer.
+func TestTheNarrowFooterOfAVisitsScreensKeepsEsc(t *testing.T) {
+	for _, open := range []string{"alt+s", "alt+c", "alt+h", "alt+n", "alt+f", "alt+l"} {
+		_, _, c, projects := world(t, 2)
+		m := step(refreshed(t, c, projects, emptyState(t)).WithDesktop("box", func() {}).WithReturn("laptop-of-the-platform-team-001"), open)
+		for w := 50; w <= 140; w++ {
+			f := footer(resize(m, w, 20))
+			if !strings.Contains(f, "esc ") || !strings.Contains(f, "ctrl+c back to lap") {
+				t.Errorf("%s at %d columns: footer = %q, want esc and the machine", open, w, f)
+			}
+			if lipgloss.Width(f) > w {
+				t.Errorf("%s at %d columns: footer is %d wide: %q", open, w, lipgloss.Width(f), f)
+			}
+		}
 	}
 }

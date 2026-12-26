@@ -67,9 +67,9 @@ func (w *walk) take(p core.Progress) {
 }
 
 // line says what the walk does now after lead, and how to stop it, in width
-// cells. quits is what a second ctrl+c does (keyMap.quits). Where it does not fit, what it does gives way from its end, the
-// step's name first, and the key that stops it stays whole: a cut key reads
-// as no key.
+// cells. quits is what a second ctrl+c does (keyMap.quits). Where it does not
+// fit, what it does gives way from its end, the step's name first, and the key
+// that stops it stays whole: a cut key reads as no key.
 func (w walk) line(lead, quits string, width int) string {
 	does, keys := w.now(), "ctrl+c cancels"
 	switch {

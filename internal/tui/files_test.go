@@ -418,7 +418,7 @@ func TestDelOnTheCloningRowCancelsTheClone(t *testing.T) {
 	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 160, 20)
 
 	m, clone := press(m, "enter")
-	if foot := footer(m); !strings.Contains(foot, "cloning cloneable… del cancel clone") {
+	if foot := footer(m); !strings.Contains(foot, "cloning cloneable… · del cancel clone") {
 		t.Errorf("footer = %q, want del offered to cancel the clone", foot)
 	}
 	m, _ = press(m, "delete")

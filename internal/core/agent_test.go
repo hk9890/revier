@@ -221,8 +221,8 @@ func TestWaitEndsWhenTheAgentIsGone(t *testing.T) {
 }
 
 // restarting is a runtime whose core is away for some listings after the
-// first, as hc's is while an update restarts it: it lists nothing, with no
-// error, and answers for no panel.
+// first, and that does not say so: it lists nothing, with no error, and answers
+// for no panel.
 type restarting struct {
 	*hosttest.FakeRuntime
 	listed bool

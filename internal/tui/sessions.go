@@ -61,8 +61,10 @@ func (i sessionItem) FilterValue() string { return i.session.ID }
 // widths, and so is the name, up to what the others leave it (nameRoom).
 // reasonWidth is the widest reason, and holdsWidth the widest count, which a name longer than its room leaves to the
 // other rows; both are zero for a session alone on the screen.
+// hover is the row the pointer is on, or -1.
 type sessionDelegate struct {
 	theme       theme.Theme
+	hover       int
 	idWidth     int
 	nameWidth   int
 	reasonWidth int
@@ -112,16 +114,11 @@ func (d sessionDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	}
 	th, s := d.theme, it.session
 	sel := index == m.Index()
-	style := func(st lipgloss.Style) lipgloss.Style {
-		if sel {
-			return th.OnSelection(st)
-		}
-		return st
-	}
+	style := rowStyle(th, sel, index == d.hover)
 	cell := func(text string, width int, st lipgloss.Style) string {
 		return style(st).Render(pad(ellipsis(text, width), width+2))
 	}
-	lead := cursor(th, sel) + cell(s.ID, d.idWidth, th.Path)
+	lead := rowCursor(th, sel, index == d.hover) + cell(s.ID, d.idWidth, th.Path)
 	// A list too narrow for the name column cuts the name with a mark, not
 	// the row at the list's edge.
 	nameWidth := d.nameRoom(m.Width() - lipgloss.Width(lead) - 2)
@@ -176,8 +173,6 @@ type restoredMsg struct {
 	err        error // why the restore started nothing
 }
 
-func newSessionList(th theme.Theme) list.Model { return plainList(sessionDelegate{theme: th}) }
-
 // newSessionNameInput is the field a session's name is typed in.
 func newSessionNameInput(th theme.Theme) textinput.Model {
 	in := textinput.New()
@@ -193,6 +188,7 @@ func newSessionNameInput(th theme.Theme) textinput.Model {
 type sessionsScreen struct {
 	naming    bool            // the step that asks a new session's name
 	list      list.Model      // the saved sessions
+	rows      sessionDelegate // what draws them, with its columns measured (load)
 	name      textinput.Model // the name field of a session being saved
 	saving    bool            // whether a save is out
 	restoring string          // the session a restore is walking, while it is
@@ -201,7 +197,8 @@ type sessionsScreen struct {
 }
 
 func newSessionsScreen(th theme.Theme) sessionsScreen {
-	return sessionsScreen{list: newSessionList(th), name: newSessionNameInput(th)}
+	d := sessionDelegate{theme: th}
+	return sessionsScreen{list: plainList(d), rows: d, name: newSessionNameInput(th)}
 }
 
 // asksShutdown is the shut down button: the confirm of every project.
@@ -332,6 +329,7 @@ func (sc *sessionsScreen) load(root string, th theme.Theme, id string) error {
 		d.holdsWidth = max(d.holdsWidth, lipgloss.Width(sessionHolds(s)))
 		d.reasonWidth = max(d.reasonWidth, lipgloss.Width(s.Reason.Text()))
 	}
+	sc.rows = d
 	sc.list.SetDelegate(d)
 	_ = sc.list.SetItems(items)
 	sc.list.Select(at)
@@ -658,7 +656,11 @@ func (sc *sessionsScreen) header(sf surface) header {
 	return header{title: "Sessions", buttons: sessionActions, subtitle: sc.subtitle(sf), count: core.Count(len(sc.list.Items()), "session")}
 }
 
+// body is the text of the name step, or the one in the rows' place where there
+// is no session. Over the rows, it lights the one under the pointer.
 func (sc *sessionsScreen) body(sf surface) bodyText {
+	sc.rows.hover = sf.over.at(hoverRow)
+	sc.list.SetDelegate(sc.rows)
 	switch {
 	case sc.naming:
 		return bodyText{text: sc.nameScreen(sf)}
