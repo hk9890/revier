@@ -17,6 +17,7 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/popupswitch"
+	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -36,6 +37,10 @@ const FailedThere = 92
 // NoRevierThere is the status of a visit to a machine that answers and has no
 // revier.
 const NoRevierThere = 93
+
+// LeftConnecting is the status of a visit the person left before the machine
+// answered.
+const LeftConnecting = 94
 
 // Reach is the command that shows the machine called host on this terminal,
 // and where each press of a desktop key over it is written, one line each.
@@ -185,7 +190,7 @@ type backMsg struct {
 }
 
 // back is this machine again. The person asked for the list of machines there,
-// or left it, or the line was lost: then the list says why on its row, and the
+// or left it, or left while it was connected to, or the line was lost: then the list says why on its row, and the
 // next raise tries the machine again first, since the popup stays on a machine
 // until the person leaves it.
 func (m Model) back(msg backMsg) (tea.Model, tea.Cmd) {
@@ -208,8 +213,11 @@ func (m Model) back(msg backMsg) (tea.Model, tea.Cmd) {
 	}](msg.err); ok {
 		status = exit.ExitCode()
 	}
-	if status == LeftForMachines {
+	switch status {
+	case LeftForMachines:
 		m.machines.hosts.Select(0)
+		return m, tea.Batch(files, list)
+	case LeftConnecting:
 		return m, tea.Batch(files, list)
 	}
 	why := lastSaid(msg.said)
@@ -287,6 +295,10 @@ func (s *machinesScreen) has(host string) bool {
 	return ok
 }
 
+func remoteName(th theme.Theme, machine string) string {
+	return th.Remote.Render(th.Glyphs.Remote + " " + machine)
+}
+
 // machineLead names the machine on the bar, once there is another one to take
 // it for.
 func (m Model) machineLead() string {
@@ -294,7 +306,7 @@ func (m Model) machineLead() string {
 	case m.machine == "" || m.screen != nil:
 		return ""
 	case m.leaves != nil:
-		return " " + m.theme.Remote.Render(m.theme.Glyphs.Remote+" "+m.machine) + "  "
+		return " " + remoteName(*m.theme, m.machine) + "  "
 	case !m.others:
 		return ""
 	}

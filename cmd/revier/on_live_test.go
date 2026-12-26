@@ -113,7 +113,7 @@ func TestAVisitSaysWhetherTheMachineAnswered(t *testing.T) {
 	bin := filepath.Dir(down)
 	ends := func(name string, want int, words string) {
 		t.Helper()
-		err := run(io.Discard, []string{visitCmd, "box", "terminal"})
+		err := cmdVisit(io.Discard, []string{"box", "terminal"}, strings.NewReader(""))
 		if status, say := outcome(err); status != want || !say || !strings.Contains(err.Error(), words) {
 			t.Errorf("%s: status %d, say %v, %v; want %d and %q", name, status, say, err, want, words)
 		}

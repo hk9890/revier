@@ -272,6 +272,23 @@ func TestAMachineWhoseRevierFailedIsNotOneThatDoesNotAnswer(t *testing.T) {
 	}
 }
 
+// The person who left while the machine was connected to is back on the list,
+// on that machine: nothing says that it failed, and no raise goes back to it.
+func TestLeavingWhileItConnectsIsNoLostMachine(t *testing.T) {
+	v := newVisitor(t)
+	v.press(keyAltR)
+	v.press(tea.KeyPressMsg{Code: tea.KeyDown})
+	v.press(keyEnter)
+	v.send(backMsg{host: "farbox", err: exitStatus(LeftConnecting)})
+	it, ok := v.m.machines.other()
+	if v.m.screen != v.m.machines || !ok || it.host != "farbox" {
+		t.Fatalf("screen %v, row %+v; want the list, on farbox", v.m.screen, it)
+	}
+	if state, _ := it.check.state(theme.Default()); state != "checking…" || v.m.redial != "" {
+		t.Errorf("row says %q, redial %q; want farbox asked again and not dialled", state, v.m.redial)
+	}
+}
+
 // A machine that answers and has no revier says so after Enter too: its row is
 // not one that ssh cannot reach.
 func TestAMachineWithNoRevierStaysOneAfterEnter(t *testing.T) {

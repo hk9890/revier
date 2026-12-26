@@ -38,11 +38,13 @@ const (
 // two rows and four columns of empty space cost a project row, and one row
 // and two columns otherwise. The rows go first, because rows are what a
 // list is short of: a wide and short terminal keeps the columns.
-func (m Model) margins() (rows, cols int) {
-	if m.width < 100 {
+func (m Model) margins() (rows, cols int) { return marginsOf(m.width, m.height) }
+
+func marginsOf(width, height int) (rows, cols int) {
+	if width < 100 {
 		return 0, 0
 	}
-	if m.height < 24 {
+	if height < 24 {
 		return 0, marginCols
 	}
 	return marginRows, marginCols
@@ -206,8 +208,12 @@ func (m Model) headWidth() int {
 // where nothing else claims columns and takes the dim of a key hint. Where
 // the left side leaves it no room it is left off; nothing else moves for it.
 func (m Model) topLine(width int) string {
-	left := cutLine(m.top(), width)
-	version := m.theme.Help.Render(build.Version)
+	return withVersion(*m.theme, m.top(), width)
+}
+
+func withVersion(th theme.Theme, left string, width int) string {
+	left = cutLine(left, width)
+	version := th.Help.Render(build.Version)
 	gap := width - lipgloss.Width(left) - lipgloss.Width(version)
 	if gap < 2 {
 		return left

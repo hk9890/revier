@@ -34,12 +34,12 @@ func cmdCurtain(args []string) error {
 		return err
 	}
 	defer client.Close()
-	return runSurface(tui.NewCurtain(client, *isMain, curtainTheme()), colourOf(os.Getenv)...)
+	return runSurface(tui.NewCurtain(client, *isMain, configuredTheme()), colourOf(os.Getenv)...)
 }
 
-// curtainTheme is the theme config.toml names. A configuration that does not
-// read gives the default: a curtain must not fail on it.
-func curtainTheme() theme.Theme {
+// configuredTheme is the theme config.toml names. A configuration that does not
+// read gives the default: no curtain and no visit fails on it.
+func configuredTheme() theme.Theme {
 	root, err := config.Root()
 	if err != nil {
 		return theme.Default()

@@ -23,8 +23,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
-	"golang.org/x/term"
 
+	"github.com/hk9890/revier/internal/adapter/hc"
 	"github.com/hk9890/revier/internal/adapter/kitty"
 	"github.com/hk9890/revier/internal/adapter/relay"
 	"github.com/hk9890/revier/internal/adapter/ssh"
@@ -92,8 +92,9 @@ func cmdOn(out io.Writer, args []string) error {
 	return err
 }
 
-// cmdVisit is visitCmd.
-func cmdVisit(out io.Writer, args []string) error {
+// cmdVisit is visitCmd. Each line of presses is a desktop key pressed over the
+// popup.
+func cmdVisit(out io.Writer, args []string, presses io.Reader) error {
 	if len(args) != 2 {
 		return fmt.Errorf("usage: revier %s <machine> popup|terminal", visitCmd)
 	}
@@ -101,26 +102,33 @@ func cmdVisit(out io.Writer, args []string) error {
 	// back whole.
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	defer stop()
-	_, _ = fmt.Fprintf(out, "\x1b[2J\x1b[H\r\n  Connecting to %s ...", args[0])
-	presses := make(chan string, 8)
+	ctx, leave := context.WithCancel(ctx)
+	defer leave()
+	page := showConnecting(out, args[0], leave)
+	defer page.end()
+	pressed := make(chan string, 8)
 	greeted := make(chan struct{})
 	go func() {
-		lines := bufio.NewScanner(os.NewFile(3, "presses"))
+		lines := bufio.NewScanner(presses)
 		for lines.Scan() {
 			// A key pressed before the machine's surface is there was pressed
 			// over nothing: it would act on a row the person never saw.
 			select {
 			case <-greeted:
-				presses <- lines.Text()
+				pressed <- lines.Text()
 			default:
 			}
 		}
 	}()
-	return endOfVisit(awayRun{host: args[0], out: out, visit: true, desktop: func(d *relay.Desktop) {
+	err := awayRun{host: args[0], out: out, visit: true, desktop: func(d *relay.Desktop) {
 		if args[1] == visitPopup {
-			d.Popup, d.Presses = &core.Core{Window: d.Window}, presses
+			d.Popup, d.Presses = &core.Core{Window: d.Window}, pressed
 		}
-	}, greeted: func() { close(greeted) }}.on(ctx))
+	}, greeted: func() { page.stop(); close(greeted) }}.on(ctx)
+	if page.left.Load() {
+		return farEnd(tui.LeftConnecting)
+	}
+	return endOfVisit(err)
 }
 
 // visitPopup is visitCmd's word for a surface that is the popup.
@@ -220,8 +228,7 @@ func (r awayRun) on(ctx context.Context) error {
 		})
 	}()
 
-	shown, ok := r.out.(*os.File)
-	tty := ok && term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(shown.Fd()))
+	tty := terminal(r.out)
 	c := remote.Relay(ctx, there, here, tty, append([]string{"revier", thereCmd, strconv.Itoa(relay.Version), there, cmp.Or(r.front, noFront)}, r.command...)...)
 	said := &heldBack{greeted: greeted, out: os.Stderr}
 	if r.errOut != nil {
@@ -259,7 +266,7 @@ func (r awayRun) on(ctx context.Context) error {
 	if err == nil {
 		return failedThere{fmt.Errorf("%s: its revier ended before it greeted this desktop", host)}
 	}
-	return whyNot(remote, host, said.String(), err)
+	return whyNot(ctx, remote, host, said.String(), err)
 }
 
 // heldBack keeps what the other machine writes to stderr until it has greeted
@@ -293,11 +300,11 @@ func (h *heldBack) String() string { return h.kept.String() }
 // whyNot is why the machine's revier ended without a greeting: what it said,
 // else, since a terminal mixes its words with what it drew, what it says when
 // it is asked alone.
-func whyNot(remote *ssh.Remote, host, said string, err error) error {
+func whyNot(ctx context.Context, remote *ssh.Remote, host, said string, err error) error {
 	if why := remote.Refusal(said, err); why != nil {
 		return failedThere{why}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), commandWait)
+	ctx, cancel := context.WithTimeout(ctx, commandWait)
 	defer cancel()
 	if why := remote.Check(ctx, "revier", thereCmd, strconv.Itoa(relay.Version), checkSocket, noFront); why != nil {
 		if ssh.RefusedThere(why) {
@@ -470,6 +477,10 @@ func cmdThere(out io.Writer, args []string) error {
 	}
 	relayed = view
 	config.WorkForDesktop()
+	if len(command) == 0 {
+		// The desktop still showed that it connects as this was typed.
+		hc.DropTyped(os.Stdin)
+	}
 	go endWithDesktop(view)
 	err = run(out, command)
 	if _, say := outcome(err); err != nil && say {

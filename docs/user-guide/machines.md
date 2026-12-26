@@ -45,7 +45,8 @@ To take a machine off the list, press **alt+d** (`remove`) on its row.
 
 **alt+r** lists your machines, and Enter shows one in place of this one. The TUI
 is now that machine's: its name is at the top left, and every key does what it
-does there. Press alt+r and Enter again to come back.
+does there. Press alt+r and Enter again to come back. While revier connects,
+Esc goes back to the list.
 
 The popup stays on the machine you chose. Esc hides it, and the next press
 shows the same machine again. When the machine does not answer, the list says

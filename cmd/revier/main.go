@@ -19,6 +19,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -241,7 +242,7 @@ const exitPromptIdle = 7
 // problems adds problems, their count (problemsFound), and exits 1. Both
 // are at Info (logCommand). So is a command between two machines whose status
 // only tells the one that waits for it that its terminal is over, or that the
-// person went to the list of machines (meantEnd). `revier list` logs only at
+// person went to the list of machines or left before it answered (meantEnd). `revier list` logs only at
 // Warn and above, so only its failure writes the line, and `revier summary`
 // never writes it (openLog). A process with no "command" line was killed, is
 // still running, ended at a second interrupt, or replaced itself with another
@@ -279,7 +280,7 @@ func logCommand(start time.Time, args []string, err error, status int) {
 	var found problemsFound
 	var far farEnd
 	switch {
-	case errors.As(err, &far) && len(args) > 0 && far == meantEnd[args[0]]:
+	case errors.As(err, &far) && len(args) > 0 && slices.Contains(meantEnd[args[0]], far):
 		err = nil
 	case errors.As(err, &ended):
 		err, attrs = nil, append(attrs, "signal", ended.sig.String())
@@ -289,13 +290,13 @@ func logCommand(start time.Time, args []string, err error, status int) {
 	logging.Op("command", start, err, attrs...)
 }
 
-// meantEnd is the status other than 0 that each command between two machines
+// meantEnd is the statuses other than 0 that each command between two machines
 // ends with when nothing failed. `revier --on` has none: its status is the
 // command's own.
-var meantEnd = map[string]farEnd{
-	terminalCmd: terminalEnded,
-	thereCmd:    tui.LeftForMachines,
-	visitCmd:    tui.LeftForMachines,
+var meantEnd = map[string][]farEnd{
+	terminalCmd: {terminalEnded},
+	thereCmd:    {tui.LeftForMachines},
+	visitCmd:    {tui.LeftForMachines, tui.LeftConnecting},
 }
 
 // openLog starts the day's log for this process. A log that cannot be opened
@@ -427,7 +428,7 @@ func run(out io.Writer, args []string) error {
 		// No app: the revier of the other machine has one.
 		return cmdOn(out, args)
 	case visitCmd:
-		return cmdVisit(out, args)
+		return cmdVisit(out, args, os.NewFile(3, "presses"))
 	case thereCmd:
 		return cmdThere(out, args)
 	case windowCmd:
