@@ -321,7 +321,7 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 		text, _ := colorful.Hex(f.Text().Hex)
 		accent = func(col catppuccin.Color) lipgloss.Style {
 			a, _ := colorful.Hex(col.Hex)
-			if deep := inProfile(a.BlendLab(text, 0.4).Hex(), p); !grey(deep) {
+			if deep := inProfile(a.BlendLab(text, 0.6).Hex(), p); !grey(deep) {
 				return lipgloss.NewStyle().Foreground(deep)
 			}
 			return fg(col)

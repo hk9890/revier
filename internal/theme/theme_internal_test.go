@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	catppuccin "github.com/catppuccin/go"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/lucasb-eyer/go-colorful"
@@ -37,7 +38,7 @@ func TestA256Or16ColourTerminalGetsTheIndexRevierAlwaysDrew(t *testing.T) {
 		"catppuccin-mocha":     {{103, 12}, {146, 12}, {236, none}, {59, 8}, {189, 13}, {183, 13}, {211, 9}, {223, 11}, {117, 14}, {146, 12}},
 		"catppuccin-macchiato": {{103, 12}, {146, 12}, {237, none}, {59, 8}, {189, 13}, {183, 13}, {210, 9}, {223, 11}, {116, 14}, {146, 12}},
 		"catppuccin-frappe":    {{103, 12}, {146, 12}, {238, none}, {59, 8}, {189, 13}, {182, 13}, {174, 9}, {186, 11}, {116, 14}, {146, 12}},
-		"catppuccin-latte":     {{60, 12}, {60, 12}, {254, none}, {188, none}, {59, 8}, {99, 12}, {161, 9}, {137, 3}, {67, 6}, {60, 12}},
+		"catppuccin-latte":     {{60, 12}, {60, 12}, {254, none}, {188, none}, {59, 8}, {99, 12}, {161, 9}, {95, 3}, {38, 6}, {60, 12}},
 	} {
 		th, err := Lookup(flavour, DefaultGlyphs)
 		if err != nil {
@@ -416,6 +417,25 @@ func TestTheSelectedRowReadsAsWellAsTheOthers(t *testing.T) {
 		on, off := contrast(path.GetForeground(), path.GetBackground()), contrast(th.Path.GetForeground(), lipgloss.Color(flavors[name].Base().Hex))
 		if on < off {
 			t.Errorf("%s: a path has a contrast of %.2f on the selected row and %.2f on another", name, on, off)
+		}
+	}
+}
+
+// On latte's light ground a coloured text reads no worse than a path, the
+// weakest grey text there is.
+func TestLattesColoursReadAsWellAsAPath(t *testing.T) {
+	th, err := Lookup("catppuccin-latte", DefaultGlyphs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := lipgloss.Color(catppuccin.Latte.Base().Hex)
+	least := contrast(th.Path.GetForeground(), base)
+	for role, s := range map[string]lipgloss.Style{
+		"Warning": th.Warning, "PathMissing": th.PathMissing, "Idle": th.Idle, "Working": th.Working,
+		"Done": th.Done, "Running": th.Running, "Match": th.Match,
+	} {
+		if got := contrast(s.GetForeground(), base); got < least {
+			t.Errorf("%s has a contrast of %.2f, want a path's %.2f at least", role, got, least)
 		}
 	}
 }
