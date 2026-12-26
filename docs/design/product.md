@@ -126,10 +126,11 @@ and a key pressed over it is never kept for this one.
 
 A shutdown is the moment before a restart, so it saves the session first. It
 refuses while an agent works or waits for an answer, because that agent would
-lose its turn. The guard sits in the close path, so every way to close
-passes it. The terminal's key that closes a tab is the exception: it never
-refuses (decisions/0229). A close gives each program a moment to save, and
-then hc kills it.
+lose its turn. A close of one agent that a script asks for also refuses an
+agent whose state revier cannot read, because nobody looked at it. The guard
+sits in the close path, so every way to close passes it. The terminal's key that
+closes a tab is the exception: it never refuses (decisions/0229). A close gives
+each program a moment to save, and then hc kills it.
 
 A shutdown, a project's close, a save and a restore act only on what revier
 starts in its runtime: the workspaces, their tabs and panels, and the agents
