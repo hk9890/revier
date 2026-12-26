@@ -138,3 +138,51 @@ func TestTheProjectScreenRefusesATagWithNoValue(t *testing.T) {
 		t.Errorf("the screen does not say why:\n%s", screen(m))
 	}
 }
+
+// The format of a new tag stands beside the cursor of the field, also while a
+// tag is typed: the field is as wide as what it draws, the suggestion included.
+func TestTheFormatOfANewTagStandsBesideItsField(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject+"\n[tags]\ntype = \"work\"\n", hosttest.NewRuntime("rt"))
+	m, _ = press(resize(m, 100, 30), "alt+e")
+	m = downs(m, 50)
+	start := column(cursorOn(m), "add a tag")
+	m, _ = press(m, "enter")
+	if at := column(cursorOn(m), "type key=value"); at < start || at > start+20 {
+		t.Errorf("the format is at column %d of a field at %d:\n%s", at, start, cursorOn(m))
+	}
+	m = typeInto(m, "type=w")
+	if line := cursorOn(m); !strings.Contains(line, "type=work  type key=value") {
+		t.Errorf("row = %q, want the suggestion whole and the format beside it", line)
+	}
+}
+
+// A key that revier cannot write is refused in words that fit the field, which
+// is no command.
+func TestARefusedTagKeyNamesNoCommand(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	m = downs(m, 50)
+	m, _ = press(m, "enter")
+	m, _ = press(typeInto(m, "a b=c"), "enter")
+	if f := footer(m); !strings.Contains(f, `tag key "a b": a key has letters, digits, _ and - alone; write any other key by hand`) || strings.Contains(f, "revier tag") {
+		t.Errorf("footer = %q, want what a key can have and no command", f)
+	}
+}
+
+// A field offers nothing of the tag typed before it: tab takes no word of the
+// tag, which can be shorter than what is typed.
+func TestAFieldOffersNoWordOfTheTagTypedBefore(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject+"\n[tags]\nrepo = \"demo\"\n", hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	m, _ = press(downs(m, 50), "up")
+	m, _ = press(m, "enter")
+	m, _ = press(m, "esc")
+	for !strings.Contains(cursorOn(m), "Name") {
+		m, _ = press(m, "up")
+	}
+	m, _ = press(m, "enter")
+	m, _ = press(typeInto(m, "-old"), "tab")
+	if row := cursorOn(m); !strings.Contains(row, "demo-old  the file's name") {
+		t.Errorf("row = %q, want the name as typed", row)
+	}
+}

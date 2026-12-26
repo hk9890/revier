@@ -234,16 +234,24 @@ func TestTheQueryFitsItsColumnAfterTheNewProjectScreen(t *testing.T) {
 		_, _, c, projects := world(t, 1)
 		return typeInto(resize(refreshed(t, c, projects, emptyState(t)), 200, 30), long)
 	}
-	want := query(resize(typed(), 120, 30))
+	// The pane beside it holds another project after an add.
+	queryOf := func(m tui.Model) string { list, _, _ := strings.Cut(query(m), "│"); return list }
+	want := queryOf(resize(typed(), 120, 30))
 	if !strings.Contains(want, "-end") || !strings.Contains(want, "filter") {
 		t.Fatalf("query = %q with no screen over it, want its end and the filter button", want)
 	}
 	for name, closes := range map[string]func(tui.Model) tui.Model{
-		"esc":             func(m tui.Model) tui.Model { return step(m, "esc") },
-		"a project added": func(m tui.Model) tui.Model { return step(pathInto(m, t.TempDir()), "enter") },
+		"esc": func(m tui.Model) tui.Model { return step(m, "esc") },
+		"a project added": func(m tui.Model) tui.Model {
+			dir := filepath.Join(t.TempDir(), long) // the query finds it, and so stays
+			if err := os.Mkdir(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			return step(pathInto(m, dir), "enter")
+		},
 	} {
 		m := closes(resize(step(typed(), "alt+n"), 120, 30))
-		if q := query(m); q != want {
+		if q := queryOf(m); q != want {
 			t.Errorf("query = %q after %s, want %q", q, name, want)
 		}
 	}

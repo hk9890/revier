@@ -296,10 +296,11 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	b.WriteString(th.Border.Render(strings.Repeat("─", max(w, 0))))
 	b.WriteString("\n")
 
-	// Before the first survey the view is the files' alone, and says nothing
-	// about what runs: the pane says so, as the rows do by carrying no mark.
+	// Before a survey looked for the project, the view is the file's alone, and
+	// says nothing about what runs: the pane says so, as the row does by carrying
+	// no mark.
 	status, style := th.Glyphs.Stopped+" stopped", th.NameDim
-	if !m.ready() {
+	if !m.looked(v.Project.Name) {
 		status, style = "surveying", th.NameDim
 	}
 	switch {
@@ -533,9 +534,9 @@ func (m Model) detailRow(row targetRow, column nameColumn, w int, sel, over bool
 		// The host could not list this survey: up or not is not known, and
 		// the footer says why.
 		mark, state, stateStyle = strings.Repeat(" ", lipgloss.Width(mark)), "unknown", th.NameDim
-	case !m.ready():
-		// The files' view, before any host has answered: whether the target
-		// is up is not known yet, and the row says so rather than "stopped".
+	case row.unsurveyed:
+		// Whether the target is up is not known yet, and the row says so rather
+		// than "stopped".
 		mark, state, stateStyle = strings.Repeat(" ", lipgloss.Width(mark)), "surveying", th.NameDim
 	case !t.Ref.IsZero():
 		mark, state, stateStyle, name = th.Glyphs.Running, "running", th.Open, th.ProjectName

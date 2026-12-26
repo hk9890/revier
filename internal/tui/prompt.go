@@ -94,15 +94,15 @@ func typedWidth(room int, note string) (int, bool) {
 }
 
 // fitted is the columns a field typed in place takes of width: as many as
-// its text, or its placeholder, and its cursor, so a note after it stands
-// where it stands on the rows not typed into; all of width once the text
-// fills it, and it scrolls.
+// its text, the suggestion drawn after the text, or its placeholder, and its
+// cursor, so a note after it stands where it stands on the rows not typed into;
+// all of width once the text fills it, and it scrolls.
 func fitted(in textinput.Model, width int) int {
 	text := in.Value()
 	if text == "" {
 		text = in.Placeholder
 	}
-	return min(lipgloss.Width(text)+1, width)
+	return min(max(lipgloss.Width(text), lipgloss.Width(in.CurrentSuggestion()))+1, width)
 }
 
 // typedView is a field typed in place on a selected row: width columns, its

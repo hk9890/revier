@@ -68,13 +68,11 @@ func newCreateScreen(th theme.Theme) createScreen {
 // repository.
 type created struct {
 	project core.Project
-	exists  bool // its directory is there
 	clone   bool // its directory is to be cloned from the project's URL
 }
 
 func (c created) apply(m *Model) tea.Cmd {
-	// Provisional, until the survey answers: nothing of it is running.
-	m.addProject(c.project, revier.ProjectView{Project: c.project.Project, PathExists: c.exists})
+	m.addProject(c.project)
 	if !c.clone {
 		return nil
 	}
@@ -92,12 +90,12 @@ func (m Model) openCreate() (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// addProject puts a project just written in as the selected row, at once, as the
-// next survey will show it, rather than a refresh later. The screen that
-// wrote it closes. A file of the built-in's name takes its place. It goes
-// where the next start puts it: among the files by file name, before the
+// addProject puts a project just written in as the selected row, at once and not a
+// refresh later, as its file alone gives it: no survey has looked for what of it
+// runs (Model.looked). The screen that wrote it closes, and a query that hides it
+// goes. A file of the built-in's name takes its place. It stands where the next start puts it: among the files by file name, before the
 // built-in, and its row among the rows that need the user as much.
-func (m *Model) addProject(p core.Project, view revier.ProjectView) {
+func (m *Model) addProject(p core.Project) {
 	rest := without(m.projects, p.Name)
 	at := slices.IndexFunc(rest, func(o core.Project) bool {
 		return config.IsBuiltin(o) || filepath.Base(o.File) > filepath.Base(p.File)
@@ -106,9 +104,10 @@ func (m *Model) addProject(p core.Project, view revier.ProjectView) {
 		at = len(rest)
 	}
 	m.projects = slices.Insert(rest, at, p)
+	m.writes++
 	m.setKeys()
 	m.report.Views = withoutView(m.report.Views, p.Name)
-	views := append(withoutView(m.views, p.Name), view)
+	views := append(withoutView(m.views, p.Name), m.core.Unsurveyed([]core.Project{p})...)
 	place := func(v revier.ProjectView) int {
 		if i := slices.IndexFunc(m.projects, func(o core.Project) bool { return o.Name == v.Project.Name }); i >= 0 {
 			return i
@@ -118,10 +117,12 @@ func (m *Model) addProject(p core.Project, view revier.ProjectView) {
 	slices.SortStableFunc(views, func(a, b revier.ProjectView) int { return cmp.Compare(place(a), place(b)) })
 	m.views = m.sorted(views)
 	m.screen = nil
+	m.agents.shown, m.agents.keep = false, nil
+	m.start = p.Name // the cursor's place also when the first survey answers
 	m.layout()
 	m.keepListed(p.Name)
 	m.reload()
-	m.selectName(p.Name)
+	m.selectListed(p.Name)
 }
 
 // open clears the field for a new visit.
@@ -282,7 +283,7 @@ func (s *createScreen) mkdirProject(sf surface, dir string) outcome {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return outcome{then: created{project: p}, err: fmt.Errorf("project %q is written, but its folder is not: %w", p.Name, err)}
 	}
-	return outcome{then: created{project: p, exists: true}}
+	return outcome{then: created{project: p}}
 }
 
 // cloneInto writes the project for url at dir, which is not there yet, to be
@@ -384,6 +385,9 @@ func (o overChangedFiles) apply(m *Model) tea.Cmd {
 // submit is Enter in a field that holds something, under cfg.
 func (s *createScreen) submit(sf surface, cfg *config.Config) outcome {
 	if _, err := s.refusal(sf.projects, newFaultsOf(cfg.Targets, cfg.Inherited())); err != nil {
+		if s.saysRefusal(sf, err) {
+			return outcome{}
+		}
 		return outcome{err: err}
 	}
 	if isFullPath(s.typed()) {
@@ -430,6 +434,14 @@ func (s *createScreen) refusal(projects []core.Project, faults newFaults) (until
 		}
 	}
 	return "", nil
+}
+
+// saysRefusal reports that the text at the top of the body, whole in view, gives
+// err already as the reason that Enter does nothing.
+func (s *createScreen) saysRefusal(sf surface, err error) bool {
+	_, said := s.refusal(sf.projects, sf.newFaults)
+	inView := sf.offset == 0 && drawnLines([]string{sayIn(sf.theme.Attention, err.Error(), sf.list)}) < sf.room
+	return inView && said != nil && said.Error() == err.Error()
 }
 
 // nameFault is why Enter refuses the name or the clone URL in the field, nil
@@ -495,7 +507,7 @@ func (s *createScreen) addFolder(sf surface, dir string) outcome {
 	if err != nil {
 		return outcome{err: err}
 	}
-	res := outcome{then: created{project: p, exists: true}}
+	res := outcome{then: created{project: p}}
 	if url := s.typed(); isCloneURL(url) && sameRepo(url) != sameRepo(p.GitURL) {
 		res.err = fmt.Errorf("%s was already there and its origin is not %s: the URL is ignored", config.ContractHome(dir), url)
 	}

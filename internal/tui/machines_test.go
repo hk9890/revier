@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -385,5 +386,35 @@ func TestTheWheelOverThePaneLeavesTheTextOfNoMachines(t *testing.T) {
 	}
 	if beside := screen(wheel(m, 100, tea.MouseWheelDown)); beside != before {
 		t.Errorf("screen =\n%s\nafter the wheel over the pane, want\n%s", beside, before)
+	}
+}
+
+// The footer writes a path under the home from ~, so the remedy at the end of
+// an error has its room.
+func TestAnErrorInTheFooterFoldsTheHome(t *testing.T) {
+	m, root := machinesWorld(t, "machine = [{host = \"one\"}, {host = \"two\"}]\n", "Host three\n", nil)
+	home := filepath.Dir(root)
+	t.Setenv("HOME", home)
+	m = step(resize(m, 140, 20), "alt+r")
+	m = step(m, "down")
+	m = step(m, "alt+d")
+	if f := footer(m); !strings.Contains(f, "~/") || strings.Contains(f, home) || !strings.Contains(f, "change them by hand") {
+		t.Errorf("footer = %q, want the path from ~ and the remedy", f)
+	}
+}
+
+// What Enter does stands apart from the facts over it, for this machine and for
+// another one.
+func TestTheMachinesPaneSetsEnterApart(t *testing.T) {
+	m, _ := machinesWorld(t, twoMachines, "", map[string]versionAnswer{"buildbox": {err: errors.New("buildbox: hostname does not resolve")}})
+	m = step(resize(m, 110, 24), "alt+r")
+	m = step(m, "home")
+	for _, want := range []string{"Enter: back to its projects", "Enter: show it here"} {
+		p := strings.Split(pane(m), "\n")
+		at := slices.Index(p, want)
+		if at < 1 || p[at-1] != "" {
+			t.Errorf("pane = %q, want a blank line over %q", p, want)
+		}
+		m = step(m, "down")
 	}
 }

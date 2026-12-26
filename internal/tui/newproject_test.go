@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/tui"
@@ -51,7 +52,7 @@ func TestTheNewScreenNamesConfigTomlWhenItMakesNoProject(t *testing.T) {
 
 // The screen promises a file only where Enter writes one: a path that is no
 // full path, that is a file or whose name is no project name is refused before
-// Enter, with the reason, and Enter gives the same one.
+// Enter, with the reason, and Enter changes nothing.
 func TestTheNewScreenPromisesOnlyWhatEnterDoes(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "passwd")
 	if err := os.WriteFile(file, nil, 0o644); err != nil {
@@ -70,9 +71,9 @@ func TestTheNewScreenPromisesOnlyWhatEnterDoes(t *testing.T) {
 		if f := footer(m); strings.Contains(f, "enter") {
 			t.Errorf("%s: footer = %q, want no enter", typed, f)
 		}
-		m, _ = press(m, "enter")
-		if f := footer(m); !strings.Contains(f, reason) {
-			t.Errorf("%s: Enter says %q, want %q", typed, f, reason)
+		before := screen(m)
+		if m, _ = press(m, "enter"); screen(m) != before {
+			t.Errorf("%s: the screen after Enter:\n%s\nwant it as it was:\n%s", typed, screen(m), before)
 		}
 	}
 	for _, typed := range []string{t.TempDir(), filepath.Join(t.TempDir(), "new")} {
@@ -306,7 +307,7 @@ func TestARefusalOfManyLinesMovesNoFolder(t *testing.T) {
 }
 
 // The wheel and ↑ go back over the first folder to the path typed, which Enter
-// then adds, and the wheel ends a refusal in the footer, as a key does.
+// then adds, and the footer has enter on each folder that Enter adds.
 func TestTheChoiceGoesBackToThePathTyped(t *testing.T) {
 	base := t.TempDir()
 	for _, name := range []string{"one", "two"} {
@@ -317,8 +318,8 @@ func TestTheChoiceGoesBackToThePathTyped(t *testing.T) {
 	m := newScreenAt(t, base+"/", 100, 30, filepath.Join(base, "one"))
 	m = wheel(m, 5, tea.MouseWheelDown)
 	m, _ = press(m, "enter")
-	if f := footer(m); !strings.Contains(f, "already project") {
-		t.Fatalf("footer = %q, want the refusal of a folder that is a project", f)
+	if f := footer(m); strings.Contains(f, "enter") {
+		t.Fatalf("footer = %q, want no enter on a folder that is a project", f)
 	}
 	m = wheel(m, 5, tea.MouseWheelDown)
 	if f := footer(m); !strings.Contains(f, "enter add the project") {
@@ -444,5 +445,202 @@ func TestOneRowsNoteCutsNoOtherFolder(t *testing.T) {
 	}
 	if after := row(); before == "" || after != before {
 		t.Errorf("row = %q beside a folder that is there, want %q", after, before)
+	}
+}
+
+// The screen says why Enter does nothing, so the footer does not say it again:
+// it keeps the key that leaves the screen, and the log gets no line. A reason
+// scrolled out of view is the footer's.
+func TestARefusedNameIsSaidOnce(t *testing.T) {
+	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
+	_, _, c, projects := world(t, 1)
+	log := testenv.CaptureLog(t)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 100, 30)
+	m, _ = press(m, "alt+n")
+	m, _ = press(m, "enter")
+	if f := footer(m); !strings.Contains(f, "give a full path, a name, or a clone URL") {
+		t.Errorf("footer = %q on an empty field, want what to give", f)
+	}
+	logged := log.String()
+	m, _ = press(typeInto(m, "my proj"), "enter")
+	if n := strings.Count(screen(m), "contains whitespace"); n != 1 {
+		t.Errorf("the reason is on the screen %d times, want once:\n%s", n, screen(m))
+	}
+	if f := footer(m); !strings.Contains(f, "esc back") || !strings.Contains(f, "ctrl+c quit") {
+		t.Errorf("footer = %q, want its keys", f)
+	}
+	if got := log.String(); got != logged {
+		t.Errorf("log = %q after the refused name, want nothing new", got)
+	}
+}
+
+// A reason longer than the body is the footer's too, which leads to the whole of it.
+func TestAReasonLongerThanTheBodyIsInTheFooter(t *testing.T) {
+	m := newScreenAt(t, "https://github.com/owner/widget/tree/main/widget", 40, 7, "/p/one")
+	m, _ = press(m, "enter")
+	if f := footer(m); !strings.Contains(f, "clone URL") {
+		t.Errorf("footer = %q, want why Enter did nothing", f)
+	}
+}
+
+func TestAReasonScrolledAwayIsInTheFooter(t *testing.T) {
+	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
+	base := t.TempDir()
+	for i := range 30 {
+		if err := os.Mkdir(filepath.Join(base, fmt.Sprintf("d%02d", i)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, _, c, projects := world(t, 1)
+	projects[0].Path = filepath.Join(base, "d29")
+	m := resize(refreshed(t, c, projects, emptyState(t)), 100, 14)
+	m, _ = press(m, "alt+n")
+	m = downs(typeInto(m, base+"/"), 30)
+	if strings.Contains(screen(m), "already project") {
+		t.Fatalf("the reason is in view:\n%s", screen(m))
+	}
+	m, _ = press(m, "enter")
+	if f := footer(m); !strings.Contains(f, "already project") {
+		t.Errorf("footer = %q, want why Enter did nothing", f)
+	}
+	m = wheel(m, 5, tea.MouseWheelUp)
+	if f := footer(m); !strings.Contains(f, "enter add the project") {
+		t.Errorf("footer = %q after the wheel, want the keys of the folder now chosen", f)
+	}
+}
+
+// No survey has looked at a project just written: its targets are surveying,
+// not absent and not stopped, and a delete or a rename waits. A survey that
+// began before the project was written says nothing of it either.
+func TestANewProjectIsSurveyingUntilASurveyHoldsIt(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("REVIER_CONFIG_HOME", root)
+	testenv.NoTools(t)
+	dir := filepath.Join(t.TempDir(), "widget")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 140, 40)
+	stale := m.Survey()
+	m, _ = press(m, "alt+n")
+	m, _ = press(pathInto(m, dir), "enter")
+
+	unseen := func(when string) {
+		t.Helper()
+		p := pane(m)
+		if strings.Contains(p, "No targets.") || strings.Contains(p, "stopped") || strings.Count(p, "surveying") < 2 {
+			t.Errorf("%s: pane =\n%s\nwant its status and its targets surveying", when, p)
+		}
+		asked, _ := press(m, "alt+delete")
+		if f := footer(asked); !strings.Contains(f, "no survey has looked for all of widget yet") {
+			t.Errorf("%s: footer = %q after alt+del, want it refused", when, f)
+		}
+		renamed, _ := press(m, "alt+e")
+		renamed, _ = press(renamed, "enter")
+		renamed, _ = press(typeInto(clearField(renamed), "gadget"), "enter")
+		if f := footer(renamed); !strings.Contains(f, "no survey has looked for all of widget yet") {
+			t.Errorf("%s: footer = %q after a rename, want it refused", when, f)
+		}
+	}
+	unseen("at once")
+	m = run(m, stale)
+	unseen("after a survey from before")
+
+	m = survey(m)
+	if p := pane(m); strings.Contains(p, "surveying") || !strings.Contains(p, "stopped") {
+		t.Errorf("pane =\n%s\nwant its targets stopped once a survey looked", p)
+	}
+	m, _ = press(m, "alt+delete")
+	if f := footer(m); !strings.Contains(f, "delete widget?") {
+		t.Errorf("footer = %q, want the delete asked", f)
+	}
+}
+
+// A new name is no new project: what the last survey said of it stands.
+func TestARenamedProjectIsNotSurveyedAgain(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	m, _ = press(m, "enter")
+	m, _ = press(typeInto(clearField(m), "gadget"), "enter")
+	m, _ = press(m, "esc")
+	if p := pane(m); !strings.Contains(p, "gadget") || strings.Contains(p, "surveying") {
+		t.Errorf("pane =\n%s\nwant gadget as the last survey saw it", p)
+	}
+}
+
+// A survey or a read of the files that began before a rename answers with the old
+// name. The new one stays, on its screen too, as the survey before saw it.
+func TestARenameStandsOverAnswersFromBeforeIt(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	m, _ = press(m, "enter")
+	m = typeInto(clearField(m), "gadget")
+	stale := m.Survey()
+	m, _ = update(m, tea.BlurMsg{})
+	m, read := update(m, tea.FocusMsg{})
+	m, _ = press(m, "enter")
+	m = run(m, stale)
+	m, again := deliver(m, read)
+	if s := screen(m); !strings.Contains(s, "Project gadget") || !strings.Contains(s, "gadget.toml") || strings.Contains(s, "is gone") {
+		t.Errorf("screen =\n%s\nwant gadget still on its screen", s)
+	}
+	m = run(m, again)
+	m, _ = press(m, "esc")
+	if p := pane(m); !strings.Contains(p, "gadget") || strings.Contains(p, "surveying") {
+		t.Errorf("pane =\n%s\nwant gadget as the last survey saw it", p)
+	}
+}
+
+// A survey from before a project was added can hold another one of its name, the
+// built-in: it says nothing of the new one.
+func TestASurveyOfAnOlderProjectOfTheNameSaysNothingOfTheNewOne(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	testenv.NoTools(t)
+	m = m.WithAssistant(config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, ""))
+	m = survey(m)
+	dir := filepath.Join(t.TempDir(), string(config.Assistant))
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stale := m.Survey()
+	m, _ = press(m, "alt+n")
+	m, _ = press(pathInto(m, dir), "enter")
+	m = run(m, stale)
+	if p := pane(m); !strings.Contains(p, "surveying") || strings.Contains(p, "stopped") {
+		t.Errorf("pane =\n%s\nwant the new project surveying", p)
+	}
+	if p := pane(survey(m)); strings.Contains(p, "surveying") {
+		t.Errorf("pane =\n%s\nwant the new project surveyed", p)
+	}
+}
+
+// The project just added is under the cursor on the project list, whatever was up
+// before: a query that hides it, the agent list, or rows that no survey has
+// answered for, which its answer sorts anew. The next Enter opens it and no other.
+func TestAProjectJustAddedIsUnderTheCursor(t *testing.T) {
+	for name, before := range map[string]func(tui.Model) tui.Model{
+		"a query":             func(m tui.Model) tui.Model { return typeInto(survey(m), "project-01") },
+		"the agent list":      func(m tui.Model) tui.Model { return step(survey(m), "alt+ ") },
+		"no survey answering": func(m tui.Model) tui.Model { return m },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
+			testenv.NoTools(t)
+			dir := filepath.Join(t.TempDir(), "aaa")
+			if err := os.Mkdir(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			_, _, c, projects := world(t, 2)
+			inFiles(projects)
+			m := before(resize(popupOf(c, projects, emptyState(t)), 120, 20))
+			m, _ = press(m, "alt+n")
+			m, _ = press(pathInto(m, dir), "enter")
+			m = survey(m)
+			wantSelected(t, m, "aaa", "it was just added")
+			if q := query(m); !strings.Contains(q, "filter projects") {
+				t.Errorf("query line = %q, want the project list with no query", q)
+			}
+		})
 	}
 }

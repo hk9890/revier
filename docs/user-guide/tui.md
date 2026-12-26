@@ -360,7 +360,7 @@ of the start dialog does not fit, the line above the footer says `↓ more`.
 
 | Key | Screen | Does |
 |---|---|---|
-| alt+n | new | Add a project. Type a path, a name, or a git URL to clone. Choose one of the folders it lists with ↑ ↓, the wheel or a click. |
+| alt+n | new | Add a project. Type a path, a name, or a git URL to clone. Choose one of the folders it lists with ↑ ↓, the wheel or a click. The project list then has the cursor on the new project, and a query that does not match it goes. |
 | alt+r | machines | This machine and the ones you added, each with its revier version, in the warning colour where it is not this machine's. Enter shows a machine in place of this one: see [Work on another machine](machines.md). On the screen, alt+n adds a machine from `~/.ssh/config`, and alt+d removes the machine. |
 | alt+e | project | Edit the project's name, path, git URL, targets and tags. Each change is written at once. The targets stand in the order of their files, so the row of a tab names the target it opens inside, as `agent in home`. The row of a target whose configuration is wrong says `invalid` and why. While you type a tag, it suggests the keys and values in use or described, with their descriptions. On a short terminal, press ↓ on the last row, or turn the wheel, to read the `vars` under it. |
 | alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s (the screen says the save runs, and the footer names the new session), pause every agent with alt+p, or shut down every project with alt+q. While anything is open, or hc does not answer, Enter asks first, and says that nothing closes: the projects open now that the session does not hold stay open. The cursor starts on the session `revier session restore` opens. Each row gives the session's name and why it was saved, and, where it has room, how many projects and agents it holds; the pane always says how many. A long name is cut for the other columns, and the pane has it whole. Its top line has the save, pause and shut down buttons. See [projects.md](projects.md#save-and-restore-sessions). |
@@ -372,7 +372,8 @@ of the start dialog does not fit, the line above the footer says `↓ more`.
 | alt+h | help | Every key the TUI knows, those of each screen and your target keys included |
 | alt+l | logs | The warnings and errors of this machine's log over the last 14 days, newest first: an error has the mark of a failed agent, a warning a dot. Enter, or a click, shows every field of a line. When revier cannot read the log or a part of it, the screen says so. It opens from every screen; Esc or alt+l goes back to the screen you opened it from. The operations on another machine are in its own log. |
 
-In a form, Tab and ↑ ↓ move between fields, Enter saves, Esc cancels. The
+In a form, Tab and ↑ ↓ move between fields, and from the last one to the first;
+shift+tab and ↑ go back. Enter saves, Esc cancels. The
 fields are those of [configuration.md](configuration.md).
 
 ## After a full shutdown

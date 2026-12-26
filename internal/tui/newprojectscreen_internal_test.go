@@ -41,8 +41,8 @@ func TestTheNewProjectScreenWritesAProjectWithNoRootModel(t *testing.T) {
 	if res.err != nil || !ok {
 		t.Fatalf("result = %+v, want the project written", res)
 	}
-	if c.project.Name != "widget" || !c.exists || c.clone {
-		t.Errorf("created = %+v, want widget with its folder there", c)
+	if c.project.Name != "widget" || c.clone {
+		t.Errorf("created = %+v, want widget and no clone", c)
 	}
 	if _, err := os.Stat(config.ProjectFile(root, "widget")); err != nil {
 		t.Errorf("the project's file: %v", err)
@@ -108,7 +108,7 @@ func TestAFolderThatIsThereKeepsTheURLInSight(t *testing.T) {
 	}
 
 	res, _ := s.key(sf, enter)
-	if c, ok := res.then.(created); !ok || c.clone || !c.exists {
+	if c, ok := res.then.(created); !ok || c.clone {
 		t.Fatalf("result = %+v, want the folder added as it is, with no clone", res)
 	}
 	if res.err == nil || !strings.Contains(res.err.Error(), url) {

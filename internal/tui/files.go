@@ -66,16 +66,28 @@ func (m *Model) replaceProject(name revier.ProjectName, p core.Project) {
 	if m.assistant.Name != "" {
 		projects = config.WithBuiltin(projects, m.assistant)
 	}
-	m.projects, m.views = projects, rewritten(views, name, p)
+	m.projects, m.views = projects, m.rewritten(views, name, p)
+	m.report.Views = slices.Clone(m.report.Views)
+	for i, v := range m.report.Views {
+		if v.Project.Name == name {
+			m.report.Views[i] = surveyedAs(v, p)
+		}
+	}
+	m.writes++
 	m.setKeys()
 	m.keepListed(p.Name)
 	m.reloadViews()
 	if m.before == name {
 		m.before = p.Name
 	}
-	if !m.selectName(p.Name) && m.filter != "" {
+	m.selectListed(p.Name)
+}
+
+// selectListed puts the cursor on the project. A query that hides it goes.
+func (m *Model) selectListed(name revier.ProjectName) {
+	if !m.selectName(name) && m.filter != "" {
 		m.setFilter("")
-		m.selectName(p.Name)
+		m.selectName(name)
 	}
 }
 
@@ -86,38 +98,44 @@ func withoutView(views []revier.ProjectView, name revier.ProjectName) []revier.P
 
 // rewritten is the views with the one of the project called name as its file
 // was just written.
-func rewritten(views []revier.ProjectView, name revier.ProjectName, p core.Project) []revier.ProjectView {
+func (m Model) rewritten(views []revier.ProjectView, name revier.ProjectName, p core.Project) []revier.ProjectView {
 	out := slices.Clone(views)
 	for i := range out {
 		if out[i].Project.Name == name {
-			out[i] = provisional(out[i], p)
+			out[i] = m.provisional(out[i], p)
 		}
 	}
 	return out
 }
 
+// surveyedAs is v, what the last survey said of a project, with its file as p:
+// under its new name, and without what the survey said of a target that is gone,
+// so that one added later under its name is not taken for it.
+func surveyedAs(v revier.ProjectView, p core.Project) revier.ProjectView {
+	v.Project = p.Project
+	v.Targets = slices.DeleteFunc(slices.Clone(v.Targets), func(tv revier.TargetView) bool {
+		return !slices.ContainsFunc(p.Targets, func(t revier.Target) bool { return t.Name == tv.Name })
+	})
+	return v
+}
+
 // provisional is the view of a project as its file was just written, until
 // the next survey answers: the row the survey found for a target the file
-// still declares, a bare row for one it now declares, and the file's own
-// reason. A target the file no longer declares has no row to run.
-func provisional(v revier.ProjectView, p core.Project) revier.ProjectView {
+// still declares, the row the file alone gives for one it now declares, and the
+// file's own reason. A target the file no longer declares has no row to run.
+func (m Model) provisional(v revier.ProjectView, p core.Project) revier.ProjectView {
 	found := map[revier.TargetName]revier.TargetView{}
 	for _, tv := range v.Targets {
 		found[tv.Name] = tv
 	}
-	targets := make([]revier.TargetView, 0, len(p.Targets))
-	for _, t := range p.Targets {
-		tv, ok := found[t.Name]
-		if !ok {
-			tv = revier.TargetView{Name: t.Name}
+	file := m.core.Unsurveyed([]core.Project{p})[0]
+	for i, t := range file.Targets {
+		if tv, ok := found[t.Name]; ok {
+			tv.Key = t.Key
+			file.Targets[i] = tv
 		}
-		tv.Key = t.Key
-		targets = append(targets, tv)
 	}
-	v.Project, v.Targets, v.Invalid = p.Project, targets, ""
-	if p.Invalid != nil {
-		v.Invalid = p.Invalid.Error()
-	}
+	v.Project, v.Targets, v.Invalid = file.Project, file.Targets, file.Invalid
 	return v
 }
 
@@ -146,9 +164,9 @@ func (m Model) askDelete() (tea.Model, tea.Cmd) {
 		m.err = fmt.Errorf("%w; del closes it", m.inNoFile(p.Name))
 		return m, nil
 	}
-	// Before the first survey the view is the files' alone, and says nothing
-	// about what is open.
-	if m.surveyed && m.openHere(v) {
+	// Before a survey looked for the project, its view is the file's alone, and
+	// says nothing about what is open.
+	if m.looked(v.Project.Name) && m.openHere(v) {
 		// A close cannot reach what of the project runs unknown, so a delete
 		// that closes first is refused for it too.
 		if err := cmp.Or(m.unanswered(string(v.Project.Name), true, v.Targets...), core.RefuseUnsettled(v, m.settled(), "deleting")); err != nil {
@@ -164,6 +182,41 @@ func (m Model) askDelete() (tea.Model, tea.Cmd) {
 	m.confirm = v.Project.Name
 	return m, nil
 }
+
+// looked reports a project that a survey looked for. One written or found in the
+// files since then can run, and nothing says so yet.
+func (m Model) looked(name revier.ProjectName) bool {
+	return covers(m.report.Views, name)
+}
+
+// lookedFor is looked for one target of a project.
+func (m Model) lookedFor(project revier.ProjectName, target revier.TargetName) bool {
+	return slices.ContainsFunc(m.report.Views, func(v revier.ProjectView) bool {
+		return v.Project.Name == project && hasTarget(v, target)
+	})
+}
+
+func covers(views []revier.ProjectView, name revier.ProjectName) bool {
+	return slices.ContainsFunc(views, func(v revier.ProjectView) bool { return v.Project.Name == name })
+}
+
+func hasTarget(v revier.ProjectView, name revier.TargetName) bool {
+	return slices.ContainsFunc(v.Targets, func(t revier.TargetView) bool { return t.Name == name })
+}
+
+// settledFor is s for a change to the project of v: not surveyed while the last
+// survey r holds not all of it.
+func settledFor(s core.Settled, r core.Report, v revier.ProjectView) core.Settled {
+	i := slices.IndexFunc(r.Views, func(o revier.ProjectView) bool { return o.Project.Name == v.Project.Name })
+	s.Surveyed = i >= 0 && !slices.ContainsFunc(v.Targets, func(tv revier.TargetView) bool {
+		return holdable(tv) && !hasTarget(r.Views[i], tv.Name)
+	})
+	return s
+}
+
+// holdable reports a target that a host here can hold open, so that a survey has
+// something to look for.
+func holdable(tv revier.TargetView) bool { return tv.Available && !tv.Command }
 
 // inNoFile refuses an edit or a delete of a project that no file declares.
 func (m Model) inNoFile(name revier.ProjectName) error {
@@ -221,13 +274,13 @@ func (m Model) askDropTarget(v revier.ProjectView) (tea.Model, tea.Cmd) {
 }
 
 // targetOpen reports a target running here, by the last survey or by where
-// state says it landed. It refuses while that is not known: before the first
-// survey, while its host cannot list, or while its window is still to
+// state says it landed. It refuses while that is not known: before a survey
+// looked for the target, while its host cannot list, or while its window is still to
 // appear.
 func (m Model) targetOpen(project revier.ProjectName, tv revier.TargetView) (bool, error) {
 	switch {
-	case !m.surveyed:
-		return false, fmt.Errorf("no survey has answered yet; wait for it before deleting %s", tv.Name)
+	case holdable(tv) && !m.lookedFor(project, tv.Name):
+		return false, fmt.Errorf("no survey has looked for %s yet; wait for it before deleting it", tv.Name)
 	case tv.Unknown != "":
 		return false, m.unanswered(string(tv.Name), true, tv)
 	case m.pending.Pending(m.now()) && m.pending.Project == project && m.pending.Target == tv.Name:
@@ -287,6 +340,7 @@ func (m *Model) removeProject(name revier.ProjectName) error {
 	m.said = said + elide(config.ContractHome(p.File), m.help.Width()-1-lipgloss.Width(said))
 	// A file of the built-in's name gives its place back.
 	m.projects = without(m.projects, name)
+	m.writes++
 	if m.assistant.Name != "" {
 		m.projects = config.WithBuiltin(m.projects, m.assistant)
 	}
@@ -320,7 +374,7 @@ func (m Model) refuseDelete(v revier.ProjectView) error {
 	if err := stillCloning(m.cloning, v.Project.Name); err != nil {
 		return err
 	}
-	return cmp.Or(m.unanswered(string(v.Project.Name), true, v.Targets...), m.core.RefuseDelete(v, m.settled()))
+	return cmp.Or(m.unanswered(string(v.Project.Name), true, v.Targets...), m.core.RefuseDelete(v, settledFor(m.settled(), m.report, v)))
 }
 
 // settled is what the surface knows of what runs here beside its views.

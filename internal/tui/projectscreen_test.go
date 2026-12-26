@@ -641,7 +641,7 @@ func TestAFormOnTheProjectScreenOpensAtTheTop(t *testing.T) {
 	if s := screen(m); !strings.Contains(s, "add a panel") || !strings.Contains(cursorOn(m), "name") {
 		t.Errorf("the opened form does not start at the top of the body:\n%s", s)
 	}
-	m = downs(m, 30)
+	m = downs(m, 18)
 	if line := cursorOn(m); !strings.Contains(line, "timeout") {
 		t.Errorf("the cursor's line is %q at the end of the form, want timeout in view:\n%s", line, screen(m))
 	}
@@ -878,5 +878,268 @@ func TestTheEndKeysBringBackARowTheWheelLeft(t *testing.T) {
 	onConfig, _ = press(onConfig, "up")
 	if line := cursorOn(onConfig); !strings.Contains(line, "Theme") {
 		t.Errorf("↑ on the first row shows the cursor on %q, want its row back:\n%s", line, screen(onConfig))
+	}
+}
+
+// A project file that is gone while its screen is up leaves nothing to edit: the
+// list comes back, also from under the logs screen, and the footer names the
+// project.
+func TestTheProjectScreenClosesWhenItsFileIsGone(t *testing.T) {
+	for _, over := range []string{"", "alt+l"} {
+		m, file, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+		m, _ = press(m, "alt+e")
+		if over != "" {
+			m, _ = press(m, over)
+		}
+		if err := os.Remove(file); err != nil {
+			t.Fatal(err)
+		}
+		m = refocused(m)
+		if f := footer(m); !strings.Contains(f, "demo: its project file is gone") {
+			t.Errorf("over %q: footer = %q, want the project named", over, f)
+		}
+		if over != "" {
+			m, _ = press(m, "esc")
+		}
+		if s := screen(m); strings.Contains(s, "written to") || !strings.Contains(query(m), "filter projects") {
+			t.Errorf("over %q: screen =\n%s\nwant the project list", over, s)
+		}
+	}
+}
+
+// refocused is the surface once the focus was away and is back, and the files
+// are read again.
+func refocused(m tui.Model) tui.Model {
+	m, _ = update(m, tea.BlurMsg{})
+	m, cmd := update(m, tea.FocusMsg{})
+	return run(m, cmd)
+}
+
+// The target form's cursor goes round at both ends, as the panel form's does,
+// and the row it lands on is in view.
+func TestTheTargetFormsCursorGoesRound(t *testing.T) {
+	for _, keys := range [][2]string{{"shift+tab", "tab"}, {"up", "down"}} {
+		m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+		m, _ = press(resize(m, 80, 20), "alt+e")
+		for !strings.Contains(cursorOn(m), "add a target") {
+			m, _ = press(m, "down")
+		}
+		m, _ = press(m, "enter")
+		m, _ = press(m, keys[0])
+		if row := cursorOn(m); !strings.Contains(row, "timeout") {
+			t.Errorf("%s on the first field is on %q, want timeout", keys[0], row)
+		}
+		m, _ = press(m, keys[1])
+		if row := cursorOn(m); !strings.Contains(row, "name") {
+			t.Errorf("%s on the last field is on %q, want name", keys[1], row)
+		}
+	}
+}
+
+// No survey has looked for a target just added: its row says surveying, also after
+// the answer of a survey from before it, a delete of it waits, and the other rows
+// stay as the last survey saw them.
+func TestATargetJustAddedIsSurveyingUntilASurveyHoldsIt(t *testing.T) {
+	const windowed = "\n[[target]]\nname = \"docs\"\n  [target.runtime]\n  name = \"docs\"\n  launch = [\"sh\"]\n  match = { title = \"^docs$\" }\n"
+	m, _, _ := projectSurface(t, demoProject+windowed, hosttest.NewRuntime("rt"))
+	state := func(name string) string {
+		for _, line := range strings.Split(pane(m), "\n") {
+			if f := strings.Fields(line); slices.Contains(f, name) {
+				return line
+			}
+		}
+		return ""
+	}
+	before := m.Survey()()
+	m, _ = press(m, "alt+e")
+	for !strings.Contains(cursorOn(m), "add a target") {
+		m, _ = press(m, "down")
+	}
+	m, _ = press(m, "enter")
+	m = typeInto(m, "build")
+	m = typeInto(downs(m, 3), "build")
+	m = typeInto(downs(m, 1), "make")
+	m = typeInto(downs(m, 1), "^build$")
+	m, _ = press(m, "enter")
+	if f := footer(m); !strings.Contains(f, "move") {
+		t.Fatalf("footer = %q, want build saved", f)
+	}
+	m, _ = press(m, "esc")
+
+	for _, when := range []string{"at once", "after a survey from before"} {
+		if row := state("build"); !strings.Contains(row, "surveying") {
+			t.Errorf("%s: row = %q, want build surveying:\n%s", when, row, screen(m))
+		}
+		if row := state("docs"); !strings.Contains(row, "stopped") {
+			t.Errorf("%s: row = %q, want docs as the last survey saw it", when, row)
+		}
+		on, _ := press(m, "alt+t")
+		on = downs(on, 9)
+		if !strings.Contains(paneCursor(on), "build") {
+			t.Fatalf("%s: the pane's last target is not build:\n%s", when, screen(on))
+		}
+		on, _ = press(on, "alt+delete")
+		if f := footer(on); !strings.Contains(f, "no survey has looked for build yet") {
+			t.Errorf("%s: footer = %q after alt+del, want it refused", when, f)
+		}
+		m, _ = update(m, before)
+	}
+	m = survey(m)
+	if row := state("build"); !strings.Contains(row, "stopped") {
+		t.Errorf("row = %q, want build stopped once a survey looked", row)
+	}
+}
+
+// A target is told from another by more than its name: one added in the place of a
+// deleted one, and one added to a project just renamed, are surveying too.
+func TestATargetOfAKnownNameIsSurveyingWhenItIsNew(t *testing.T) {
+	const docs = "\n[[target]]\nname = \"docs\"\n  [target.runtime]\n  name = \"docs\"\n  launch = [\"sh\"]\n  match = { title = \"^docs$\" }\n"
+	m, _, _ := projectSurface(t, demoProject+docs, hosttest.NewRuntime("rt"))
+	before := m.Survey()()
+	to := func(row string) {
+		t.Helper()
+		for range 20 {
+			if strings.Contains(cursorOn(m), row) {
+				return
+			}
+			m, _ = press(m, "down")
+		}
+		t.Fatalf("no row %q:\n%s", row, screen(m))
+	}
+	add := func(name string) {
+		t.Helper()
+		m, _ = press(m, "alt+e")
+		to("add a target")
+		m, _ = press(m, "enter")
+		m = typeInto(m, name)
+		m = typeInto(downs(m, 3), name)
+		m = typeInto(downs(m, 1), "make")
+		m = typeInto(downs(m, 1), "^"+name+"$")
+		m, _ = press(m, "enter")
+		m, _ = press(m, "esc")
+		if p := pane(m); strings.Count(p, "surveying") != 1 {
+			t.Errorf("pane =\n%s\nwant %s alone surveying", p, name)
+		}
+	}
+	m, _ = press(m, "alt+e")
+	to("docs")
+	m, _ = press(m, "alt+delete")
+	m, _ = press(m, "y")
+	m, _ = press(m, "esc")
+	add("docs")
+	m, _ = update(m, before)
+	if p := pane(m); strings.Count(p, "surveying") != 1 {
+		t.Errorf("pane =\n%s\nwant docs surveying after a survey of the one deleted", p)
+	}
+	asked, _ := press(m, "alt+delete")
+	if f := footer(asked); !strings.Contains(f, "no survey has looked for all of demo yet") {
+		t.Errorf("footer = %q after alt+del on the project, want it refused while docs is surveying", f)
+	}
+
+	m = survey(m)
+	m, _ = press(m, "alt+e")
+	m, _ = press(m, "enter")
+	m, _ = press(typeInto(clearField(m), "gadget"), "enter")
+	m, _ = press(m, "esc")
+	m, _ = update(m, before)
+	add("build")
+}
+
+// A target that another program or the config screen adds is surveying as well, also
+// after a survey from before it, and holds a delete of the project up. One that is
+// gone leaves the pane.
+func TestTheRowsFollowTheTargetsOfTheFiles(t *testing.T) {
+	const docs = "\n[[target]]\nname = \"docs\"\n  [target.runtime]\n  name = \"docs\"\n  launch = [\"sh\"]\n  match = { title = \"^docs$\" }\n"
+	rt := hosttest.NewRuntime("rt")
+	m, file, _ := projectSurface(t, demoProject, rt)
+	before := m.Survey()()
+	written := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		m = refocused(m)
+	}
+	written(demoProject + docs)
+	m, _ = update(m, before)
+	if p := pane(m); strings.Count(p, "surveying") != 1 || !strings.Contains(p, "docs") {
+		t.Errorf("pane =\n%s\nwant docs alone surveying", p)
+	}
+	asked, _ := press(m, "alt+delete")
+	if f := footer(asked); !strings.Contains(f, "no survey has looked for all of demo yet") {
+		t.Errorf("footer = %q after alt+del, want it refused", f)
+	}
+	m = survey(m)
+	written(demoProject)
+	if p := pane(m); strings.Contains(p, "docs") || strings.Contains(p, "surveying") {
+		t.Errorf("pane =\n%s\nwant docs gone", p)
+	}
+
+	m = resize(m, 140, 60)
+	m = onTargetRow(m, 3) // the row that adds a shared target
+	m, _ = press(m, "enter")
+	m = typeInto(m, "notes")
+	m = typeInto(downs(m, 3), "notes")
+	m = typeInto(downs(m, 1), "make")
+	m = typeInto(downs(m, 1), "^notes$")
+	m, _ = press(m, "enter")
+	m, _ = press(m, "esc")
+	if p := pane(m); !strings.Contains(p, "notes") || strings.Count(p, "surveying") != 1 {
+		t.Errorf("pane =\n%s\nwant the shared target notes alone surveying", p)
+	}
+}
+
+// A command target holds nothing to look for: its row says so at once, and names no
+// missing host.
+func TestACommandTargetJustAddedNeedsNoHost(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	for !strings.Contains(cursorOn(m), "add a target") {
+		m, _ = press(m, "down")
+	}
+	m, _ = press(m, "enter")
+	m = typeInto(m, "build")
+	m, _ = press(m, "shift+tab")
+	m, _ = press(m, "shift+tab")
+	m, _ = press(typeInto(m, "make"), "enter")
+	m, _ = press(m, "esc")
+	for _, line := range strings.Split(pane(m), "\n") {
+		if strings.Contains(line, "build") && !strings.Contains(line, "command") {
+			t.Errorf("row = %q, want build as a command", line)
+		}
+	}
+	m, _ = press(m, "alt+t")
+	m, _ = press(downs(m, 9), "alt+delete")
+	if f := footer(m); !strings.Contains(f, `delete target "build"`) {
+		t.Errorf("footer = %q after alt+del, want the delete asked", f)
+	}
+}
+
+// The note of the row that adds a panel counts config.toml's panels in words.
+func TestTheNoteOfTheSharedPanelsCountsOne(t *testing.T) {
+	logs := "\n[[target]]\nname = \"logs\"\n  [target.runtime]\n  inside = \"home\"\n    [[target.runtime.panels]]\n    kind = \"shell\"\n"
+	for shared, want := range map[string]string{
+		sharedTargets + logs: "config.toml: 1 panel",
+		sharedTargets + logs + "    [[target.runtime.panels]]\n    kind = \"tool\"\n    command = [\"x\"]\n": "config.toml: 2 panels",
+	} {
+		m, _, _ := projectSurfaceOver(t, shared, demoProject, hosttest.NewRuntime("rt"))
+		m, _ = press(m, "alt+e")
+		for !strings.Contains(cursorOn(m), "logs") {
+			m, _ = press(m, "down")
+		}
+		m, _ = press(m, "enter")
+		for !strings.Contains(cursorOn(m), "panel  ") {
+			m, _ = press(m, "down")
+		}
+		m, _ = press(m, "alt+delete")
+		var note string
+		for _, line := range lines(m) {
+			if strings.Contains(line, "add a panel") {
+				note = line
+			}
+		}
+		if !strings.HasSuffix(note, want) {
+			t.Errorf("note = %q, want it to end in %q", note, want)
+		}
 	}
 }

@@ -73,6 +73,8 @@ func (w configWritten) apply(m *Model) tea.Cmd {
 		m.applyTheme(*w.theme)
 	case w.targets != nil:
 		m.setFiles(w.targets.Shared, m.named, w.targets.Projects)
+		m.writes++
+		m.reloadViews()
 		m.config.refused = config.SharedRefusals(m.projects, m.shared, m.usable)
 	case w.tags:
 		was := m.config.place(m.surface())

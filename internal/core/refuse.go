@@ -9,7 +9,7 @@ import (
 )
 
 // Settled is what a surface knows of what runs here beside a project's view:
-// whether a survey has answered, and what the state it settled says landed, or
+// whether a survey has looked for the project, and what the state it settled says landed, or
 // was launched and has no window yet: the launch on record and the late
 // launches.
 type Settled struct {
@@ -30,10 +30,10 @@ type Settled struct {
 // not hold the change up. doing is the change, as in "renaming".
 func (c *Core) RefuseChange(v revier.ProjectView, s Settled, doing string) error {
 	name := v.Project.Name
-	// Before the first survey the view is the files' alone, and says nothing
-	// about what runs.
+	// Before a survey looked for the project, the view is the file's alone, and
+	// says nothing about what runs.
 	if !s.Surveyed {
-		return fmt.Errorf("no survey has answered yet; wait for it before %s %s", doing, name)
+		return fmt.Errorf("no survey has looked for all of %s yet; wait for it before %s it", name, doing)
 	}
 	if c.RunsHere(v, s.Bound[name]) {
 		return fmt.Errorf("%s is running; close its targets before %s it", name, doing)
@@ -50,7 +50,7 @@ func (c *Core) RefuseChange(v revier.ProjectView, s Settled, doing string) error
 func (c *Core) RefuseDelete(v revier.ProjectView, s Settled) error {
 	name := v.Project.Name
 	if !s.Surveyed {
-		return fmt.Errorf("no survey has answered yet; wait for it before deleting %s", name)
+		return fmt.Errorf("no survey has looked for all of %s yet; wait for it before deleting it", name)
 	}
 	nothingToClose := v.Invalid != "" && len(v.Targets) == 0
 	if !nothingToClose && c.runtimeHere(v, s.Bound[name]) {

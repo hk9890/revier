@@ -147,3 +147,42 @@ func TestACloseOfNothingIsNotLoggedAsAFailure(t *testing.T) {
 		t.Error("a close with nothing to close is logged as a tui ERROR")
 	}
 }
+
+// listed is an error that == cannot compare.
+type listed struct {
+	files []string
+	undo  func()
+}
+
+func filesErr(name string) error { return listed{files: []string{name}, undo: func() {}} }
+
+func (l listed) Error() string { return strings.Join(l.files, ", ") }
+
+// The surface compares the error it shows with the one before, whatever its type:
+// a comparison that Go cannot make would end it.
+func TestAnyErrorCanStandInTheFooter(t *testing.T) {
+	plain := errors.New("a")
+	for _, tc := range []struct {
+		a, b error
+		same bool
+	}{
+		{nil, nil, true}, {plain, nil, false}, {plain, plain, true}, {plain, errors.New("a"), false},
+		{filesErr("a"), nil, false}, {filesErr("a"), plain, false},
+		{filesErr("a"), filesErr("a"), true}, {filesErr("a"), filesErr("b"), false},
+		{struct{ error }{filesErr("a")}, struct{ error }{filesErr("a")}, true},
+	} {
+		if got := sameError(tc.a, tc.b); got != tc.same {
+			t.Errorf("sameError(%#v, %#v) = %v, want %v", tc.a, tc.b, got, tc.same)
+		}
+	}
+	m := onTerminal(t, nil, t.TempDir(), 80, 20)
+	for range 2 {
+		next, _ := m.Update(actedMsg{err: filesErr("a")})
+		m = next.(Model)
+	}
+	m.restoreErr = m.err
+	m.showResume(resumeScreen{}, true)
+	if m.err != nil {
+		t.Errorf("err = %v on the start dialog, want the restore's gone", m.err)
+	}
+}

@@ -187,8 +187,8 @@ func TestTheHomeDirectoryIsRefused(t *testing.T) {
 	m = typeInto(m, "~/")
 	m, _ = press(m, "enter")
 
-	if f := footer(m); !strings.Contains(f, "home directory") {
-		t.Errorf("footer = %q, want the home directory refused", f)
+	if s := screen(m); !strings.Contains(s, "the home directory cannot be a project; make a folder in it the project") || strings.Contains(s, "run this") {
+		t.Errorf("screen = %q, want the home directory refused, in words that fit a field", s)
 	}
 	if entries, err := os.ReadDir(filepath.Join(root, "projects")); err == nil && len(entries) > 0 {
 		t.Errorf("wrote %v for the home directory", entries)
@@ -447,8 +447,8 @@ func TestAPageLinkIsRefusedAsACloneURL(t *testing.T) {
 	m, _ = press(m, "alt+n")
 	m = typeInto(m, "https://github.com/owner/widget/tree/main/widget")
 	m, cmd := press(m, "enter")
-	if f := footer(m); cmd != nil || !strings.Contains(f, "its repository is https://github.com/owner/widget") {
-		t.Errorf("footer = %q, want the page refused, naming the repository", f)
+	if s := screen(m); cmd != nil || !strings.Contains(s, "its repository is https://github.com/owner/widget") || !strings.Contains(s, "Enter writes nothing") {
+		t.Errorf("screen = %q, want the page refused, naming the repository", s)
 	}
 	if _, err := os.Stat(filepath.Join(root, "projects", "widget.toml")); !os.IsNotExist(err) {
 		t.Error("a project file was written for a page link")
@@ -501,13 +501,12 @@ func TestEscFromTheNewProjectScreenDropsItsError(t *testing.T) {
 	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+n")
-	m = typeInto(m, "/p/project-00")
 	m, _ = press(m, "enter")
-	if f := footer(m); !strings.Contains(f, "already") {
-		t.Fatalf("footer = %q, want the project refused", f)
+	if f := footer(m); !strings.Contains(f, "give a full path") {
+		t.Fatalf("footer = %q, want the empty field refused", f)
 	}
 	m, _ = press(m, "esc")
-	if f := footer(m); strings.Contains(f, "already") || !strings.Contains(f, "ctrl+c quit") {
+	if f := footer(m); strings.Contains(f, "give a full path") || !strings.Contains(f, "ctrl+c quit") {
 		t.Errorf("footer = %q after esc, want the list's keys", f)
 	}
 }
@@ -563,8 +562,8 @@ func TestACloneURLAddsAnExistingFolder(t *testing.T) {
 	m, _ = press(m, "alt+n")
 	m = pathInto(m, filepath.Join(home, "widget"))
 	m, _ = press(m, "enter")
-	if f := footer(m); !strings.Contains(f, "already") {
-		t.Errorf("footer = %q, want the folder refused as a project already", f)
+	if s := screen(m); !strings.Contains(s, "already project") {
+		t.Errorf("screen = %q, want the folder refused as a project already", s)
 	}
 }
 
@@ -579,8 +578,8 @@ func TestAFolderThatIsAProjectIsRefused(t *testing.T) {
 	m, _ = press(m, "alt+n")
 	m = pathInto(m, "/p/widget/")
 	m, _ = press(m, "enter")
-	if f := footer(m); !strings.Contains(f, `already project "other"`) {
-		t.Errorf("footer = %q, want the folder refused", f)
+	if s := screen(m); !strings.Contains(s, `already project "other"`) {
+		t.Errorf("screen = %q, want the folder refused", s)
 	}
 	if entries, err := os.ReadDir(filepath.Join(root, "projects")); err == nil && len(entries) > 0 {
 		t.Errorf("wrote %v for a folder that is a project already", entries)

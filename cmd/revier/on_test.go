@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -70,6 +71,22 @@ func TestTheDesktopSaysWhetherASurfaceComesBack(t *testing.T) {
 		desktop = nil
 		if err := tc.run(); err == nil || desktop == nil || desktop.Visit != tc.returns {
 			t.Errorf("%s: %v, desktop %+v; want no connection, and Visit %v", tc.name, err, desktop, tc.returns)
+		}
+	}
+}
+
+// Two reviers that do not match name the machine to update, seen from the
+// desktop, where the reason is read.
+func TestTheVersionReasonNamesTheMachineToUpdate(t *testing.T) {
+	for desktop, want := range map[int]string{
+		relay.Version - 1: "the revier there is newer than the desktop's; update revier on the desktop",
+		relay.Version + 1: "the revier there is older than the desktop's; update revier there",
+	} {
+		version := []string{strconv.Itoa(desktop)}
+		for what, err := range map[string]error{"the machine": cmdThere(io.Discard, version), "a window": cmdTerminal(version)} {
+			if err == nil || err.Error() != want {
+				t.Errorf("%s, asked by a desktop of version %d: %v, want %q", what, desktop, err, want)
+			}
 		}
 	}
 }

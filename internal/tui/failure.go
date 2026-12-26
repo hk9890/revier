@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -35,6 +37,20 @@ func fail(what string, project revier.ProjectName, err error) error {
 		return nil
 	}
 	return &failed{what: what, project: project, err: err}
+}
+
+// sameError reports two errors that are one. == ends the program on an error
+// that holds what Go cannot compare, such as a list, and an error can come from
+// any package: two of those are the same where they are of one type and say the
+// same.
+func sameError(a, b error) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	if reflect.ValueOf(a).Comparable() && reflect.ValueOf(b).Comparable() {
+		return a == b
+	}
+	return reflect.TypeOf(a) == reflect.TypeOf(b) && a.Error() == b.Error()
 }
 
 // failSaid is a failure whose own text the footer shows, worded for it, with
@@ -79,7 +95,8 @@ func notWritten(err error, files ...string) error { return &unwritten{err: err, 
 
 // refused reports an error that is a refusal and not a failure: a target with
 // no host here or no such target, a project with no home, a tab no runtime
-// opens, an agent that is gone, and a target its file refused. Its own text
+// opens, an agent that is gone, a checkout that a clone has to fill
+// first, and a target its file refused. Its own text
 // says why, so the footer keeps it, as far as it fits. A project its file
 // refused is not one: that text starts with the file's whole path, so the
 // footer names the press that failed and the pane says why.
@@ -91,6 +108,9 @@ func refused(p core.Project, err error) bool {
 		if errors.Is(err, why) {
 			return true
 		}
+	}
+	if _, ok := errors.AsType[*core.MissingCheckout](err); ok {
+		return true
 	}
 	for i := range p.Targets {
 		if why := p.TargetErr(i); why != nil && errors.Is(err, why) {
@@ -150,7 +170,8 @@ func surveyFailure(c *core.Core, failed map[string]error) error {
 // short is the footer's text for an error. An operation's names what failed
 // and, when asked, the key that opens the rest; any other error is its own
 // text, which a refusal words for the footer. Either is one line: a second line
-// pushes the frame past the terminal.
+// pushes the frame past the terminal. A path under the home is written from ~,
+// so it leaves the reason its room.
 //
 // It is the text and the key that shows the details, apart, so the footer
 // can draw the key as it draws every key.
@@ -170,5 +191,5 @@ func short(err error, withKey bool) (text, key string) {
 	if u, ok := err.(*unwritten); ok {
 		text = u.reason()
 	}
-	return strings.ReplaceAll(text, "\n", "; "), key
+	return strings.ReplaceAll(config.ContractHomes(text), "\n", "; "), key
 }

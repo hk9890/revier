@@ -100,6 +100,7 @@ type Model struct {
 
 	views    []revier.ProjectView                 // the ones that wait for the user first, then config order
 	surveyed bool                                 // whether a survey has answered: the counts are real
+	writes   int                                  // the times the projects changed, by a write of the surface or a read of the files: a read, or a survey, that began before the last one is out of date
 	bound    map[revier.ProjectName]core.Bindings // where targets last landed, from state
 	pending  *state.Launch                        // the launch still coming up, from state
 	late     []state.Launch                       // the late launches still awaiting a window, from state
@@ -398,13 +399,22 @@ type reloadedMsg struct {
 	tagErr   error // tags.md's, which costs the doc alone
 	err      error
 	assisted bool // read after the assistant, whose user is back to read the result
+	writes   int  // Model.writes as the read began
 }
 
 // reloadFiles reads the configuration again. A popup that hides must read it
 // on the raise, or a project added from a terminal is missing until it quits.
 func (m Model) reloadFiles() tea.Cmd {
-	root := m.configRoot
-	return func() tea.Msg { return readFiles(root) }
+	return m.readFiles(false)
+}
+
+func (m Model) readFiles(assisted bool) tea.Cmd {
+	root, writes := m.configRoot, m.writes
+	return func() tea.Msg {
+		msg := readFiles(root)
+		msg.assisted, msg.writes = assisted, writes
+		return msg
+	}
 }
 
 // readFiles is one read of config.toml and every project file under root.
@@ -440,14 +450,20 @@ func (m *Model) setFiles(shared, agents []map[string]any, projects []core.Projec
 	if m.assistant.Name != "" {
 		m.projects = config.WithBuiltin(projects, m.assistant)
 	}
+	m.report.Views = slices.Clone(m.report.Views)
+	for i, v := range m.report.Views {
+		if p, ok := m.project(v.Project.Name); ok {
+			m.report.Views[i] = surveyedAs(v, p)
+		}
+	}
 	m.setKeys()
 }
 
 // reloadViews puts the projects as read again on the screen before the
 // survey answers, as the first frame does: a project removed goes, one
 // added gets the row its file alone gives, and the cursor stays on its
-// project by name. A row that stayed keeps what the last survey found until
-// the next one answers.
+// project by name. A row that stayed keeps what the last survey found of the
+// targets its file still declares until the next one answers.
 func (m *Model) reloadViews() {
 	have := make(map[revier.ProjectName]bool, len(m.views))
 	for _, v := range m.views {
@@ -459,7 +475,15 @@ func (m *Model) reloadViews() {
 			added = append(added, p)
 		}
 	}
-	m.views = m.sorted(append(m.known(m.views), m.core.Unsurveyed(added)...))
+	for _, p := range added {
+		m.report.Views = withoutView(m.report.Views, p.Name)
+	}
+	kept := m.known(m.views)
+	for i, v := range kept {
+		p, _ := m.project(v.Project.Name)
+		kept[i] = m.provisional(v, p)
+	}
+	m.views = m.sorted(append(kept, m.core.Unsurveyed(added)...))
 	m.reload()
 }
 
@@ -468,6 +492,7 @@ type surveyMsg struct {
 	report core.Report
 	look   int       // schedule.look when the survey started
 	asked  time.Time // when the survey started
+	writes int       // Model.writes when the survey started
 }
 
 // heldNote is a footer note that waits for a survey that started after since,
@@ -774,7 +799,7 @@ const hostWait = 10 * time.Second
 // schedules nothing itself, so two surveys never run at once. A close painted
 // from its own result is no substitute: every other row still waits.
 func (m Model) Survey() tea.Cmd {
-	c, projects, look := m.core, m.projects, m.sched.look
+	c, projects, look, writes := m.core, m.projects, m.sched.look, m.writes
 	return func() tea.Msg {
 		asked := time.Now()
 		ctx, cancel := context.WithTimeout(context.Background(), hostWait)
@@ -784,7 +809,7 @@ func (m Model) Survey() tea.Cmd {
 		// "agent session" event is written while none runs, or while a
 		// hidden popup surveys nothing.
 		c.Ledger.Sessions(report.Views)
-		return surveyMsg{report: report, look: look, asked: asked}
+		return surveyMsg{report: report, look: look, asked: asked, writes: writes}
 	}
 }
 
@@ -974,7 +999,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	// A new error is logged before its time is kept, so the line it is
 	// logged as is at or before that time: the logs screen opens on it.
-	if mm.err != nil && mm.err != m.err {
+	if mm.err != nil && !sameError(mm.err, m.err) {
 		if !loggedAlready(msg) {
 			logFailure(mm.err)
 		}
@@ -1116,6 +1141,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, mirrorTick(m.mirrorEvery(), m.mirror.gen)
 	case surveyMsg:
+		// The projects changed since the survey began, and it can hold one as it was:
+		// the next survey says what is true of it now.
+		if msg.writes != m.writes {
+			return m, m.Survey()
+		}
 		m.mirror.held = false
 		// A host that could not list degraded the survey rather than
 		// failing it: the view stands, and the footer says which host.
@@ -1249,6 +1279,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.inSight(true)
 		return m.focused(m.popup && m.core.TakePopupHidden())
 	case reloadedMsg:
+		// The projects changed since the read began, and the read can lack that: one
+		// just added or renamed would leave the list.
+		if msg.writes != m.writes {
+			return m, m.readFiles(msg.assisted)
+		}
 		// The statuses run on whatever was read last: a failed read keeps
 		// the old ones running, as it keeps the old list.
 		statuses := m.status.config
@@ -1261,9 +1296,15 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// is read here once more: a screen can have written it since
 			// the read this message answers.
 			m.setFiles(msg.shared, msg.agents, msg.projects)
+			m.writes++
 			m.config.refused = msg.refused
 			m.config.readProblems()
-			m.proj.reread(m.projects, m.usable)
+			if m.under() == m.proj && !m.proj.reread(m.projects, m.usable) {
+				m.setUnder(nil)
+				m.moves++ // a paste still to come was meant for the screen
+				m.layout()
+				m.err = fmt.Errorf("%s: its project file is gone", m.proj.name)
+			}
 			m.reloadViews()
 			statuses = msg.statuses
 		case msg.assisted:
@@ -1728,9 +1769,10 @@ func (m Model) project(name revier.ProjectName) (core.Project, bool) {
 // targetRow is one row of the pane's Targets section. A tab is last when it
 // ends its container's branch.
 type targetRow struct {
-	target revier.TargetView
-	kind   targetKind
-	last   bool
+	target     revier.TargetView
+	kind       targetKind
+	last       bool
+	unsurveyed bool // no survey has looked for it (Model.lookedFor)
 }
 
 // allRows is a move past either end of any section, which the cursor stops
@@ -1832,7 +1874,11 @@ func (m Model) targetRows() []targetRow {
 		return nil
 	}
 	p, _ := m.project(v.Project.Name)
-	return treeRows(v.Targets, p.Targets)
+	rows := treeRows(v.Targets, p.Targets)
+	for i := range rows {
+		rows[i].unsurveyed = !m.lookedFor(v.Project.Name, rows[i].target.Name)
+	}
+	return rows
 }
 
 // enter acts on the row under the cursor, by key or by double click.

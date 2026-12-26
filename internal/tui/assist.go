@@ -21,12 +21,7 @@ type assistedMsg struct{ err error }
 // reloadAssisted is reloadFiles after the assistant. A configuration it left
 // that does not load is said on the surface, where a raise only logs one.
 func (m Model) reloadAssisted() tea.Cmd {
-	root := m.configRoot
-	return func() tea.Msg {
-		msg := readFiles(root)
-		msg.assisted = true
-		return msg
-	}
+	return m.readFiles(true)
 }
 
 // openAssist raises the built-in assistant beside the surface, as a target

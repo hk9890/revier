@@ -63,7 +63,7 @@ func (c *Core) unshownRefusal(ctx context.Context, w Workspace, r Resume) error 
 	}
 	missing := c.missingCheckout(w.Project)
 	if missing != nil {
-		if _, ok := errors.AsType[MissingCheckout](missing); !ok {
+		if _, ok := errors.AsType[*MissingCheckout](missing); !ok {
 			return missing
 		}
 		if _, inside := projectAt([]Project{w.Project}, r.Dir); inside {
@@ -88,7 +88,7 @@ type MissingCheckout struct {
 	Filling bool
 }
 
-func (e MissingCheckout) Error() string {
+func (e *MissingCheckout) Error() string {
 	if e.Filling {
 		return fmt.Sprintf("%s: another revier is still cloning %s", e.Project.Name, e.Project.Path)
 	}
@@ -102,7 +102,7 @@ func (c *Core) notWhole(p Project) error {
 	case c.Ledger == nil:
 		return nil
 	case c.Ledger.Cloning(p.Path):
-		return MissingCheckout{Project: p, Filling: true}
+		return &MissingCheckout{Project: p, Filling: true}
 	case c.Ledger.Unfinished(p.Path) && dirExists(filepath.Join(p.Path, ".git")):
 		return UnfinishedClone(p.Project)
 	}
@@ -129,7 +129,7 @@ func (c *Core) missingCheckout(p Project) error {
 	case p.GitURL == "":
 		return fmt.Errorf("%s: its checkout %s is missing, and the project file records no git_url to clone it from", p.Name, p.Path)
 	}
-	return MissingCheckout{Project: p}
+	return &MissingCheckout{Project: p}
 }
 
 // notADirectory refuses the directory --dir names.

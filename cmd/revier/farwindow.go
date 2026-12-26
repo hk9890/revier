@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"math/rand/v2"
@@ -214,8 +213,10 @@ func (w farWindow) answeredAt() time.Time {
 // when its state was wiped. The desktop reads the window's marks by its own
 // clock, so it sends its time.
 func cmdTerminal(args []string) error {
-	if len(args) == 0 || args[0] != strconv.Itoa(relay.Version) {
-		return errors.New("the reviers do not match; update the older one")
+	if len(args) > 0 {
+		if err := desktopMatches(args[0]); err != nil {
+			return err
+		}
 	}
 	if len(args) != 4 {
 		return fmt.Errorf("usage: revier %s <version> <terminal> <instance> <time>", terminalCmd)

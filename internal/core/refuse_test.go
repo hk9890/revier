@@ -31,7 +31,7 @@ func TestRefuseChange(t *testing.T) {
 		want    string // "" for no refusal
 	}{
 		{"nothing runs", idle, core.Settled{Surveyed: true}, ""},
-		{"no survey yet", idle, core.Settled{}, "no survey has answered yet; wait for it before renaming demo"},
+		{"no survey yet", idle, core.Settled{}, "no survey has looked for all of demo yet; wait for it before renaming it"},
 		{"the survey saw it run", running, core.Settled{Surveyed: true}, "demo is running"},
 		{"state bound it on a host here", idle, core.Settled{Surveyed: true, Bound: bound("hc")}, "demo is running"},
 		{"state bound it on another host", idle, core.Settled{Surveyed: true, Bound: bound("kitty")}, ""},
@@ -93,7 +93,7 @@ func TestRefuseDelete(t *testing.T) {
 		want    string // "" for no refusal
 	}{
 		{"nothing runs", idle, core.Settled{Surveyed: true}, ""},
-		{"no survey yet", idle, core.Settled{}, "no survey has answered yet; wait for it before deleting demo"},
+		{"no survey yet", idle, core.Settled{}, "no survey has looked for all of demo yet; wait for it before deleting it"},
 		{"the survey saw it on the runtime", view("hc"), core.Settled{Surveyed: true}, "demo is running"},
 		{"the survey saw its window", view("gnome"), core.Settled{Surveyed: true}, ""},
 		{"state bound it on the runtime", idle, core.Settled{Surveyed: true, Bound: bound("hc")}, "demo is running"},

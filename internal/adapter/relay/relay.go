@@ -20,6 +20,18 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
+// Mismatch is why a revier of version there on the machine does not work with the
+// desktop's, nil where it does. It is read at the desktop.
+func Mismatch(there, desktop int) error {
+	switch {
+	case there > desktop:
+		return errors.New("the revier there is newer than the desktop's; update revier on the desktop")
+	case there < desktop:
+		return errors.New("the revier there is older than the desktop's; update revier there")
+	}
+	return nil
+}
+
 // Version is the version of what the two sides say to each other. Each side
 // refuses another one.
 const Version = 1
