@@ -610,10 +610,20 @@ func (c *Core) WaitAny(ctx context.Context, agents []Agent, until []revier.Statu
 	}
 }
 
-// noAnswer is ErrNoAnswer with why the runtime gave none.
+// noAnswer is ErrNoAnswer with why the runtime gave none. One that is away says
+// so in why, as in RuntimeErr.
 func (c *Core) noAnswer(why error) error {
+	if errors.Is(why, revier.ErrRuntimeAway) {
+		return awayWait{why}
+	}
 	return fmt.Errorf("%s %w: %w", c.Runtime.Name(), ErrNoAnswer, why)
 }
+
+// awayWait is ErrNoAnswer in the words of the error it holds.
+type awayWait struct{ error }
+
+func (awayWait) Is(target error) bool { return target == ErrNoAnswer }
+func (a awayWait) Unwrap() error      { return a.error }
 
 // anyIn is one poll of WaitAny: it reads agents from one listing, in order, up
 // to the one that ends the wait, and returns its place, -1 for none.
