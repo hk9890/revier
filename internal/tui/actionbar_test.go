@@ -591,7 +591,7 @@ func TestAFolderThatIsAProjectIsRefused(t *testing.T) {
 // that opens revier. Esc goes back to the list.
 func TestAltHListsEveryKeyAndEscLeaves(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 140)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 300)
 
 	m, _ = press(m, "alt+h")
 	if head := barLine(m); !strings.Contains(head, "Help") {

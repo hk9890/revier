@@ -349,7 +349,7 @@ Each screen takes the place of the list. Esc goes back one step.
 | alt+c | config | Change theme, glyphs, trigger key and shared targets. Each change is written to `config.toml` at once. The row of a shared tab names the target it opens inside, and the row of a shared target that is wrong for your projects says `invalid` and why, as on the project screen. Its Tags section sets the default filter, says as you type where it does not parse, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. On a short terminal, the problems of `config.toml` stand over the rows: press ↑ on the first row, or turn the wheel, to read them. |
 | alt+f | filter | Change the [tag filter](#filter-by-tags), or save it as the default. |
 | alt+a | assist | Raise `revier-config-assistant`: Claude Code beside the TUI, briefed to fix your configuration. See [agents.md](agents.md#let-an-agent-configure-revier). |
-| alt+h | help | Every key the TUI knows, including your target keys |
+| alt+h | help | Every key the TUI knows, those of each screen and your target keys included |
 | alt+l | logs | The warnings and errors of this machine's log over the last 14 days, newest first: an error has the mark of a failed agent, a warning a dot. Enter, or a click, shows every field of a line. When revier cannot read the log or a part of it, the screen says so. It opens from every screen; Esc or alt+l goes back to the screen you opened it from. The operations on another machine are in its own log. |
 
 In a form, Tab and ↑ ↓ move between fields, Enter saves, Esc cancels. The

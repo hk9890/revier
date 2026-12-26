@@ -152,6 +152,29 @@ func helpSections(sf surface) []helpSection {
 			{key: "esc", desc: "end a search, or drop the expression typed; then back, with the filter as it was"},
 		}},
 		{title: "Top bar", entries: barHelpEntries(sf)},
+		{title: "New project", entries: []helpEntry{
+			{key: "enter", desc: "the next step: add the full path typed, or choose the folder for a name or a git URL; there, add the project"},
+			{key: "tab", desc: "complete the path typed"},
+			{key: "↑↓", desc: "choose a folder; with none to choose, scroll the text"},
+			{key: "esc", desc: "back a step, then back to the projects"},
+		}},
+		{title: "Project screen", entries: []helpEntry{
+			{key: "↑↓", desc: "move through the values, the targets and the tags; in a form, through its fields"},
+			{key: "enter", desc: "type the value; edit the target, or add one on its +; in a form, save it. What is typed is written to the project file"},
+			{key: k.Delete.Help().Key + " / alt+d", desc: "delete the target or the tag, after a question that y answers; in a form, delete the panel"},
+			{key: "tab / shift+tab", desc: "in a form, the next or the previous field; tab takes the tag offered while one is typed"},
+			{key: "←→", desc: "in a form, change the home setting or a panel's kind"},
+			{key: "esc", desc: "leave the value or the form as it was, or back to the projects"},
+		}},
+		{title: "Config", entries: []helpEntry{
+			{key: "↑↓", desc: "move through the settings, the targets and the tags; in a form, through its fields"},
+			{key: "←→", desc: "change the theme or the glyphs; in a form, the home setting or a panel's kind"},
+			{key: "enter", desc: "change the theme or the glyphs, type any other value, edit the target, or add one on its +; in a form, save it, edit the panel, or add one on its row"},
+			{key: k.Delete.Help().Key + " / alt+d", desc: "delete the target from every project, after a question that y answers; in a form, delete the panel"},
+			{key: "tab / shift+tab", desc: "in a form, the next or the previous field"},
+			{key: "esc", desc: "leave the value or the form as it was, or back to the projects"},
+			{key: k.Quit.Help().Key, desc: "quit"},
+		}},
 		{title: "Machines", entries: []helpEntry{
 			{key: "enter", desc: "show the machine in place of this one: its projects and agents, with their windows on this desktop. alt+r there comes back to the machines"},
 			{key: addMachineKey, desc: "add a machine from the ssh configuration"},
@@ -219,11 +242,11 @@ func barHelpEntries(sf surface) []helpEntry {
 		"logs":     "the warnings and errors of the log",
 		"help":     "show this screen",
 	}
-	out := make([]helpEntry, 0, len(barActions))
+	out := make([]helpEntry, 0, len(barActions)+1)
 	for _, a := range barActions {
 		out = append(out, helpEntry{key: a.key, desc: descs[a.label]})
 	}
-	return out
+	return append(out, helpEntry{key: burgerLabel, desc: "a click turns the top line to its next page of buttons, where a narrow terminal has no room for all of them"})
 }
 
 // targetHelpEntries is the target keys the surface binds, over every project.
