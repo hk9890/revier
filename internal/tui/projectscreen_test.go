@@ -670,3 +670,30 @@ func TestTheProjectScreenOffersDeleteWhereItActs(t *testing.T) {
 		}
 	}
 }
+
+// An empty field of a shared target that config.toml leaves empty too says
+// none, so the note after it does not read as its value. The field the cursor
+// is in shows the note alone, in the words of a value that differs.
+func TestAnEmptyFieldOfASharedTargetSaysNone(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	m = configOn(t, m, "home")
+	m, _ = press(m, "enter")
+	for _, want := range []string{"match class   none  from config.toml", "match title   ^session:{{.Name}}$  from config.toml"} {
+		if s := screen(m); !strings.Contains(s, want) {
+			t.Errorf("the form does not say %q:\n%s", want, s)
+		}
+	}
+	m = configOn(t, m, "match class")
+	if line := cursorOn(m); !strings.Contains(line, "config.toml: none") || strings.Contains(line, "none  from") {
+		t.Errorf("the empty field typed into = %q, want its note to say config.toml has none", line)
+	}
+	m = typeInto(m, "x")
+	if line := cursorOn(m); !strings.Contains(line, "x  config.toml: none") {
+		t.Errorf("the field typed into = %q, want the note of a value that differs", line)
+	}
+	m = downs(clearField(m), 1)
+	if s := screen(m); !strings.Contains(s, "match class   none  from config.toml") {
+		t.Errorf("the field emptied again does not say none:\n%s", s)
+	}
+}

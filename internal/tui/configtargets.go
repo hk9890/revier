@@ -344,8 +344,8 @@ func formInput(th theme.Theme, placeholder string) textinput.Model {
 // the note, lit across the width while the cursor is on it. A text field the
 // cursor is in is typed in place, as wide as the row leaves it; the note
 // gives way when the field needs the room. Another field shows its text, or
-// its placeholder, with its note two columns after it, or in its place
-// when it is empty. A note the row would cut to a fragment is left out.
+// value when it is empty, with its note two columns after it, or in its place
+// when there is neither. A note the row would cut to a fragment is left out.
 func formLine(th theme.Theme, lead string, sel bool, label string, in *textinput.Model, value, note string, w int) string {
 	style := rowStyle(th, sel, false)
 	labelStyle := th.Label
@@ -773,6 +773,9 @@ func (f targetForm) lines(th theme.Theme, w int) ([]string, int) {
 		switch row.kind {
 		case rowField:
 			in = &f.fields[row.field]
+			if f.shared != nil && in.Value() == "" && f.shared.fields[row.field] == "" {
+				value = style(th.NameDim).Render(unset)
+			}
 		case rowHome:
 			value = style(th.ProjectName).Render("‹ no ›")
 			if f.home {
@@ -803,7 +806,8 @@ func (f targetForm) lines(th theme.Theme, w int) ([]string, int) {
 
 // note is what a row says beside its value. Where the target is config.toml's,
 // that is config.toml's value: that it is the one in use, or what it would be
-// without the project's.
+// without the project's. A field neither has a value for says none in the
+// value's place, and in the note while it is typed into.
 func (f targetForm) note(row formRow) string {
 	if f.shared == nil {
 		if row.kind == rowPanel {
@@ -837,10 +841,10 @@ func (f targetForm) note(row formRow) string {
 	switch {
 	case row.kind == rowField && row.field == tfName:
 		return "config.toml's; a shared target keeps its name"
+	case value == "" && (!same || row.kind == rowField && f.fields[row.field].Focused()):
+		return "config.toml: none"
 	case same:
 		return "from config.toml"
-	case value == "":
-		return "config.toml: none"
 	}
 	return "config.toml: " + value
 }
