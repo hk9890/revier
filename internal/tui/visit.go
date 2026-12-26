@@ -45,6 +45,10 @@ const NoRevierThere = 93
 // answered.
 const LeftConnecting = 94
 
+// FailedHere is the status of a visit that this desktop could not begin: it says
+// nothing of the machine, which was not asked.
+const FailedHere = 95
+
 // Reach is the command that shows the machine called host on this terminal,
 // and where each press of a desktop key over it is written, one line each.
 // The end of ctx ends it.
@@ -151,7 +155,7 @@ func (s shows) apply(m *Model) tea.Cmd {
 
 // goTo gives the terminal to the machine's own surface until it ends.
 func (m *Model) goTo(host string) tea.Cmd {
-	m.redial = ""
+	m.redial, m.err = "", nil
 	if m.reach == nil {
 		return nil
 	}
@@ -201,9 +205,11 @@ type backMsg struct {
 }
 
 // back is this machine again. The person asked for the list of machines there,
-// or left it, or left while it was connected to, or the line was lost: then the list says why on its row, and the
-// next raise tries the machine again first, since the popup stays on a machine
-// until the person leaves it.
+// or left it, or left while it was connected to, or the line was lost: then the
+// list says why on its row, and the next raise tries the machine again first,
+// since the popup stays on a machine until the person leaves it. A visit that
+// this desktop could not begin is tried again too, but the footer says why: the
+// machine's row is not to blame.
 func (m Model) back(msg backMsg) (tea.Model, tea.Cmd) {
 	left := m.visit.stop()
 	// The marks of the raises over that machine are none for this surface.
@@ -215,8 +221,6 @@ func (m Model) back(msg backMsg) (tea.Model, tea.Cmd) {
 		m.screen = nil
 		return m, files
 	}
-	next, list := m.openMachines()
-	m = next.(Model)
 	status := 0
 	if exit, ok := errors.AsType[interface {
 		error
@@ -224,16 +228,23 @@ func (m Model) back(msg backMsg) (tea.Model, tea.Cmd) {
 	}](msg.err); ok {
 		status = exit.ExitCode()
 	}
+	why := lastSaid(msg.said)
+	if why == nil {
+		why = msg.err
+	}
+	if status == FailedHere {
+		// The list is as the person left it: no machine was asked.
+		m.err, m.redial = failSaid(why), msg.host
+		return m, tea.Batch(files, m.offScreen())
+	}
+	next, list := m.openMachines()
+	m = next.(Model)
 	switch status {
 	case LeftForMachines:
 		m.machines.hosts.Select(0)
 		return m, tea.Batch(files, list)
 	case LeftConnecting:
 		return m, tea.Batch(files, list)
-	}
-	why := lastSaid(msg.said)
-	if why == nil {
-		why = msg.err
 	}
 	if status == NoRevierThere {
 		why = noRevier{why}

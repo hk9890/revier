@@ -106,7 +106,7 @@ func cmdVisit(out io.Writer, args []string, presses io.Reader) error {
 	defer leave()
 	page, err := showConnecting(os.Stdin, out, args[0], leave)
 	if err != nil {
-		return err
+		return endOfVisit(failedHere{err})
 	}
 	defer page.end()
 	pressed := make(chan string, 8)
@@ -192,11 +192,11 @@ func (r awayRun) on(ctx context.Context) error {
 	host := r.host
 	remote, err := remoteMachine(host)
 	if err != nil {
-		return err
+		return failedHere{err}
 	}
 	desktop, err := desktopFor(ctx, host)
 	if err != nil {
-		return err
+		return failedHere{err}
 	}
 	if r.desktop != nil {
 		r.desktop(desktop)
@@ -205,11 +205,11 @@ func (r awayRun) on(ctx context.Context) error {
 	desktop.Failed = func(why string) { failed.Store(&why) }
 	here, there, err := relaySockets()
 	if err != nil {
-		return err
+		return failedHere{err}
 	}
 	ln, err := fsutil.ListenPrivate(here)
 	if err != nil {
-		return err
+		return failedHere{err}
 	}
 	defer func() { _ = ln.Close() }()
 	ctx, end := context.WithCancel(ctx)
@@ -328,6 +328,12 @@ type failedThere struct{ error }
 
 func (f failedThere) Unwrap() error { return f.error }
 
+// failedHere is why this desktop could not begin to work on a machine, which it
+// has not asked anything yet.
+type failedHere struct{ error }
+
+func (f failedHere) Unwrap() error { return f.error }
+
 // visitEnd is the end of a visit with a status of its own, which tells the
 // surface that waits here what became of it.
 type visitEnd struct {
@@ -336,13 +342,15 @@ type visitEnd struct {
 }
 
 // endOfVisit is err with the status that tells a machine that answers from one
-// that ssh does not reach.
+// that ssh does not reach, and both from a failure of this desktop.
 func endOfVisit(err error) error {
 	switch {
 	case errors.Is(err, revier.ErrNoRevier):
 		return visitEnd{err, tui.NoRevierThere}
 	case errors.As(err, new(failedThere)):
 		return visitEnd{err, tui.FailedThere}
+	case errors.As(err, new(failedHere)):
+		return visitEnd{err, tui.FailedHere}
 	}
 	return err
 }
