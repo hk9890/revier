@@ -231,9 +231,10 @@ A project that runs already keeps its agents, also when an agent
 [started it with no window](agents.md#start-an-agent-in-a-project-that-is-not-open)
 after your shutdown. The plan you confirm in the TUI, and
 `revier session restore`, then name each saved conversation that is not
-resumed; the result in the TUI only counts them. Where the restore cannot read
-the conversation of every agent there, it says that an agent may hold the saved
-one: look at those agents first. To continue one, run
+resumed. After the restore, the footer of the TUI names the project, and the
+[popup's curtain](tui.md#the-popup) the conversation too. Where the restore
+cannot read the conversation of every agent there, it says that an agent may
+hold the saved one: look at those agents first. To continue one, run
 `revier agent new -p shop --resume <conversation>`, with `--dir` when it worked
 in another directory than the project's.
 A window, such as an editor, is not saved and not reopened: the application

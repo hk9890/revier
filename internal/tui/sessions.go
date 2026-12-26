@@ -570,10 +570,11 @@ func (sc *sessionsScreen) restored(msg restoredMsg) error {
 
 // skipsOf says what a restore left out, a part for each reason in the order
 // the restore met them: the targets by name, a project whose file is gone by
-// its own, the agents by their count, and then how many conversations may run.
+// its own, the agents by their count and their projects, and then how many
+// conversations may run.
 func skipsOf(restored core.Restored) []string {
 	var reasons, agentReasons []string
-	names, agents := map[string][]string{}, map[string]int{}
+	names, agents, of := map[string][]string{}, map[string]int{}, map[string][]string{}
 	inDoubt := 0
 	for _, r := range restored {
 		if r.Action.Skips() {
@@ -600,6 +601,9 @@ func skipsOf(restored core.Restored) []string {
 				agentReasons = append(agentReasons, why)
 			}
 			agents[why]++
+			if !slices.Contains(of[why], string(r.Project)) {
+				of[why] = append(of[why], string(r.Project))
+			}
 		}
 	}
 	var said []string
@@ -607,7 +611,7 @@ func skipsOf(restored core.Restored) []string {
 		said = append(said, fmt.Sprintf("%s skipped (%s)", namedFew(names[why], 2), why))
 	}
 	for _, why := range agentReasons {
-		said = append(said, fmt.Sprintf("%s skipped (%s)", core.Count(agents[why], "agent"), why))
+		said = append(said, fmt.Sprintf("%s of %s skipped (%s)", core.Count(agents[why], "agent"), namedFew(of[why], 2), why))
 	}
 	if inDoubt > 0 {
 		said = append(said, "unknown whether an agent holds "+core.Count(inDoubt, "conversation"))

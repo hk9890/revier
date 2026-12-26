@@ -446,18 +446,24 @@ func closeRow(r core.CloseResult) curtain.Row {
 	return curtain.Row{State: curtain.RowDone}
 }
 
-// restoreRow is what a restore step came to: a target that runs is done, and
-// one that is not up is skipped, with why.
+// restoreRow is what a restore step came to: a target that runs is done, with a
+// note on each agent the restore did not start in it, and one that is not up is
+// skipped, with why.
 func restoreRow(r core.RestoreResult) curtain.Row {
 	switch {
 	case r.Err != nil:
 		return curtain.Row{State: curtain.RowFailed, Note: openReason(r)}
-	case r.Action == core.RestoreRunning:
-		return curtain.Row{State: curtain.RowDone}
-	case r.Action != core.RestoreLaunch || r.Ref.IsZero():
+	case r.Action != core.RestoreRunning && (r.Action != core.RestoreLaunch || r.Ref.IsZero()):
 		return curtain.Row{State: curtain.RowSkipped, Note: r.Note()}
 	}
-	return curtain.Row{State: curtain.RowDone}
+	var skipped []string
+	for i, o := range r.Agents {
+		if o.Skips() {
+			agent := strings.TrimSpace(recordedHarness(r.Resumes[i].Harness) + " " + string(r.Resumes[i].Session))
+			skipped = append(skipped, fmt.Sprintf("%s skipped (%s)", agent, agentSkip(r, i)))
+		}
+	}
+	return curtain.Row{State: curtain.RowDone, Note: strings.Join(skipped, "; ")}
 }
 
 // openReason is why a restore step failed, on a row that names its target: the
@@ -485,7 +491,9 @@ func shutdownEnd(closed core.Closed, unreached int, cancelled bool) curtain.End 
 }
 
 // restoreEnd is the curtain's end of a restore. back is the return home's
-// failure; one the cancel stopped is the cancel's.
+// failure; one the cancel stopped is the cancel's. An agent left out of a
+// workspace that ran already is no problem: the restore leaves such a workspace
+// as it is (decisions/0234). The summary stays up all the same, to be read.
 func restoreEnd(msg restoredMsg, cancelled bool) curtain.End {
 	opened, pending, failed := msg.restored.Counts()
 	skipped, agents := msg.restored.Skipped()
@@ -504,10 +512,26 @@ func restoreEnd(msg restoredMsg, cancelled bool) curtain.End {
 		return curtain.End{Title: "Restore finished with problems", Summary: summary}
 	case msg.back != nil:
 		return curtain.End{Title: "Restore finished with problems", Summary: summary + " · " + msg.back.Error()}
-	case pending > 0 || skipped > 0 || agents > 0:
+	case pending > 0 || skipped > 0 || agents > notResumed(msg.restored):
 		return curtain.End{Title: "Restore finished with problems", Summary: summary}
+	case agents > 0:
+		return curtain.End{Title: "Restore done", Summary: summary}
 	}
 	return curtain.End{OK: true, Title: "Restore done", Summary: summary}
+}
+
+// notResumed counts the agents a restore left out because their workspace ran
+// already.
+func notResumed(restored core.Restored) int {
+	n := 0
+	for _, r := range restored {
+		for _, o := range r.Agents {
+			if o == core.AgentNotResumed {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 // failedEnd is the end of a shutdown that stopped on an error before its steps.
