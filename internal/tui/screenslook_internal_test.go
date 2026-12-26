@@ -57,7 +57,7 @@ func TestAFilterProblemWrapsUnderItsMark(t *testing.T) {
 // field typed into it included, and its label is the header's.
 func TestASelectedFormRowIsOneBand(t *testing.T) {
 	th := theme.Default()
-	in := formInput(th)
+	in := newFieldInput(th)
 	in.SetValue("git pull")
 	in.Focus()
 	line := formLine(th, "", true, "command", &in, "", "a note", 60)
@@ -77,7 +77,7 @@ func TestASelectedFormRowIsOneBand(t *testing.T) {
 // pushed the note a column on.
 func TestAFocusedFieldIsOnTheBandAndKeepsItsNote(t *testing.T) {
 	th := theme.Default()
-	in := formInput(th)
+	in := newFieldInput(th)
 	in.SetValue("git pull")
 	blurred := formLine(th, "", true, "command", &in, "", "a note", 60)
 	in.Focus()

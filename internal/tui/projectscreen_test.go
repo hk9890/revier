@@ -734,3 +734,43 @@ func TestASharedTargetsNameSaysWhyItIsFixed(t *testing.T) {
 		t.Errorf("a target of the project's own = %q, want its name typed in", line)
 	}
 }
+
+// A click leaves the rows where they are, wherever the wheel left them, so the
+// second click of a double click lands on the row of the first, on both
+// settings screens.
+func TestADoubleClickOnAScrolledSettingsScreenOpensItsRow(t *testing.T) {
+	for name, open := range map[string]func() tui.Model{
+		"project": func() tui.Model {
+			m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+			m, _ = press(m, "alt+e")
+			return m
+		},
+		"config": func() tui.Model {
+			m, _ := targetsSurface(t)
+			m, _ = press(m, "alt+c")
+			return m
+		},
+	} {
+		for _, height := range []int{12, 14, 16} {
+			for notches := range 12 {
+				m := resize(open(), 80, height)
+				for range notches {
+					m = wheel(m, 5, tea.MouseWheelDown)
+				}
+				if !strings.Contains(screen(m), "add a target") {
+					continue
+				}
+				before := screen(m)
+				x, y := cellOf(t, m, "add a target")
+				m = clickAt(m, x, y)
+				if _, now := cellOf(t, m, "add a target"); now != y {
+					t.Errorf("%s at %d lines, %d notches: the first click moves its row from %d to %d:\n%s", name, height, notches, y, now, before)
+				}
+				m = clickAt(m, x, y)
+				if s := screen(m); !strings.Contains(s, "such as editor") {
+					t.Errorf("%s at %d lines, %d notches: the double click opens no form:\n%s", name, height, notches, s)
+				}
+			}
+		}
+	}
+}

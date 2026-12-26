@@ -377,8 +377,8 @@ func (cs *configScreen) body(sf surface) bodyText {
 
 // mouse is the wheel and a click on a row. The wheel scrolls the body past
 // the cursor, which stays: the problems over the first row are read so on a
-// short terminal, and the next key or click brings the cursor's row back. A
-// click puts the cursor on its row, and a second one runs it as Enter does.
+// short terminal, and the next key brings the cursor's row back. A click puts
+// the cursor on its row, where it is, and a second one runs it as Enter does.
 func (cs *configScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	if p.wheel != 0 {
 		cs.reading = true
@@ -387,7 +387,7 @@ func (cs *configScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	if p.over.kind != hoverSetting {
 		return outcome{err: sf.err}, nil
 	}
-	cs.row, cs.reading = p.over.index, false
+	cs.row, cs.reading = p.over.index, true
 	if !p.twice {
 		return outcome{}, nil
 	}

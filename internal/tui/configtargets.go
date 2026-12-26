@@ -317,7 +317,7 @@ func (f targetForm) rows() []formRow {
 func newTargetForm(th theme.Theme, t *revier.Target) targetForm {
 	f := targetForm{open: true, adds: t == nil}
 	for j := range f.fields {
-		f.fields[j] = formInput(th)
+		f.fields[j] = newFieldInput(th)
 	}
 	if t == nil {
 		return f
@@ -332,15 +332,6 @@ func newTargetForm(th theme.Theme, t *revier.Target) targetForm {
 		f.panels = append(f.panels, panelDraft{spec: p, from: j})
 	}
 	return f
-}
-
-// formInput is a field of a form: no prompt, and no placeholder, which would
-// read as a value. What goes in the field is its row's note.
-func formInput(th theme.Theme) textinput.Model {
-	in := textinput.New()
-	styleField(&in, th)
-	in.Prompt = ""
-	return in
 }
 
 // formLine is a row of a form: lead, the cursor, the label, the value and
@@ -568,7 +559,7 @@ func (f targetForm) realization(old *revier.Realization, first int, more bool, p
 // openPanel opens the form for panel i of the target form, or for a new
 // panel when i is past the last.
 func (f *targetForm) openPanel(th theme.Theme, i int) {
-	p := panelForm{open: true, index: i, kind: revier.PanelShell, title: formInput(th), command: formInput(th), agent: formInput(th)}
+	p := panelForm{open: true, index: i, kind: revier.PanelShell, title: newFieldInput(th), command: newFieldInput(th), agent: newFieldInput(th)}
 	if i < len(f.panels) {
 		spec := f.panels[i].spec
 		p.kind = spec.Kind
@@ -646,8 +637,8 @@ func (f *targetForm) panelKey(sf surface, msg keyPress) (formResult, tea.Cmd) {
 
 // keyColumn is the columns the keys of targets take on their rows, w wide, on
 // either screen: the label column, or where a key is wider, the widest key and
-// a blank after it. Half of the row is the most, which every chord fits at 60
-// columns: a key that is no chord can be any text.
+// a blank after it. Half of the row is the most, as a key that is no chord can
+// be any text: ctrl+shift+space fits at 40 columns.
 func keyColumn(targets []revier.Target, w int) int {
 	width := configLabelWidth
 	for _, t := range targets {

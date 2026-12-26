@@ -6,7 +6,7 @@ type settingsScroll struct {
 	lines     map[int]int  // the row drawn on each body line, for a click and a page key
 	headings  map[int]bool // the body lines a section's heading is drawn on
 	placeForm bool         // a form was opened, and has not been drawn since
-	reading   bool         // the user scrolled the body, not the cursor: it stays where they put it until the cursor moves
+	reading   bool         // the pointer or Up on the first row moved last: the body stays where it is until the next key, so a row is under the second click of a double click too
 }
 
 // offset is the first line in view of text, the screen as drawn, that keeps

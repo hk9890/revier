@@ -45,6 +45,8 @@ var projectFields = []projectField{projName, projPath, projGitURL}
 // projectFieldKeys are the file's keys for the fields a value is written to.
 var projectFieldKeys = map[projectField]string{projPath: "path", projGitURL: "git_url"}
 
+// newFieldInput is a field on a row: no prompt, and no placeholder, which would
+// read as a value. What goes in the field is its row's note.
 func newFieldInput(th theme.Theme) textinput.Model {
 	in := textinput.New()
 	styleField(&in, th)
@@ -605,8 +607,8 @@ func (ps *projectScreen) body(sf surface) bodyText {
 }
 
 // mouse is the wheel and a click on a row. The wheel scrolls the body past the
-// cursor, which stays until the next key or click. A click puts the cursor on
-// its row, and a second one runs the row as Enter does.
+// cursor, which stays until the next key. A click puts the cursor on its row,
+// where it is, and a second one runs the row as Enter does.
 func (ps *projectScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	if p.wheel != 0 {
 		ps.reading = true
@@ -615,7 +617,7 @@ func (ps *projectScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	if p.over.kind != hoverSetting {
 		return outcome{err: sf.err}, nil
 	}
-	ps.row, ps.reading = p.over.index, false
+	ps.row, ps.reading = p.over.index, true
 	if !p.twice {
 		return outcome{}, nil
 	}
