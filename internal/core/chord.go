@@ -215,7 +215,7 @@ func canonicalKey(key string) (string, error) {
 		return c, nil
 	}
 	if !named(k) {
-		return "", fmt.Errorf("%q is not a key the desktop has a name for", key)
+		return "", fmt.Errorf("%q is no GNOME key name", key)
 	}
 	return k, nil
 }

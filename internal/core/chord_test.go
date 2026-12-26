@@ -91,7 +91,7 @@ func TestUnknownModifierNamesItself(t *testing.T) {
 // A misspelled key is named too: nothing else says why the key does nothing.
 func TestAMisspelledKeyNamesItself(t *testing.T) {
 	_, err := core.ParseChord("alt-spcae")
-	if err == nil || !strings.Contains(err.Error(), `"spcae" is not a key`) {
+	if err == nil || !strings.Contains(err.Error(), `"spcae" is no GNOME key name`) {
 		t.Errorf("error = %v, want it to name the word that is no key", err)
 	}
 }

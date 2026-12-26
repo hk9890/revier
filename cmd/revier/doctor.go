@@ -281,6 +281,8 @@ func advise(msg string) string {
 		return "delete one of the two tables"
 	case strings.Contains(msg, "declared twice"):
 		return "rename one of the two, or delete the duplicate table"
+	case strings.Contains(msg, "is no GNOME key name"):
+		return "correct the key, such as `ctrl-shift-o`: after the modifiers stands a letter, a digit, f1-f24 or a GNOME key name such as `space`"
 	case strings.Contains(msg, "share key"):
 		return "give one of the two another key, or leave it without one"
 	case strings.Contains(msg, "runtime realization has no name"):

@@ -601,3 +601,24 @@ func TestDoctorNotesTheTopBarButton(t *testing.T) {
 		})
 	}
 }
+
+// A misspelled key costs its target alone, and the report names the file, the
+// target, the key and what to write in its place.
+func TestDoctorSaysHowToMendAMisspelledKey(t *testing.T) {
+	configRoot(t, "", map[string]string{"web.toml": sound + `
+[[target]]
+name = "diff"
+key = "ctrl-shift-nope"
+  [target.command]
+  run = ["true"]
+`})
+	var out strings.Builder
+	if err := doctor(t, &out); err != (problemsFound{count: 1}) {
+		t.Fatalf("err = %v, want the silent non-zero end for 1 file", err)
+	}
+	for _, want := range []string{"web.toml", `target "diff" key "ctrl-shift-nope": "nope" is no GNOME key name`, "fix: correct the key, such as `ctrl-shift-o`"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("report should contain %q:\n%s", want, out.String())
+		}
+	}
+}
