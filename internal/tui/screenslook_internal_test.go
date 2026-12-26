@@ -184,7 +184,7 @@ func TestATypedSettingKeepsItsNoteBesideIt(t *testing.T) {
 	in.Focus()
 	for _, w := range []int{120, 200} {
 		value, note := typedSetting(th, in, "4 projects", w)
-		line := ansi.Strip(markedLine(th, true, false, "type", value, "", note, w, false))
+		line := ansi.Strip(markedLine(th, true, false, "type", value, "", note, th.Path, w, false))
 		if !strings.Contains(line, "Who the work is for.  4 projects") {
 			t.Errorf("at %d, row = %q, want the note after the text and its cursor", w, line)
 		}

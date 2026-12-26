@@ -384,3 +384,166 @@ func TestTheProjectScreenKeepsTheTypedValueWhenTheWriteFails(t *testing.T) {
 		t.Errorf("file =\n%s\nwant the kept value written on the next Enter", got)
 	}
 }
+
+// An error ends at the next key: the value typed after a refusal is not
+// refused yet, and the footer says again what Enter and Esc do.
+func TestTheNextKeyEndsARefusalOnTheProjectScreen(t *testing.T) {
+	const hints = "enter save"
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	m = downs(m, 1) // path
+	m, _ = press(m, "enter")
+	m = typeInto(clearField(m), "rel")
+	m, _ = press(m, "enter")
+	if f := footer(m); !strings.Contains(f, "is not absolute") {
+		t.Fatalf("footer = %q, want the relative path refused", f)
+	}
+	if f := footer(typeInto(m, "x")); !strings.Contains(f, hints) {
+		t.Errorf("footer = %q after one more character, want the refusal gone", f)
+	}
+	m, _ = press(m, "esc")
+
+	m = configOn(t, m, "add a target")
+	m, _ = press(m, "enter")
+	m, _ = press(m, "enter")
+	if f := footer(m); !strings.Contains(f, "needs a name") {
+		t.Fatalf("footer = %q, want the target with no name refused", f)
+	}
+	for _, key := range []string{"down", "up", "x"} {
+		if next, _ := press(m, key); !strings.Contains(footer(next), hints) {
+			t.Errorf("footer = %q after %s in the form, want the refusal gone", footer(next), key)
+		}
+	}
+}
+
+// A refusal of a write starts with its reason: the subtitle names the file, and
+// the footer is too short for the path and the reason.
+func TestARefusalOnTheProjectScreenStartsWithItsReason(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	path := configOn(t, m, "Path")
+	path, _ = press(path, "enter")
+	path, _ = press(typeInto(clearField(path), "rel"), "enter")
+
+	// The screen is one value the models share, so its field closes first.
+	form, _ := press(path, "esc")
+	form = configOn(t, form, "add a target")
+	form, _ = press(form, "enter")
+	form = typeInto(form, "home")
+	form = configOn(t, form, "run in the project's directory")
+	form, _ = press(typeInto(form, "true"), "enter")
+
+	for want, m := range map[string]tui.Model{
+		` not written: path "rel" is not absolute; write it in full or from ~`: path,
+		` config.toml declares a target named "home"`:                          form,
+	} {
+		if f := footer(resize(m, 100, 30)); !strings.Contains(f, want) || strings.Contains(f, "demo.toml") {
+			t.Errorf("footer = %q, want %q and no file", f, want)
+		}
+	}
+}
+
+// End goes to the last row, home to the first, and a page is the rows the
+// body shows.
+func TestThePageKeysMoveTheProjectScreensCursor(t *testing.T) {
+	m, _, _ := projectSurface(t, manyTagsProject, hosttest.NewRuntime("rt"))
+	m = resize(m, 80, 14)
+	m, _ = press(m, "alt+e")
+	for _, tc := range []struct{ key, row string }{
+		{"end", "add a tag"}, {"home", "Name"}, {"pgdown", "add a target"}, {"pgup", "Name"},
+	} {
+		m, _ = press(m, tc.key)
+		if row := cursorOn(m); !strings.Contains(row, tc.row) {
+			t.Errorf("cursor on %q after %s, want the row %s:\n%s", row, tc.key, tc.row, screen(m))
+		}
+	}
+}
+
+// A target its file refuses says so on its row, with the reason in the place of
+// where it comes from: the screen is where it is mended.
+func TestTheProjectScreenMarksARefusedTarget(t *testing.T) {
+	inColour(t)
+	m, _, _ := projectSurface(t, demoProject+"\n[[target]]\nname = \"diff\"\n  [target.runtime]\n  launch = []\n", hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	want := theme.Default().PathMissing.Render("  invalid: runtime realization has an empty match")
+	if !strings.Contains(drawn(m), want) {
+		t.Errorf("no row says %q:\n%s", want, screen(m))
+	}
+	if n := strings.Count(screen(m), "invalid"); n != 1 {
+		t.Errorf("%d rows are invalid, want diff alone:\n%s", n, screen(m))
+	}
+}
+
+// A project file changed elsewhere is on its screen once the focus is back: a
+// target mended has no mark, Enter on a tag writes back what the file holds, and
+// the cursor stays on its row while others come in above it.
+func TestTheProjectScreenReadsItsFileAgainAtTheFocus(t *testing.T) {
+	const diff = "\n[[target]]\nname = \"diff\"\n  [target.runtime]\n  launch = []\n"
+	m, file, _ := projectSurface(t, demoProject+diff+"\n[tags]\ntype = \"private\"\n", hosttest.NewRuntime("rt"))
+	changed := func(m tui.Model, body string) tui.Model {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return rewritten(t, m, filepath.Dir(filepath.Dir(file)), sharedTargets)
+	}
+	m, _ = press(m, "alt+e")
+	m = configOn(t, m, "type")
+	m = changed(m, demoProject+"\n[tags]\nlang = \"go\"\ntype = \"work\"\n")
+	if s := screen(m); strings.Contains(s, "invalid") || !strings.Contains(selectedRow(t, m), "work") {
+		t.Errorf("the screen does not show the file as it is now, with the cursor on type:\n%s", s)
+	}
+	m, _ = press(m, "enter")
+	m, _ = press(m, "enter")
+	if got := fileText(t, file); !strings.Contains(got, `type = "work"`) {
+		t.Errorf("file =\n%s\nwant the tag as it was written elsewhere", got)
+	}
+
+	m, _ = press(m, "enter")
+	m = typeInto(clearField(m), "poc")
+	m = changed(m, demoProject+"\n[tags]\narea = \"x\"\ntype = \"work\"\n")
+	if row := selectedRow(t, m); !strings.Contains(row, "type") || !strings.Contains(row, "poc") {
+		t.Errorf("row = %q, want the value being typed kept on its tag", row)
+	}
+	m = changed(m, demoProject)
+	if f := footer(m); strings.Contains(f, "enter save") {
+		t.Errorf("footer = %q once the tag is gone, want its field closed", f)
+	}
+
+	window := func(name string) string {
+		return "\n[[target]]\nname = \"" + name + "\"\n  [target.window]\n  launch = [\"x\"]\n  match = { class = \"^x$\" }\n"
+	}
+	m = changed(m, demoProject+window("notes"))
+	m, _ = press(m, "home")
+	m = configOn(t, m, "notes")
+	m, _ = press(m, "enter")
+	m = changed(m, demoProject+window("zed")+window("notes"))
+	zed, notes := strings.Index(screen(m), "zed"), strings.Index(screen(m), "notes")
+	if form := strings.Index(screen(m), "match title"); zed < 0 || notes < zed || form < notes {
+		t.Errorf("the open form is not under its target notes, after zed:\n%s", screen(m))
+	}
+}
+
+// Enter on a field nothing was typed in writes nothing: the file can hold
+// another value since the field opened.
+func TestEnterOnAnUntouchedFieldKeepsWhatTheFileHolds(t *testing.T) {
+	const tags = "\n[tags]\ntype = \"private\"\n"
+	moved := strings.NewReplacer("/tmp/demo", "/tmp/moved", "private", "work").Replace(demoProject + tags)
+	for _, row := range []string{"Path", "type"} {
+		m, file, _ := projectSurface(t, demoProject+tags, hosttest.NewRuntime("rt"))
+		m, _ = press(m, "alt+e")
+		m = configOn(t, m, row)
+		m, _ = press(m, "enter")
+		if err := os.WriteFile(file, []byte(moved), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		m = rewritten(t, m, filepath.Dir(filepath.Dir(file)), sharedTargets)
+		m, _ = press(m, "enter")
+		if got := fileText(t, file); got != moved {
+			t.Errorf("file after Enter on the row %s =\n%s\nwant it as it was written elsewhere", row, got)
+		}
+		if f := footer(m); strings.Contains(f, "enter save") {
+			t.Errorf("footer = %q, want the field of %s closed", f, row)
+		}
+	}
+}

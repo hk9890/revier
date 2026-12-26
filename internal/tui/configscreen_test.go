@@ -2,10 +2,13 @@ package tui_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/theme"
@@ -162,6 +165,56 @@ func TestTheConfigScreenReadsTheProblemsAgainAtTheFocus(t *testing.T) {
 	}
 }
 
+// The default filter is read again with the problems: the row shows what the
+// file holds now, and Enter on it writes that back. A filter being typed stays
+// as typed.
+func TestTheConfigScreenReadsTheDefaultFilterAgainAtTheFocus(t *testing.T) {
+	root := configRoot(t, "")
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
+
+	m, _ = press(m, "alt+c")
+	m = configOn(t, m, "Filter")
+	m = rewritten(t, m, root, "[filter]\ndefault = \"type=work\"\n")
+	if row := selectedRow(t, m); !strings.Contains(row, "type=work") {
+		t.Errorf("Filter row = %q, want the filter written while the surface was away", row)
+	}
+	m, _ = press(m, "enter")
+	m, _ = press(m, "enter")
+	if got := fileText(t, config.File(root)); !strings.Contains(got, `default = "type=work"`) {
+		t.Errorf("config.toml = %q after Enter twice, want the filter it held", got)
+	}
+
+	m, _ = press(m, "enter")
+	m = typeInto(clearField(m), "lang=go")
+	m = rewritten(t, m, root, "[filter]\ndefault = \"type=private\"\n")
+	if row := selectedRow(t, m); !strings.Contains(row, "lang=go") {
+		t.Errorf("Filter row = %q, want the text being typed kept", row)
+	}
+	m = rewritten(t, m, root, "[filter]\ndefault = \"type=private\"\n"+sharedTargets)
+	if row := selectedRow(t, m); !strings.Contains(row, "lang=go") {
+		t.Errorf("selected row = %q once targets came in above, want the filter typed", row)
+	}
+	m, _ = press(m, "esc")
+	if row := selectedRow(t, m); !strings.Contains(row, "type=private") {
+		t.Errorf("Filter row = %q after Esc, want what the file holds now", row)
+	}
+
+	// The files as they were read before the screen wrote a filter.
+	m, _ = update(m, tea.BlurMsg{})
+	m, read := update(m, tea.FocusMsg{})
+	var late []tea.Msg
+	each(read, func(msg tea.Msg) { late = append(late, msg) })
+	m, _ = press(m, "enter")
+	m, _ = press(typeInto(clearField(m), "lang=rust"), "enter")
+	for _, msg := range late {
+		m, _ = update(m, msg)
+	}
+	if row := selectedRow(t, m); !strings.Contains(row, "lang=rust") {
+		t.Errorf("Filter row = %q after a read from before the write, want the filter written", row)
+	}
+}
+
 // A problem wider than the screen is wrapped, not cut: a file that does not
 // decode is named by its path before the reason.
 func TestTheConfigScreenWrapsALongProblem(t *testing.T) {
@@ -247,5 +300,85 @@ func TestTheConfigScreenKeepsTheTypedKeyWhenTheWriteFails(t *testing.T) {
 	press(m, "enter")
 	if got, want := fileText(t, config.File(root)), "[ui]\ntrigger_key = \"alt-j\"\n"; got != want {
 		t.Errorf("config.toml = %q, want the kept key written on the next Enter", got)
+	}
+}
+
+// An error ends at the next key while the trigger key or the default filter is
+// typed, as everywhere on the surface.
+func TestTheNextKeyEndsARefusalOnTheConfigScreen(t *testing.T) {
+	for _, tc := range []struct{ row, typed, refusal string }{
+		{"Trigger key", "", "empty key"},
+		{"Filter", "type=work and", "default filter: at 14"},
+	} {
+		m, _ := targetsSurface(t)
+		m, _ = press(m, "alt+c")
+		m = configOn(t, m, tc.row)
+		m, _ = press(m, "enter")
+		m = typeInto(clearField(m), tc.typed)
+		m, _ = press(m, "enter")
+		if f := footer(m); !strings.Contains(f, tc.refusal) {
+			t.Fatalf("footer = %q, want %q on the row %s", f, tc.refusal, tc.row)
+		}
+		if f := footer(typeInto(m, "a")); !strings.Contains(f, "enter save") {
+			t.Errorf("footer = %q after one more character on the row %s, want the refusal gone", f, tc.row)
+		}
+	}
+}
+
+// The page keys, home and end move the cursor as on every list. A page is the
+// rows the body shows, not its lines: the headings are no rows.
+func TestThePageKeysMoveTheConfigScreensCursor(t *testing.T) {
+	m, _ := taggedWorld(t, "")
+	m = resize(m, 80, 14)
+	m, _ = press(m, "alt+c")
+	for _, tc := range []struct{ key, row string }{
+		{"end", "For the employer."}, {"home", "Theme"}, {"pgdown", "editor"}, {"pgdown", "Who the work is for."}, {"pgup", "editor"}, {"pgup", "Theme"}, {"pgup", "Theme"},
+	} {
+		m, _ = press(m, tc.key)
+		if row := cursorOn(m); !strings.Contains(row, tc.row) {
+			t.Errorf("cursor on %q after %s, want the row %s:\n%s", row, tc.key, tc.row, screen(m))
+		}
+	}
+}
+
+// Home goes to the first row. Up on it still scrolls to the problems over it.
+func TestUpOnTheFirstRowScrollsToTheProblems(t *testing.T) {
+	configRoot(t, "[ui]\ntheme = \"dracula\"\nglyphs = \"none\"\n")
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 80, 12)
+	m, _ = press(m, "alt+c")
+	m, _ = press(m, "end")
+	m, _ = press(m, "home")
+	if strings.Contains(screen(m), "dracula") {
+		t.Fatalf("the problems are in view on the first row already:\n%s", screen(m))
+	}
+	for range 5 {
+		m, _ = press(m, "up")
+	}
+	if !strings.Contains(screen(m), "dracula") {
+		t.Errorf("up on the first row does not reach the problems:\n%s", screen(m))
+	}
+}
+
+// Enter on the trigger key or the default filter with nothing typed writes
+// nothing: config.toml can hold another value since the field opened.
+func TestEnterOnAnUntouchedSettingKeepsWhatConfigTomlHolds(t *testing.T) {
+	const text = "[ui]\ntrigger_key = \"%s\"\n[filter]\ndefault = \"%s\"\n"
+	for _, row := range []string{"Trigger key", "Filter"} {
+		root := configRoot(t, fmt.Sprintf(text, "alt-x", "type=old"))
+		_, _, c, projects := world(t, 1)
+		m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
+		m, _ = press(m, "alt+c")
+		m = configOn(t, m, row)
+		m, _ = press(m, "enter")
+		now := fmt.Sprintf(text, "alt-r", "type=new")
+		m = rewritten(t, m, root, now)
+		m, _ = press(m, "enter")
+		if got := fileText(t, config.File(root)); got != now {
+			t.Errorf("config.toml after Enter on the row %s =\n%s\nwant it as it was written elsewhere", row, got)
+		}
+		if f := footer(m); strings.Contains(f, "enter save") {
+			t.Errorf("footer = %q, want the field of %s closed", f, row)
+		}
 	}
 }
