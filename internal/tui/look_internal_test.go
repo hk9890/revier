@@ -83,6 +83,32 @@ func TestACutIsNeverWiderThanItsWidth(t *testing.T) {
 	}
 }
 
+// A match lit in a name leaves an emoji of several code points whole: cut
+// apart by the styles, a keycap measures one cell where the terminal draws two.
+func TestALitMatchLeavesAKeycapWhole(t *testing.T) {
+	red := lipgloss.NewStyle().Foreground(lipgloss.Color("#ff0000"))
+	at := strings.Index(keycaps, "keycaps")
+	if got := lipgloss.Width(highlight(keycaps, []int{at}, lipgloss.NewStyle().Bold(true), red)); got != lipgloss.Width(keycaps) {
+		t.Errorf("the lit text is %d wide, want %d", got, lipgloss.Width(keycaps))
+	}
+}
+
+// A terminal can report the pointer left of the screen: the box is drawn all
+// the same.
+func TestABoxFromLeftOfTheScreenIsDrawn(t *testing.T) {
+	drawn := make(chan string, 1)
+	go func() {
+		s := selection{screen: "one two", from: pointerCell{x: 3}, to: pointerCell{x: -33}}
+		_ = s.text()
+		drawn <- s.view()
+	}()
+	select {
+	case <-drawn:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the box was never drawn")
+	}
+}
+
 // A box right of a keycap emoji holds the cells the pointer dragged over, and
 // moves nothing beside it.
 func TestABoxAfterAKeycapHoldsTheCellsUnderThePointer(t *testing.T) {
