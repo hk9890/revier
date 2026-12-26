@@ -42,12 +42,13 @@ now. While hc restarts, your open projects no longer show as closed.
   - `revier session restore` exits 1 when ctrl+c left targets that it did not
     open. It exited 0.
   - The line of `revier shutdown` that counts reads `2 targets closed` in place of
-    `closed 2, 0 still open`. The word is `agents` where it closed agents alone,
-    as with `--agents`, and `steps` where it closed both. What is still open,
-    failed or was not reached follows only where there is some, as
-    `1 target closed · 1 still open`. The exit codes are the same.
+    `closed 2, 0 still open`. The word is `agents` with `--agents`, or `steps`
+    where one tab held more than one agent. A target that closes with its agents
+    counts as one target. What is still open, failed or was not reached follows
+    only where there is some, as `1 target closed · 1 still open`. The exit codes
+    are the same.
   - `revier agent wait` with a `--timeout` over 8 seconds exits 1 after 8 seconds
-    when hc hangs at its start. It exited 2 at the end of the timeout.
+    when hc already hangs as the command starts. It exited 2 at the end of the timeout.
   - `revier session save` with nothing to save prints
     `nothing is open to save; no session saved`. It printed
     `nothing is open; no session saved`. The exit code is still 0.
@@ -85,8 +86,8 @@ now. While hc restarts, your open projects no longer show as closed.
 - After "Pick another session" on the start dialog, Esc goes back to the dialog.
   It went to the project list. After an end without a shutdown, the dialog says
   that its time is when what was open last changed. It read as the time of the
-  end. The next start also offers the session again when you leave from the other
-  sessions. It did not. The dialog no longer shows the error of an earlier restore.
+  end. After such an end, the next start also offers the session again when you
+  quit from the list of other sessions. It did not. The dialog no longer shows the error of an earlier restore.
 - The footer of a question names what Enter does on the row, such as `enter back`
   on Cancel. On a short terminal, Enter runs no choice that you cannot see.
 - **After a restore, the cursor is on a project of that session, and no query is
@@ -138,8 +139,8 @@ now. While hc restarts, your open projects no longer show as closed.
   that it failed.
 - A narrow terminal keeps Esc in the footer of every screen. With an error too
   long for it, the footer names alt+l, which shows the error whole.
-- A key press clears an error on the pause and restore questions and while you name
-  a session. It stayed, and hid the keys.
+- A key press clears an error on the pause and restore questions. It stayed, and
+  hid the keys.
 - A target that nothing here can open says so in a short sentence, such as
   `editor of shop: no window host can open it`, on the command line too. alt+e on
   the built-in project says why it opens nothing.
@@ -171,8 +172,8 @@ now. While hc restarts, your open projects no longer show as closed.
   changed too.
 - A description you type stays on its tag when the files change meanwhile. It
   could move to another tag. The config screen names `tags.md` as the file it
-  writes a description to, where it said `config.toml`. It shows a long tag value
-  whole, and says when `[hosts]` in `config.toml` sets the window host.
+  writes a description to, where it said `config.toml`. A long tag value has
+  more room. The screen says when `[hosts]` in `config.toml` sets the window host.
 - The filter screen marks the place of an error also in a long expression, and
   shows the tags of the part before it. alt+x under a search with no result no
   longer changes the filter. A tag with an empty value shows as `""`. In a narrow
