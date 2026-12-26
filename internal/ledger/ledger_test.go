@@ -406,8 +406,8 @@ func TestACorruptStateFileIsLogged(t *testing.T) {
 // Cloning sees it without taking it. A wait ends with its context.
 func TestHoldCloneHoldsOnePath(t *testing.T) {
 	f := ledger.File{Root: t.TempDir()}
-	if f.Cloning("/src/demo") {
-		t.Error("Cloning = true before any clone")
+	if f.Cloning("/src/demo") || f.Unfinished("/src/demo") {
+		t.Error("a clone is seen before any")
 	}
 	release, unfinished, err := f.HoldClone(t.Context(), "/src/demo")
 	if err != nil || unfinished {
@@ -426,6 +426,9 @@ func TestHoldCloneHoldsOnePath(t *testing.T) {
 		t.Error("Cloning = true after the release")
 	}
 	for _, want := range []bool{true, false} {
+		if got := f.Unfinished("/src/demo/"); got != want {
+			t.Errorf("Unfinished = %v, want %v", got, want)
+		}
 		release, unfinished, err := f.HoldClone(t.Context(), "/src/demo")
 		if err != nil || unfinished != want {
 			t.Errorf("unfinished = %v, err = %v; want %v", unfinished, err, want)
