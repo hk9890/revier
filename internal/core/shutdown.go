@@ -599,12 +599,40 @@ func (cs Closed) Counts() (closed, open, failed int) {
 	return closed, open, failed
 }
 
-// Summary counts what the steps came to, as "3 closed · 1 failed · 2 not
+// Closes is how many steps closed, by what each step of the shutdown ends: a
+// target, or an agent. A step in which the recheck found no agent counts as one
+// agent, however many it had in the plan. Where a step ends more agents than one
+// they are steps, and with no step walked nothing says which they were.
+func (cs Closed) Closes() string {
+	if len(cs) == 0 {
+		return "nothing"
+	}
+	targets, agents := 0, 0
+	for _, r := range cs {
+		switch {
+		case r.Target != "":
+			targets++
+		case len(r.Agents) <= 1:
+			agents++
+		}
+	}
+	noun := "step"
+	switch len(cs) {
+	case targets:
+		noun = "target"
+	case agents:
+		noun = "agent"
+	}
+	closed, _, _ := cs.Counts()
+	return Count(closed, noun)
+}
+
+// Summary counts what the steps came to, as "3 targets closed · 1 failed · 2 not
 // reached": notReached is how many steps of the plan a cancel left, which are
 // open too. A count of zero is left out, the closed ones aside.
 func (cs Closed) Summary(notReached int) string {
-	closed, open, failed := cs.Counts()
-	summary := fmt.Sprintf("%d closed", closed)
+	_, open, failed := cs.Counts()
+	summary := cs.Closes() + " closed"
 	for _, c := range []struct {
 		n    int
 		what string

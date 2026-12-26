@@ -131,7 +131,7 @@ func TestAShutdownShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 		t.Errorf("runtime closed %v, want project-01's home not reached after the cancel", rt.Closed)
 	}
 	body := strings.Join(rows(m), "\n")
-	for _, want := range []string{"0 closed · 1 still open · 1 not reached", "1 step asked to close may still close"} {
+	for _, want := range []string{"0 targets closed · 1 still open · 1 not reached", "1 step asked to close may still close"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("rows lack %q:\n%s", want, body)
 		}
@@ -363,7 +363,7 @@ func TestACancelledShutdownCountsTheStepsNotReached(t *testing.T) {
 	if sub := lines(m)[2]; !strings.Contains(sub, "Shutdown cancelled") {
 		t.Errorf("subtitle = %q, want the cancel said", sub)
 	}
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 closed · 1 not reached") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 target closed · 1 not reached") {
 		t.Errorf("rows = %q, want the step not reached counted", body)
 	}
 	if p := pane(m); !strings.Contains(p, "project-01") || !strings.Contains(p, "not reached") {
@@ -438,7 +438,7 @@ func TestAShutdownWaitingForWhatItClosedSaysSo(t *testing.T) {
 	}
 
 	m, _ = update(m, <-answer)
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shutdown complete: closed 2. It is safe to leave.") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shutdown complete: closed 2 targets. It is safe to leave.") {
 		t.Errorf("rows = %q, want the shutdown said complete", body)
 	}
 }
@@ -517,7 +517,7 @@ func TestAShutdownStepThatDidNotCloseIsSaidOnTheResult(t *testing.T) {
 	m = toFirstChoice(m)
 	m = run(press(m, "enter"))
 
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "0 closed · 1 failed") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "0 targets closed · 1 failed") {
 		t.Errorf("rows = %q, want the step that did not close said", body)
 	}
 	if foot := footer(m); !strings.Contains(foot, "esc") || !strings.Contains(foot, "back") || strings.Contains(foot, "did not close") {

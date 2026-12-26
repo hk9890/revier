@@ -425,7 +425,8 @@ When revier ended without a shutdown, for example because its terminal was
 killed, the next start of the TUI, or of the popup, saves what it last saw
 open as a `last seen` session, if something of it is not open now, or runs only
 because an agent started it again with no window. It then
-opens on a dialog that says revier ended without a shutdown. If you already typed a query or opened a screen, the dialog waits until you
+opens on a dialog that says that revier ended unexpectedly, and when what was
+open last changed. If you already typed a query or opened a screen, the dialog waits until you
 are back on the plain project list. The pane shows what that session holds.
 The choices are those of the dialog after a full shutdown. A restore or save
 from the sessions screen stops the dialog, and a later shutdown shows its own

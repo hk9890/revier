@@ -22,6 +22,7 @@ import (
 	"github.com/hk9890/revier/internal/app"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/plain"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/theme"
@@ -192,7 +193,8 @@ type sessionsScreen struct {
 	rows      sessionDelegate // what draws them, with its columns measured (load)
 	name      textinput.Model // the name field of a session being saved
 	saving    bool            // whether a save is out
-	restoring string          // the session a restore is walking, while it is
+	restoring string          // the id of the session a restore is walking, while it is
+	walked    string          // the title of that session
 	walk      walk            // what that restore has reported, and its cancel
 	outcome   sessionOutcome  // what the last save came to
 	plan      core.Restored   // the restore plan the pane showed last
@@ -246,7 +248,7 @@ func (m Model) saved(msg savedMsg) (tea.Model, tea.Cmd) {
 			// An Enter on its way for the dialog must open no project.
 			m.dropOffer(m.sessions)
 		}
-		m.said = "saved as session " + msg.stored.ID
+		m.said = "saved as session " + sessionTitle(msg.stored)
 		return m, m.ended()
 	}
 	// A quit that waited for the save is taken back: the session is not
@@ -483,7 +485,7 @@ func (sc *sessionsScreen) restore(sf surface) (tea.Cmd, error) {
 			return nil, err
 		}
 	}
-	sc.restoring = it.session.ID
+	sc.restoring, sc.walked = it.session.ID, sessionTitle(it.session)
 	projects, s := sf.projects, it.session
 	written := make(chan struct{}, 1)
 	// The surface's ledger, told of each write the restore makes.
@@ -520,12 +522,10 @@ func (sc *sessionsScreen) restore(sf surface) (tea.Cmd, error) {
 	return tea.Batch(restoring, waitLedger(written), waitProgress(progress), waitCurtain(run)), nil
 }
 
-// sessionTitle names a session by its name where it has one, else by its id.
+// sessionTitle names a session by its name on one line where it has one, else by
+// its id.
 func sessionTitle(s session.Session) string {
-	if s.Name != "" {
-		return s.Name
-	}
-	return s.ID
+	return cmp.Or(strings.TrimSpace(plain.Line(strings.ReplaceAll(s.Name, "\n", " "))), s.ID)
 }
 
 // restored takes a restore's answer: a runtime that cannot be used, a cancel,
@@ -767,7 +767,7 @@ func (sc *sessionsScreen) nameScreen(sf surface) string {
 	}
 	return say(th.NameDim, "Enter saves the projects open now") + "\n" +
 		say(th.Meta, found) + "\n" +
-		say(th.Meta, "a restore finds it by name too")
+		say(th.Meta, "A restore finds the session by its name too")
 }
 
 // toSave is the projects a save records, those the runtime held at the last
@@ -789,11 +789,11 @@ func toSave(sf surface) (saves []revier.ProjectName, unknown int) {
 func noneToSave(sf surface, unknown int) string {
 	switch {
 	case !sf.settled.Surveyed:
-		return "surveying what is open now"
+		return "Surveying what is open now"
 	case unknown > 0:
-		return "what is open now is unknown"
+		return "What is open now is unknown"
 	}
-	return "nothing is open to save"
+	return "Nothing is open to save"
 }
 
 // detail is the pane on the screen: what the session under the cursor
@@ -861,8 +861,7 @@ func (sc *sessionsScreen) detail(sf surface) string {
 			sc.plan = sf.core.RestorePreview(s, core.Report{Views: sf.views}, sf.projects)
 		}
 		blocks := restoreSteps(sf, s, sc.plan, w, true)
-		tail := hang("", "\nEnter: restore", w, th.Meta) + "\n"
-		b.WriteString(fitPlan(th, blocks, planRoom(sf, b.String(), tail), w, false) + tail)
+		b.WriteString(fitPlan(th, blocks, planRoom(sf, b.String(), ""), w, false))
 	}
 	return b.String()
 }
@@ -1430,7 +1429,9 @@ func liveAgents(views []revier.ProjectView, project revier.ProjectName, ref revi
 // keyMap.quits.
 func (sc *sessionsScreen) progressLine(th theme.Theme, quits string, width int) string {
 	if sc.restoring != "" {
-		return th.Meta.Render(" " + sc.walk.line("restoring "+sc.restoring+": ", quits, width-1))
+		// A name has a third of the line, and no less than the id would take.
+		title := ellipsis(sc.walked, max(width/3, lipgloss.Width(sc.restoring)))
+		return th.Meta.Render(" " + sc.walk.line("restoring "+title+": ", quits, width-1))
 	}
 	return th.Meta.Render(" " + th.Glyphs.Working + " saving the projects open now…")
 }

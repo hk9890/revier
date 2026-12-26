@@ -300,12 +300,12 @@ func TestTheSessionsScreenStartsOnWhatARestoreOpens(t *testing.T) {
 func TestEnterRestoresTheSession(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	root := emptyState(t)
-	s := saved(t, root, "work", 10, homeOf("project-00"), homeOf("project-01"))
+	saved(t, root, "work", 10, homeOf("project-00"), homeOf("project-01"))
 	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 
 	m, cmd := restoreConfirmed(t, m)
-	if foot := footer(m); !strings.Contains(foot, "restoring "+s.ID) {
+	if foot := footer(m); !strings.Contains(foot, "restoring work:") {
 		t.Errorf("footer = %q, want the restore said as running", foot)
 	}
 	if _, again := press(m, "enter"); again != nil {
@@ -342,12 +342,12 @@ func TestEnterRestoresAtOnceWhileNothingIsOpen(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	closeAll(t, rt)
 	root := emptyState(t)
-	s := saved(t, root, "work", 10, homeOf("project-00"))
+	saved(t, root, "work", 10, homeOf("project-00"))
 	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 
 	m, cmd := press(m, "enter")
-	if foot := footer(m); !strings.Contains(foot, "restoring "+s.ID) {
+	if foot := footer(m); !strings.Contains(foot, "restoring work:") {
 		t.Errorf("footer = %q, want the restore running with no confirm", foot)
 	}
 	run(m, cmd)
@@ -363,7 +363,7 @@ func TestEnterRestoresAtOnceWhileNothingIsOpen(t *testing.T) {
 func TestEnterAsksBeforeARestoreWhileAProjectIsOpen(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	root := emptyState(t)
-	s := saved(t, root, "work", 10, homeOf("project-00"), homeOf("project-01"))
+	saved(t, root, "work", 10, homeOf("project-00"), homeOf("project-01"))
 	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 
@@ -389,7 +389,7 @@ func TestEnterAsksBeforeARestoreWhileAProjectIsOpen(t *testing.T) {
 	}
 
 	m, cmd = press(m, "enter")
-	if foot := footer(m); !strings.Contains(foot, "restoring "+s.ID) {
+	if foot := footer(m); !strings.Contains(foot, "restoring work:") {
 		t.Errorf("footer = %q, want the restore running", foot)
 	}
 	run(m, cmd)
@@ -528,7 +528,7 @@ func TestEnterAsksBeforeARestoreWhileTheRuntimeIsSilent(t *testing.T) {
 		t.Errorf("plan = %q, want the target and its agent unknown", plan)
 	}
 	naming, _ := press(m, "alt+s")
-	if s := oneLine(naming); strings.Contains(s, "nothing is open") || strings.Contains(s, "0 projects") {
+	if s := oneLine(naming); strings.Contains(s, "Nothing is open") || strings.Contains(s, "0 projects") {
 		t.Errorf("name step = %q, want no claim that nothing is open", s)
 	}
 
@@ -550,17 +550,17 @@ func TestASilentWindowHostLeavesTheSessionsScreenSure(t *testing.T) {
 	closeAll(t, rt)
 	wm.InstancesErr = errors.New("no answer")
 	root := emptyState(t)
-	s := saved(t, root, "work", 10, homeOf("project-00"))
+	saved(t, root, "work", 10, homeOf("project-00"))
 	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 
 	name, _ := press(m, "alt+s")
-	if view := screen(name); strings.Contains(view, "unknown") || strings.Count(view, "nothing is open to save") != 2 {
+	if view := screen(name); strings.Contains(view, "unknown") || strings.Count(view, "Nothing is open to save") != 2 {
 		t.Errorf("name step = %q, want nothing open said for sure", view)
 	}
 	m, _ = press(name, "esc")
 	m, _ = press(m, "enter")
-	if foot := footer(m); !strings.Contains(foot, "restoring "+s.ID) {
+	if foot := footer(m); !strings.Contains(foot, "restoring work:") {
 		t.Errorf("footer = %q, want the restore running with no confirm", foot)
 	}
 }
@@ -652,7 +652,7 @@ func TestTheNameStepPaneNamesWhatEnterSaves(t *testing.T) {
 			t.Errorf("pane = %q, want %q", body, want)
 		}
 	}
-	for _, gone := range []string{"Restore plan", "Enter: restore", "project-00"} {
+	for _, gone := range []string{"Restore plan", "project-00"} {
 		if strings.Contains(body, gone) {
 			t.Errorf("pane = %q, want no %q", body, gone)
 		}
@@ -782,20 +782,20 @@ func TestTheNameStepLeavesOutAProjectOnlyAWindowHolds(t *testing.T) {
 
 	closeAll(t, rt)
 	naming = step(step(survey(m), "alt+s"), "alt+s")
-	if s, p := listColumn(naming), pane(naming); !strings.Contains(s, "nothing is open to save") || !strings.Contains(p, "nothing is open to save") {
+	if s, p := listColumn(naming), pane(naming); !strings.Contains(s, "Nothing is open to save") || !strings.Contains(p, "Nothing is open to save") {
 		t.Errorf("name step = %q, pane = %q, want nothing open to save", s, p)
 	}
 
 	// Before the first survey nothing is known of what is open.
 	first := tui.NewWithoutWaits(c, projects, emptyState(t), configHome(), &config.Config{}, time.Second, theme.Default(), "").StaticCursors()
 	naming = step(step(resize(first, 150, 30), "alt+s"), "alt+s")
-	if s, p := listColumn(naming), pane(naming); strings.Contains(s+p, "nothing is open") || !strings.Contains(s, "surveying") || !strings.Contains(p, "surveying") {
+	if s, p := listColumn(naming), pane(naming); strings.Contains(s+p, "Nothing is open") || !strings.Contains(s, "Surveying") || !strings.Contains(p, "Surveying") {
 		t.Errorf("name step = %q, pane = %q before the first survey, want it surveying", s, p)
 	}
 
 	// Whether its workspace runs too is unknown while the runtime is silent.
 	naming = step(step(silence(m, rt), "alt+s"), "alt+s")
-	if s := oneLine(naming); strings.Contains(s, "nothing is open") || !strings.Contains(s, "what is open now is unknown") {
+	if s := oneLine(naming); strings.Contains(s, "Nothing is open") || !strings.Contains(s, "What is open now is unknown") {
 		t.Errorf("name step = %q while the runtime is silent, want what is open unknown", s)
 	}
 }
@@ -851,5 +851,23 @@ func TestANarrowRestoreConfirmHasACutNameWhole(t *testing.T) {
 				t.Errorf("at %dx11 after ↑: %q, want the choices back", w, s)
 			}
 		}
+	}
+}
+
+// On Cancel of the restore confirm, Enter goes back, and nothing on the screen
+// says that it restores. The footer says what Enter does on both screens.
+func TestTheRestoreConfirmOnCancelOffersNoRestore(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	root := emptyState(t)
+	saved(t, root, "work", 10, homeOf("project-00"))
+	m := resize(refreshed(t, c, projects, root), 150, 30)
+	m, _ = press(m, "alt+s")
+	if f := footer(m); !strings.Contains(f, "enter restore") {
+		t.Errorf("footer = %q on the sessions, want enter restore", f)
+	}
+	m, _ = press(m, "enter")
+	m, _ = press(m, "down")
+	if p, f := pane(m), footer(m); !strings.Contains(p, "Restore plan") || strings.Contains(p, "Enter: restore") || !strings.Contains(f, "enter back") {
+		t.Errorf("pane = %q, footer = %q; want the plan and Enter named in the footer alone", p, f)
 	}
 }

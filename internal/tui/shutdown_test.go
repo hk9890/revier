@@ -52,7 +52,7 @@ func TestAFullShutdownSavesThenClosesEverything(t *testing.T) {
 	m, _ = press(m, "up")
 	m, cmd := press(m, "enter")
 	m = run(m, cmd)
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shutdown complete: closed 1. It is safe to leave.") || !strings.Contains(body, "saved as session") ||
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shutdown complete: closed 1 target. It is safe to leave.") || !strings.Contains(body, "saved as session") ||
 		!strings.Contains(body, "revier quits") {
 		t.Errorf("rows = %q, want the result, the save and the quit", body)
 	}
@@ -295,6 +295,25 @@ func TestAShutdownWithNothingToCloseOffersNoEnter(t *testing.T) {
 	}
 }
 
+// A confirm with nothing to close says so once, and speaks of no save. A part
+// with nothing to close, whose choices stand, says it in the pane.
+func TestAShutdownWithNothingToCloseSaysItOnce(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	if part, _ := press(run(press(m, "alt+q")), "up"); !strings.Contains(pane(part), "nothing to close") {
+		t.Errorf("pane = %q of the targets with no agent, want nothing to close", pane(part))
+	}
+	closeAll(t, rt)
+	m = survey(m)
+	sessions, _ := press(m, "alt+s")
+	for name, confirm := range map[string]tui.Model{"a project": run(press(m, "alt+q")), "every project": run(press(sessions, "alt+q"))} {
+		s := strings.ToLower(oneLine(confirm))
+		if strings.Count(s, "nothing to close") != 1 || strings.Contains(s, "saved first") || strings.Contains(s, "shutdown plan") {
+			t.Errorf("%s:\n%s\nwant it said once that there is nothing to close, and no plan or save", name, screen(confirm))
+		}
+	}
+}
+
 // A full shutdown says what came of it, and quits once the wait is over.
 func TestAFullShutdownQuitsAfterItsResult(t *testing.T) {
 	_, _, c, projects := world(t, 2)
@@ -484,7 +503,7 @@ func TestAProjectShutdownStartsNoSecondSurveyAndStaysUp(t *testing.T) {
 	if sub := lines(m)[2]; !strings.Contains(sub, "project-01 is shut down") {
 		t.Errorf("subtitle = %q, want the project said to be shut down", sub)
 	}
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Closed 1.") || strings.Contains(body, "safe to leave") || strings.Contains(body, "revier quits") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Closed 1 target.") || strings.Contains(body, "safe to leave") || strings.Contains(body, "revier quits") {
 		t.Errorf("rows = %q, want the result and no quit", body)
 	}
 	if sd := shutDownOnRecord(t, root); sd != nil {
@@ -692,7 +711,7 @@ func TestConfirmLeavesOpenWhatTheRecheckCannotRead(t *testing.T) {
 	if all, _ := session.List(root); len(all) != 0 {
 		t.Errorf("sessions = %d, want no save for a shutdown that closed nothing", len(all))
 	}
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "0 closed · 1 still open") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "0 targets closed · 1 still open") {
 		t.Errorf("rows = %q, want the step left open", body)
 	}
 	if plan := pane(m); !strings.Contains(plan, "left open: rt does not answer") || strings.Contains(plan, "no server running") {
@@ -709,7 +728,7 @@ func TestConfirmWithUnchangedAgentsCloses(t *testing.T) {
 
 	m, cmd := press(m, "enter")
 	m = run(m, cmd)
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shutdown complete: closed 1. It is safe to leave.") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shutdown complete: closed 1 target. It is safe to leave.") {
 		t.Errorf("rows = %q, want the plan closed", body)
 	}
 	if left, _ := rt.Instances(t.Context()); len(left) != 0 {
@@ -729,7 +748,7 @@ func TestForcedConfirmClosesAnAgentStillBusy(t *testing.T) {
 	probeOf(c).State = revier.AgentState{Harness: "claude", Status: revier.StatusWorking, Activity: "editing"}
 	m, cmd := press(m, "enter")
 	m = run(m, cmd)
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shutdown complete: closed 1. It is safe to leave.") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shutdown complete: closed 1 target. It is safe to leave.") {
 		t.Errorf("rows = %q, want the plan closed", body)
 	}
 	if left, _ := rt.Instances(t.Context()); len(left) != 0 {

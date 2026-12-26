@@ -298,13 +298,32 @@ func TestTheNameStepsHintsKeepTheirLastWord(t *testing.T) {
 			t.Errorf("line %q holds one word alone", line)
 		}
 	}
+	silent, rt := agentSurface(t, "agent idle")
+	rt.SetInstancesErr(errors.New("no answer"))
+	silent.views = silent.core.Survey(t.Context(), silent.projects).Views
+	for found, sf := range map[string]surface{
+		"Surveying what is open now":  {},
+		"Nothing is open to save":     {settled: core.Settled{Surveyed: true}},
+		"What is open now is unknown": silent,
+	} {
+		sf.theme, sf.list = th, 80
+		text := ansi.Strip(sc.nameScreen(sf))
+		for line := range strings.Lines(text) {
+			if first := strings.TrimSpace(line)[:1]; first != strings.ToUpper(first) {
+				t.Errorf("line %q starts in lower case", line)
+			}
+		}
+		if !strings.Contains(text, found) || !strings.Contains(text, "A restore finds the session by its name too") {
+			t.Errorf("text = %q, want %q and the session named", text, found)
+		}
+	}
 }
 
 // The start dialog's title takes its short form where the long one would
 // lose the time at its end.
 func TestANarrowStartDialogTitleKeepsTheTime(t *testing.T) {
 	at := time.Date(2026, 12, 5, 16, 1, 0, 0, time.Local)
-	m := onTerminal(t, nil, t.TempDir(), 40, 10)
+	m := onTerminal(t, nil, t.TempDir(), 36, 10)
 	m.now = func() time.Time { return at }
 	m.screen, *m.resume = m.resume, resumeScreen{at: at, unclean: true}
 	if got := m.resume.when(m.surface()); got != "Ended without shutdown · 16:01" {
@@ -321,7 +340,7 @@ func TestANarrowStartDialogTitleKeepsTheTime(t *testing.T) {
 	m = onTerminal(t, nil, t.TempDir(), 120, 40)
 	m.now = func() time.Time { return at }
 	m.screen, *m.resume = m.resume, resumeScreen{at: at, unclean: true}
-	if got := m.resume.when(m.surface()); got != "revier ended without a shutdown; last changed 16:01." {
+	if got := m.resume.when(m.surface()); got != "What was open last changed at 16:01." {
 		t.Errorf("title = %q, want the long form where it fits", got)
 	}
 }

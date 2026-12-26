@@ -1303,6 +1303,30 @@ func TestAProjectIsUnknownOnlyWhileTheRuntimeIsSilent(t *testing.T) {
 	}
 }
 
+// What closed has its noun: targets, agents, one that the recheck did not find
+// included, and steps where one ends more agents.
+func TestWhatClosedIsCountedWithItsNoun(t *testing.T) {
+	ends := func(agents int) core.CloseResult {
+		return core.CloseResult{CloseStep: core.CloseStep{Panel: "1", Agents: make([]revier.AgentView, agents)}}
+	}
+	target := core.CloseResult{CloseStep: core.CloseStep{Target: "home", Agents: make([]revier.AgentView, 1)}}
+	open := target
+	open.Open = true
+	for want, closed := range map[string]core.Closed{
+		"1 agent closed":                 {ends(1)},
+		"2 agents closed":                {ends(1), ends(1)},
+		"2 steps closed":                 {ends(1), ends(2)},
+		"3 agents closed":                {ends(1), ends(0), ends(1)},
+		"2 targets closed":               {target, target},
+		"1 target closed · 1 still open": {target, open},
+		"nothing closed":                 nil,
+	} {
+		if got := closed.Summary(0); got != want {
+			t.Errorf("Summary = %q, want %q", got, want)
+		}
+	}
+}
+
 // A runtime whose core is away says so itself: that it does not answer would be said
 // of it twice.
 func TestRuntimeErrLeavesTheWordsToACoreThatIsAway(t *testing.T) {
