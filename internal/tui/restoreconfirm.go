@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/session"
 )
 
 // The restore confirm stands before a restore while anything is open here, or
@@ -130,13 +131,13 @@ func (r *restoreConfirm) name(sf surface) (name, rest string) {
 	rest = "?" + r.openNow(sf)
 	// The line has a space at its start, and ends a column short of the pane.
 	room := sf.list - 2 - lipgloss.Width(restoreAsks+rest)
-	return ellipsis(r.title(), max(room, minTitleName)), rest
+	return ellipsis(sessionTitle(r.session()), max(room, minTitleName)), rest
 }
 
-// title is the session's own name, else its id.
-func (r *restoreConfirm) title() string {
+// session is the one under the sessions screen's cursor.
+func (r *restoreConfirm) session() session.Session {
 	it, _ := r.sessions.list.SelectedItem().(sessionItem)
-	return sessionTitle(it.session)
+	return it.session
 }
 
 // openNow is how many projects are open now, as far as the last survey could
@@ -160,15 +161,21 @@ func (r *restoreConfirm) openNow(sf surface) string {
 	return said + "."
 }
 
-// body is the choices, the session's name where the question cut it and no pane
-// has it, and that nothing closes.
+// body is the choices, that nothing closes, and the session's name where the
+// question cut it and no pane has it. The name comes last: a short terminal cuts
+// it first.
 func (r *restoreConfirm) body(sf surface) bodyText {
 	th, w := sf.theme, sf.list
-	text := r.choices.draw(sf, "", []string{"Restore", "Cancel"}, r.row, -1) + "\n\n"
-	if name, _ := r.name(sf); sf.pane <= 0 && name != r.title() {
-		text += sayIn(th.ProjectName, r.title(), w) + "\n"
+	text := r.choices.draw(sf, "", []string{"Restore", "Cancel"}, r.row, -1) + "\n\n" +
+		sayIn(th.Meta, "Nothing closes: the projects open now that the session does not hold stay open.", w)
+	if name, _ := r.name(sf); sf.pane <= 0 && name != sessionTitle(r.session()) {
+		style := th.ProjectName
+		if r.session().Name == "" {
+			style = th.Path
+		}
+		text += "\n\n" + sayIn(style, sessionTitle(r.session()), w)
 	}
-	return bodyText{text: text + sayIn(th.Meta, "Nothing closes: the projects open now that the session does not hold stay open.", w)}
+	return bodyText{text: text}
 }
 
 // mouse is a click on a choice, which puts the cursor on it, and the second one

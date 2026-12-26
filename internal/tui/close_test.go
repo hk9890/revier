@@ -741,14 +741,8 @@ func TestDelSaysThatItWaitsForTheRuntime(t *testing.T) {
 		if f := footer(run(asked, cmd)); strings.Contains(f, "waiting for rt") {
 			t.Errorf("%s: footer = %q after the answer, want the wait gone", name, f)
 		}
-		// The close can still run, so a key takes the word away no more than the
-		// close: only what that key came to stands over it.
-		on, _ := press(asked, "down")
-		if f := footer(on); !strings.Contains(f, "project-01: waiting for rt") {
-			t.Errorf("%s: footer = %q after a key, want the wait still said", name, f)
-		}
-		if f := footer(on.WithErr(errors.New("boom"))); !strings.Contains(f, "boom") {
-			t.Errorf("%s: footer = %q, want the error of the key", name, f)
+		if f := footer(step(asked, "down")); strings.Contains(f, "waiting for rt") {
+			t.Errorf("%s: footer = %q after a key, want no wait for a question that will not come", name, f)
 		}
 	}
 }
@@ -825,5 +819,42 @@ func TestAPickDropsTheQuestionOfADelThatWaits(t *testing.T) {
 	m, _ = update(m, tui.Picked(core.PopupPick{Project: "project-00"}))
 	if bar := barLine(run(m, cmd)); strings.Contains(bar, "Close") {
 		t.Errorf("top line = %q, want no question over the pick", bar)
+	}
+}
+
+// The close of a target that holds no agent asks nothing, so it still runs once
+// the person went on. The footer says so in place of the keys, under what they did
+// since, and still says that a project before it was not closed.
+func TestTheWaitOfACloseThatStillRunsStaysUnderWhatCameSince(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	projects[1] = withNotes(projects[1])
+	rt.Add("notes:project-01", "kitty")
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m, project := press(m, "delete")
+	m, _ = press(m, "alt+t")
+	for range 5 {
+		if strings.Contains(paneCursor(m), "notes") {
+			break
+		}
+		m, _ = press(m, "down")
+	}
+	m, notes := press(m, "delete")
+	m, _ = press(m, "up")
+	if f := footer(m); !strings.Contains(f, "notes: waiting for rt and wm") {
+		t.Errorf("footer = %q after a key, want the close that still runs said", f)
+	}
+	if f := footer(m.WithErr(errors.New("boom"))); !strings.Contains(f, "boom") {
+		t.Errorf("footer = %q, want the error of the key", f)
+	}
+	if f := footer(silence(m, rt)); strings.Contains(f, "waiting for") {
+		t.Errorf("footer = %q, want the failed survey", f)
+	}
+	said := run(m, project)
+	if f := footer(said); !strings.Contains(f, "project-01: not closed, as you went on") {
+		t.Errorf("footer = %q, want the project that was not closed said", f)
+	}
+	said, runs := deliver(said, notes)
+	if run(said, runs); len(rt.Closed) != 1 {
+		t.Errorf("closed %v, want the notes alone", rt.Closed)
 	}
 }

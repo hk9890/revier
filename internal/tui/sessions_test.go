@@ -835,6 +835,10 @@ func TestANarrowRestoreConfirmHasACutNameWhole(t *testing.T) {
 				t.Errorf("at %d columns the confirm says %q under its choices, want %q there: %v", w, under, called, !got)
 			}
 			fits(t, m, w)
+			// A short terminal keeps the sentence and cuts the name.
+			if short := oneLine(resize(m, w, 10)); w == 60 && !strings.Contains(short, "does not hold stay open.") {
+				t.Errorf("at 60x10: %q, want it said that nothing closes", short)
+			}
 		}
 	}
 }

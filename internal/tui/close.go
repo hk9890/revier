@@ -136,7 +136,7 @@ func (m Model) planClose(asked closePlannedMsg) (tea.Model, tea.Cmd) {
 	}
 	c := m.core
 	asked.projects, asked.raises, asked.acts, asked.hosts = projects, m.raises, m.acts, m.closeHosts()
-	m.closeAsked = closeAsk{label: asked.label, hosts: asked.hosts, acts: m.acts}
+	m.closeAsked = closeAsk{label: asked.label, hosts: asked.hosts, acts: m.acts, runs: !whole && !drop && !asked.agent}
 	return m, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), hostWait)
 		defer cancel()
@@ -160,18 +160,22 @@ type closeAsk struct {
 	label string
 	hosts string
 	acts  int
+	runs  bool // it can ask nothing, and then runs whatever the person did since
 }
 
 // closeWaits is the footer's line while a close waits for its survey, and empty
-// with none that does. The close can still run once the person went on, so the
-// line stays, under what a later press came to.
+// with none that does.
 func (m Model) closeWaits() string {
-	later := m.closeAsked.acts != m.acts && (m.err != nil || m.said != "")
-	if m.closeAsked.label == "" || m.screen != nil || later {
+	if m.closeAsked.label == "" || m.screen != nil {
 		return ""
 	}
 	rest := ": waiting for " + m.closeAsked.hosts
-	return m.nameBeside(m.closeAsked.label, rest) + rest
+	return m.theme.NameDim.Render(" " + ellipsis(m.nameBeside(m.closeAsked.label, rest)+rest, m.help.Width()-1))
+}
+
+// closeIsLast reports a close that waits with nothing done since its press.
+func (m Model) closeIsLast() bool {
+	return m.closeAsked.label != "" && m.closeAsked.acts == m.acts
 }
 
 // closeHosts names the hosts a close waits for: its survey lists every host.
@@ -246,7 +250,7 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 	}
 	if msg.acts != m.acts && (msg.drop || len(msg.plan) > 0 && confirms(msg)) {
 		slog.Info("close: plan dropped", "project", msg.project, "target", msg.row.Target)
-		if m.said == "" && m.closeWaits() == "" {
+		if m.said == "" && !m.closeIsLast() {
 			kept := "closed"
 			if msg.drop {
 				kept = "deleted"

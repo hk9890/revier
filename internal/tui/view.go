@@ -550,8 +550,8 @@ func (m Model) footerPrompt() (string, bool) {
 	case m.confirm != "":
 		return m.deletePrompt(), true
 	}
-	if waits := m.closeWaits(); waits != "" {
-		return m.theme.NameDim.Render(" " + ellipsis(waits, m.help.Width()-1)), true
+	if waits := m.closeWaits(); waits != "" && m.closeIsLast() {
+		return waits, true
 	}
 	if asks := m.header().asks; asks != "" {
 		return asks, true
@@ -640,6 +640,9 @@ func (m Model) footer() string {
 			unit = "character"
 		}
 		return m.theme.NameDim.Render(fmt.Sprintf(" Copied %d %s.", m.copied, unit))
+	}
+	if waits := m.closeWaits(); waits != "" && m.closeAsked.runs {
+		return waits
 	}
 	if s := m.screen; s != nil {
 		return " " + m.keyLine(s.help(m.surface()))
