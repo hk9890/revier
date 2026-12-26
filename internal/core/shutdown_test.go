@@ -1239,3 +1239,39 @@ func TestClosePlanKeepsTheShellOfADeclaredTabThatIsNotTheOwnOne(t *testing.T) {
 		t.Error("ClosesTab = true, want false: the tab is declared")
 	}
 }
+
+// A project is unknown while nothing is seen to hold it and the runtime, which
+// holds its workspace, did not answer. A silent window host leaves its editor
+// alone unknown, and a project that a window holds is open.
+func TestAProjectIsUnknownOnlyWhileTheRuntimeIsSilent(t *testing.T) {
+	timeout := errors.New("timeout")
+	for name, tc := range map[string]struct {
+		runtime, window error
+		editor, want    bool
+	}{
+		"both answer":                     {},
+		"the window host alone is silent": {window: timeout},
+		"the runtime is silent":           {runtime: timeout, want: true},
+		"both are silent":                 {runtime: timeout, window: timeout, want: true},
+		"its editor holds it open":        {runtime: timeout, editor: true},
+	} {
+		rt, wm := hosttest.NewRuntime("rt"), hosttest.New("wm")
+		c := &core.Core{Runtime: rt, View: rt, Window: wm}
+		if tc.editor {
+			wm.Add("Code", "code-shop")
+		}
+		rt.SetInstancesErr(tc.runtime)
+		wm.SetInstancesErr(tc.window)
+		projects := hosttest.Prepare([]revier.Project{{Name: "shop", Path: "/shop", Targets: []revier.Target{
+			{Name: "home", Home: true, Runtime: &revier.Realization{Name: "shop", Launch: []string{"x"}, Match: revier.Match{Title: "^shop$"}}},
+			{Name: "editor", Window: &revier.Realization{Launch: []string{"code"}, Match: revier.Match{Class: "^code-shop$"}}},
+		}}})
+		r := c.Survey(t.Context(), projects)
+		if got := c.RuntimeUnknown(r.Views[0]); got != tc.want {
+			t.Errorf("%s: RuntimeUnknown = %v, want %v", name, got, tc.want)
+		}
+		if got := r.Views[0].Targets[1].Unknown != ""; got != (tc.window != nil) {
+			t.Errorf("%s: the editor is unknown = %v, want %v", name, got, tc.window != nil)
+		}
+	}
+}

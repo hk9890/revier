@@ -78,6 +78,10 @@ func (m *Model) syncBody() {
 	m.bodyUnder, h = m.underRows(n*itemHeight, h)
 	m.body.SetHeight(max(h/itemHeight, 1) * itemHeight)
 	m.body.SetContent(l.View())
+	if back := m.agents.back; l == &m.agents.list && back != nil {
+		m.agents.back = nil
+		m.body.SetYOffset(back.offset)
+	}
 	// Each list places itself around a row it chose. A dialog's rows
 	// standing over a list are neither placed nor allowed to spend its
 	// placement.

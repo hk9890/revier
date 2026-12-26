@@ -11,6 +11,7 @@ import (
 
 	"github.com/hk9890/revier/internal/build"
 	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/theme"
@@ -1061,5 +1062,55 @@ func TestASlowSecondClickOnTheBarRunsItsButton(t *testing.T) {
 	m = clickAt(m, column(barLine(m), "shut down"), mr)
 	if s := screen(m); !strings.Contains(s, "Shut down every project?") {
 		t.Errorf("screen after the second click:\n%s\nwant the shutdown's confirm", s)
+	}
+}
+
+// On a narrow terminal each page of the bar puts other buttons under the
+// pointer, and a button of a later page sets the bar back to its first: the
+// second click of a double click still runs nothing. The fold button alone
+// takes fast clicks, and turns a page with each.
+func TestADoubleClickRunsOneButtonOnEveryPageOfTheBar(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	probeOf(c).State.Status = revier.StatusIdle
+	builtin := core.PrepareProject(revier.Project{Name: config.Assistant, Path: "/a", Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{Name: string(config.Assistant), Launch: []string{"x"}, Match: revier.Match{Title: "^assistant$"}}}}})
+	narrow := func() (tui.Model, *time.Time) {
+		return clocked(resize(refreshed(t, c, projects, emptyState(t)).WithAssistant(builtin), 60, 30))
+	}
+	first, _ := narrow()
+	mr, _ := margins(first)
+	fold := column(barLine(first), "≡")
+	if fold < 0 {
+		t.Fatalf("bar = %q, want the fold button", barLine(first))
+	}
+	tried := 0
+	turned, now := narrow()
+	for page := 0; page == 0 || barLine(turned) != barLine(first); page++ {
+		for _, button := range strings.Split(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(barLine(turned)), "≡")), "·") {
+			name := strings.Fields(strings.TrimPrefix(strings.TrimSpace(button), "alt+"))[0]
+			m, now := narrow()
+			for range page {
+				m = clickAt(m, fold, mr)
+				*now = now.Add(time.Second)
+			}
+			x := column(barLine(m), name)
+			once, _ := clickCell(m, x, mr)
+			*now = now.Add(100 * time.Millisecond)
+			twice, cmd := clickCell(once, x, mr)
+			*now = now.Add(100 * time.Millisecond)
+			thrice, again := clickCell(twice, x, mr)
+			if screen(twice) != screen(once) || screen(thrice) != screen(once) || cmd != nil || again != nil {
+				t.Errorf("page %d, %s: after a fast second and third click:\n%s\nwant what the first left:\n%s", page+1, name, screen(thrice), screen(once))
+			}
+			tried++
+		}
+		*now = now.Add(100 * time.Millisecond)
+		was := barLine(turned)
+		if turned = clickAt(turned, fold, mr); barLine(turned) == was {
+			t.Fatalf("bar = %q after a fast click on the fold button, want the next page", was)
+		}
+	}
+	if tried != 8 {
+		t.Errorf("tried %d buttons, want all 8", tried)
 	}
 }

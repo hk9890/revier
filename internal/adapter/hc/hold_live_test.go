@@ -237,7 +237,7 @@ func TestAWindowWaitsForTheNextCoreAndStartsNone(t *testing.T) {
 	ref, panel := echoing(t, h)
 	typed, shown, ended := viewWindow(t, h, ref, panel)
 	answers(t, typed, shown, "before")
-	stop(h)
+	stopUnheard(t, h)
 	testenv.Eventually(t, "the window says why it waits", func() bool {
 		return strings.Contains(shown.String(), "attaches again once hc answers")
 	})
@@ -281,7 +281,7 @@ func TestAKeyThatSendsASignalClosesNoWaitingWindow(t *testing.T) {
 	ref, panel := echoing(t, h)
 	typed, shown, ended := viewWindow(t, h, ref, panel)
 	answers(t, typed, shown, "before")
-	stop(h)
+	stopUnheard(t, h)
 	testenv.Eventually(t, "the window says why it waits", func() bool {
 		return strings.Contains(shown.String(), "attaches again once hc answers")
 	})
@@ -291,10 +291,32 @@ func TestAKeyThatSendsASignalClosesNoWaitingWindow(t *testing.T) {
 		}
 		stillOpen(t, shown, ended)
 	}
-	if _, err := io.WriteString(typed, "\r"); err != nil {
+	// The window takes an Enter alone. On a busy machine it can read this one
+	// together with the key before it, as a pasted text, so Enter is typed until
+	// the window ends.
+	testenv.Eventually(t, "Enter closes the window", func() bool {
+		_, _ = io.WriteString(typed, "\r")
+		select {
+		case <-ended:
+			return true
+		case <-time.After(500 * time.Millisecond):
+			return false
+		}
+	})
+}
+
+// stopUnheard stops the core with its socket moved away first, so no window
+// reaches it as it stops: a stopping core says that each terminal ended until it
+// has synced its state to the disk. A window that asks before that ends, as it
+// should, and a slow disk gives it the time to, where the test needs a window
+// that waits for a core.
+func stopUnheard(t *testing.T, h *hc.Host) {
+	t.Helper()
+	away := h.Socket + ".away"
+	if err := os.Rename(h.Socket, away); err != nil {
 		t.Fatal(err)
 	}
-	ends(t, shown, ended)
+	stop(&hc.Host{Socket: away})
 }
 
 // attachOn is the pid of the hc attach on the test's own core: the user's hc
