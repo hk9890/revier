@@ -109,22 +109,21 @@ func (p *pauseScreen) offered(sf surface) bool {
 }
 
 // key is every press on the confirm. While the pause runs none is taken but a
-// quit, which the root holds back (quitOnceDone). The page keys scroll a body
-// longer than the screen, as the plan under the choices is on a terminal with
-// no pane.
+// quit, which the root holds back (quitOnceDone), and the ones that scroll. The
+// page keys scroll a body longer than the screen, as the plan under the choices
+// is on a terminal with no pane.
 func (p *pauseScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	res := outcome{err: sf.err}
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
-	case p.asking:
-	case key.Matches(msg, sf.keys.Back):
+	case !p.asking && key.Matches(msg, sf.keys.Back):
 		res.then = goes{to: p.back}
-	case key.Matches(msg, sf.keys.Up) && p.offered(sf):
+	case !p.asking && key.Matches(msg, sf.keys.Up) && p.offered(sf):
 		p.row = max(p.row-1, 0)
-	case key.Matches(msg, sf.keys.Down):
+	case !p.asking && key.Matches(msg, sf.keys.Down):
 		p.row = min(p.row+1, pauseCancelRow)
-	case key.Matches(msg, sf.keys.Enter):
+	case !p.asking && key.Matches(msg, sf.keys.Enter):
 		return p.enter(sf)
 	default:
 		res.scroll, _ = sf.keys.move(msg, func(int) int { return sf.page })
@@ -225,7 +224,7 @@ func (p *pauseScreen) header(sf surface) header {
 // the body, and scrolls as the help does: a survey arriving under the reader
 // must not move it.
 func (p *pauseScreen) body(sf surface) bodyText {
-	return bodyText{text: p.choices(sf), offset: sf.offset}
+	return bodyText{text: p.choices(sf), offset: sf.offset, more: true}
 }
 
 // mouse is the wheel, which scrolls the body, and a click on a choice, which
@@ -374,11 +373,14 @@ func agentName(r core.PauseRow) string {
 	return strings.TrimPrefix(r.Address, string(r.Project)+":")
 }
 
-// help is the confirm's footer. While the pause runs only a quit is
-// taken. The page keys are offered only while the body is longer than the
-// screen.
+// help is the confirm's footer. While the pause runs only a quit and the page
+// keys are taken. The page keys are offered only while the body is longer than
+// the screen.
 func (p *pauseScreen) help(sf surface) []key.Binding {
 	if p.asking {
+		if sf.scrolls {
+			return []key.Binding{helpKey("pgup/pgdown", "scroll"), sf.keys.Quit}
+		}
 		return []key.Binding{sf.keys.Quit}
 	}
 	enter := "pause"

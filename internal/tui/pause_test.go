@@ -300,8 +300,9 @@ func TestANarrowPauseConfirmScrolls(t *testing.T) {
 	m, _ := pauseWorld(t, "agent idle", "agent idle", "agent idle", "agent idle", "agent idle", "agent idle")
 	m, _ = press(resize(m, 80, 14), "alt+p")
 	top := strings.Join(rows(m), "\n")
-	if !strings.Contains(top, "Cancel") || !strings.Contains(footer(m), "pgup/pgdown") {
-		t.Fatalf("rows = %q, footer = %q; want the choices on top and the page keys offered", top, footer(m))
+	more := theme.Default().Glyphs.More + " more"
+	if !strings.Contains(top, "Cancel") || !strings.HasSuffix(strings.TrimSpace(strings.TrimSuffix(top, footer(m))), more) || !strings.Contains(footer(m), "pgup/pgdown") {
+		t.Fatalf("rows = %q, footer = %q; want the choices on top, %q on the last line and the page keys offered", top, footer(m), more)
 	}
 	if got := strings.Join(rows(wheel(m, 2, tea.MouseWheelDown)), "\n"); got == top {
 		t.Errorf("rows = %q after the wheel, want them scrolled", got)
@@ -310,6 +311,32 @@ func TestANarrowPauseConfirmScrolls(t *testing.T) {
 	if got := strings.Join(rows(m), "\n"); got == top {
 		t.Errorf("rows = %q after pgdown, want them scrolled", got)
 	}
+	for range 5 {
+		m, _ = press(m, "pgdown")
+	}
+	if got := strings.Join(rows(m), "\n"); strings.Contains(got, more) || !strings.Contains(got, lastWords(core.StopPrompt)) {
+		t.Errorf("rows = %q at the end, want the end of the message and no %q", got, more)
+	}
+	if got := strings.Join(rows(resize(m, 80, 40)), "\n"); strings.Contains(got, more) {
+		t.Errorf("rows = %q on a tall terminal, want no %q", got, more)
+	}
+
+	// The plan stays while the pause runs, and scrolls too.
+	m, asks := press(resize(m, 80, 14), "enter")
+	if asks == nil || !strings.Contains(footer(m), "pgup/pgdown") {
+		t.Fatalf("footer = %q while the pause runs, want the page keys", footer(m))
+	}
+	at := strings.Join(rows(m), "\n")
+	if m, _ = press(m, "pgup"); strings.Join(rows(m), "\n") == at {
+		t.Errorf("rows = %q after pgup while the pause runs, want them scrolled", at)
+	}
+}
+
+// lastWords is the last two words of text, which a wrapped line keeps together
+// often enough for a test of the text's end.
+func lastWords(text string) string {
+	words := strings.Fields(text)
+	return words[len(words)-1]
 }
 
 // While the runtime does not answer, which agents run is not known: the
