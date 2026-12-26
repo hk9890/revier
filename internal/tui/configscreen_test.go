@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
 )
@@ -380,5 +383,359 @@ func TestEnterOnAnUntouchedSettingKeepsWhatConfigTomlHolds(t *testing.T) {
 		if f := footer(m); strings.Contains(f, "enter save") {
 			t.Errorf("footer = %q, want the field of %s closed", f, row)
 		}
+	}
+}
+
+// A key that the desktop has no name for is refused in the footer, and nothing
+// is written: the trigger key, a shared target's and a project target's.
+func TestAMisspelledKeyIsRefusedAndNotWritten(t *testing.T) {
+	for _, tc := range []struct {
+		screen, row string
+		down        int // the rows from the first of the form to its key
+		typed, word string
+	}{
+		{"alt+c", "Trigger key", 0, "alt-spcae", "spcae"},
+		{"alt+c", "editor", 1, "ctrl-shift-nope", "nope"},
+		{"alt+e", "editor", 1, "ctrl-shift-nope", "nope"},
+	} {
+		m, file, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+		m = resize(m, 200, 60)
+		m, _ = press(m, tc.screen)
+		m, _ = press(configOn(t, m, tc.row), "enter")
+		m, _ = press(typeInto(clearField(downs(m, tc.down)), tc.typed), "enter")
+		if f := footer(m); !strings.Contains(f, fmt.Sprintf("%q is no key name", tc.word)) {
+			t.Errorf("footer = %q after %s on the row %s, want %q refused", f, tc.typed, tc.row, tc.word)
+		}
+		root := filepath.Dir(filepath.Dir(file))
+		if got := fileText(t, config.File(root)) + fileText(t, file); strings.Contains(got, tc.word) {
+			t.Errorf("the files hold %q:\n%s", tc.word, got)
+		}
+	}
+}
+
+// The rows of [ui] are read again with the files, so a value chosen there is
+// the one after what the file holds now, and Enter twice on the trigger key
+// writes nothing over a change made elsewhere.
+func TestTheConfigScreenReadsTheUISettingsAgainAtTheFocus(t *testing.T) {
+	const text = "[ui]\ntheme = \"%s\"\nglyphs = \"%s\"\ntrigger_key = \"%s\"\n"
+	root := configRoot(t, fmt.Sprintf(text, "catppuccin-mocha", "nerd", "alt-x"))
+	_, _, c, projects := world(t, 1)
+	cfg, err := config.Read(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := resize(tui.NewWithoutWaits(c, projects, emptyState(t), root, cfg, time.Second, theme.Default(), ""), 120, 20)
+
+	m, _ = press(m, "alt+c")
+	now := fmt.Sprintf(text, "catppuccin-latte", "ascii", "alt-r")
+	m = rewritten(t, m, root, now)
+	for _, want := range []string{"catppuccin-latte", "ascii", "alt-r"} {
+		if !strings.Contains(screen(m), want) {
+			t.Errorf("config screen does not show %q, which config.toml holds now:\n%s", want, screen(m))
+		}
+	}
+	m = configOn(t, m, "Trigger key")
+	m, _ = press(m, "enter")
+	m, _ = press(m, "enter")
+	if got := fileText(t, config.File(root)); got != now {
+		t.Errorf("config.toml = %q after Enter twice, want it as it was", got)
+	}
+	m = configOn(t, m, "Trigger key")
+	m, _ = press(m, "up")
+	press(m, "right")
+	if got, want := fileText(t, config.File(root)), fmt.Sprintf(text, "catppuccin-latte", "nerd", "alt-r"); got != want {
+		t.Errorf("config.toml = %q after the next glyph set, want %q", got, want)
+	}
+}
+
+// config.toml can change while the screen keeps the focus. A step on one row
+// of [ui] leaves the other rows at what the file holds.
+func TestAStepOnOneSettingShowsTheOthersAsTheFileHoldsThem(t *testing.T) {
+	root := configRoot(t, "[ui]\nglyphs = \"nerd\"\n")
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
+	m, _ = press(m, "alt+c")
+	if err := os.WriteFile(config.File(root), []byte("[ui]\nglyphs = \"ascii\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = press(m, "right")
+	if !strings.Contains(screen(m), "ascii") {
+		t.Errorf("config screen does not show the glyph set of the file it wrote:\n%s", screen(m))
+	}
+}
+
+// The line under the title names the file that a change of the cursor's row is
+// written to: tags.md for a tag, also while its description is typed, and
+// config.toml for every other row.
+func TestTheConfigScreenNamesTheFileItWrites(t *testing.T) {
+	m, _ := taggedWorld(t, "")
+	m, _ = press(m, "alt+c")
+	names := func(m tui.Model, want string) {
+		t.Helper()
+		if l := lines(m)[2]; !strings.Contains(l, "/"+want+" as it changes") {
+			t.Errorf("line = %q on the row %q, want it to name %s", l, selectedRow(t, m), want)
+		}
+	}
+	names(m, "config.toml")
+	for _, row := range []string{"editor", "Filter"} {
+		m = configOn(t, m, row)
+		names(m, "config.toml")
+	}
+	for _, row := range []string{"Who the work is for.", "For the employer."} {
+		m = configOn(t, m, row)
+		names(m, "tags.md")
+	}
+	m, _ = press(m, "enter")
+	names(m, "tags.md")
+}
+
+// taggedLong is a project with tag values that share their start, over a
+// config screen.
+func taggedLong(t *testing.T, w, h int) tui.Model {
+	t.Helper()
+	m, _, _ := projectSurface(t, "path = \"/tmp/demo\"\n[tags]\nteam = \"platform-and-reliability\"\nunit = \"platform-and-security\"\n", hosttest.NewRuntime("rt"))
+	m, _ = press(resize(m, w, h), "alt+c")
+	return m
+}
+
+// The label column of the Tags section is as wide as its widest label, up to a
+// third of the line: the name of the tag a row describes is read there and
+// nowhere else. What stands after it starts in one column, typed or not.
+func TestTheConfigScreenShowsALongTagValueWhole(t *testing.T) {
+	m := taggedLong(t, 120, 40)
+	for _, want := range []string{"platform-and-reliability", "platform-and-security"} {
+		if !strings.Contains(screen(m), "  "+want+" ") {
+			t.Errorf("config screen cuts %s at 120 columns:\n%s", want, screen(m))
+		}
+	}
+	m = configOn(t, m, "platform-and-reliability")
+	m, _ = press(m, "enter")
+	m = typeInto(m, "Keeps it up.")
+	_, section, _ := strings.Cut(screen(m), " Tags ")
+	var starts []int
+	for _, l := range strings.Split(section, "\n") {
+		if at := max(column(l, "none  "), column(l, "Keeps it up.")); at >= 0 {
+			starts = append(starts, at)
+		}
+	}
+	if len(starts) != 5 || slices.Min(starts) != slices.Max(starts) {
+		t.Errorf("the values of the Tags section start in columns %v, want one:\n%s", starts, screen(m))
+	}
+	if row := selectedRow(t, m); !strings.HasSuffix(row, "Keeps it up.  1 project") {
+		t.Errorf("row = %q, want the count after the text typed", row)
+	}
+}
+
+// On a narrow line the label is cut with a mark, so that two values stay apart,
+// and the count stays.
+func TestTheConfigScreenCutsATagValueOnANarrowLine(t *testing.T) {
+	m := taggedLong(t, 60, 30)
+	fits(t, m, 60)
+	seen := map[string]bool{}
+	for _, l := range lines(m) {
+		if strings.Contains(l, "…") && strings.Contains(l, "none  1 project") {
+			seen[strings.Fields(l)[0]] = true
+		}
+	}
+	if len(seen) != 2 {
+		t.Errorf("the two cut values read %v, want them apart, each with its count:\n%s", seen, screen(m))
+	}
+}
+
+// An arrow beside a value is a button: each click steps the way it points, a
+// fast second one too, and both arrows stay where they are when the value under
+// them gets longer. A double click beside them is Enter still.
+func TestAClickOnAnArrowStepsTheSetting(t *testing.T) {
+	root := configRoot(t, "[ui]\ntheme = \"catppuccin-macchiato\"\nglyphs = \"nerd\"\n")
+	_, _, c, projects := world(t, 1)
+	cfg, err := config.Read(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, now := clocked(resize(tui.NewWithoutWaits(c, projects, emptyState(t), root, cfg, time.Second, theme.Default(), ""), 120, 30))
+	m, _ = press(m, "alt+c")
+	click := func(row, text string, beside int) {
+		t.Helper()
+		_, y := cellOf(t, m, row)
+		m = clickAt(m, column(lineOf(m, row), text)+beside, y)
+	}
+	holds := func(why, theme, glyphs string) {
+		t.Helper()
+		if got, want := fileText(t, config.File(root)), fmt.Sprintf("[ui]\ntheme = %q\nglyphs = %q\n", theme, glyphs); got != want {
+			t.Errorf("config.toml = %q after %s, want %q", got, why, want)
+		}
+	}
+	wait := func() { *now = now.Add(time.Second) }
+
+	click("Theme", "›", 0)
+	holds("a click on ›", "catppuccin-mocha", "nerd")
+	wait()
+	click("Theme", "‹", 0)
+	holds("a click on ‹", "catppuccin-macchiato", "nerd")
+	wait()
+	click("Theme", "‹", 0)
+	click("Theme", "‹", 0)
+	holds("a double click on ‹", "catppuccin-frappe", "nerd")
+	wait()
+	x, y := cellOf(t, m, "›")
+	m = clickAt(m, x, y)
+	m = clickAt(m, x, y)
+	m = clickAt(m, x, y)
+	holds("three clicks on one cell of ›", "catppuccin-mocha", "nerd")
+	click("Glyphs", "‹", 0)
+	holds("a click on ‹ of Glyphs", "catppuccin-mocha", "ascii")
+	click("Glyphs", "›", 0)
+	holds("a fast click on › after ‹", "catppuccin-mocha", "nerd")
+	click("Glyphs", "nerd", 0)
+	holds("a fast click on the value after an arrow", "catppuccin-mocha", "nerd")
+	wait()
+	click("Theme", "Theme", 0)
+	holds("a click on the label", "catppuccin-mocha", "nerd")
+	click("Theme", "Theme", 0)
+	holds("a double click on the label", "catppuccin-frappe", "nerd")
+	wait()
+	click("Theme", "›", 3)
+	holds("a click right of ›", "catppuccin-frappe", "nerd")
+}
+
+// lineOf is the first line of the surface that holds text.
+func lineOf(m tui.Model, text string) string {
+	for _, l := range lines(m) {
+		if strings.Contains(l, text) {
+			return l
+		}
+	}
+	return ""
+}
+
+// The field of a description stays on its tag when the files are read again
+// with more rows over it, and with the tag gone or tags.md broken: the text is
+// written to the tag the row shows, or to none.
+func TestTheDescriptionFieldStaysOnItsTag(t *testing.T) {
+	m, root := taggedWorld(t, "")
+	m, _ = press(m, "alt+c")
+	m, _ = press(configOn(t, m, "  rust"), "enter")
+	m = typeInto(m, "MINE")
+	holds := func(why, label string) {
+		t.Helper()
+		if row := selectedRow(t, m); !strings.Contains(row, "MINE") || !strings.Contains(row, label) {
+			t.Fatalf("row = %q %s, want the field on rust:\n%s", row, why, screen(m))
+		}
+	}
+	added := strings.Replace(taggedDoc, "---\n", firstTag, 1)
+	m = docWritten(t, m, root, added)
+	holds("with a key added over it", "rust")
+	m = rewritten(t, m, root, notesTarget+sharedTargets)
+	holds("with a target added over it", "rust")
+	m = docWritten(t, m, root, "---\ntype: [\n---\n")
+	holds("with tags.md broken", "lang=rust")
+	m, _ = press(m, "enter")
+	if f := footer(m); !strings.Contains(f, "tags.md") {
+		t.Errorf("footer = %q, want the broken tags.md named", f)
+	}
+	m = docWritten(t, m, root, added)
+	holds("with tags.md mended", "rust")
+
+	beta := filepath.Join(config.ProjectsDir(root), "beta.toml")
+	was := fileText(t, beta)
+	if err := os.WriteFile(beta, []byte(strings.Replace(was, "rust", "zig", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m = docWritten(t, m, root, added)
+	holds("with the tag gone", "lang=rust")
+	m, _ = press(m, "enter")
+	if f := footer(m); !strings.Contains(f, "lang=rust is gone") {
+		t.Errorf("footer = %q, want it to say the tag is gone", f)
+	}
+	if got := fileText(t, config.TagDocFile(root)); got != added {
+		t.Errorf("tags.md =\n%s\nwant it untouched", got)
+	}
+	gone, _ := press(m, "esc")
+	if row := selectedRow(t, gone); strings.Contains(row, "MINE") {
+		t.Errorf("row = %q after Esc, want the cursor on a row that is left", row)
+	}
+}
+
+// The text typed for a tag that has moved is written to that tag.
+func TestTheDescriptionIsWrittenToItsTagAfterAReload(t *testing.T) {
+	m, root := taggedWorld(t, "")
+	m, _ = press(m, "alt+c")
+	m, _ = press(configOn(t, m, "For the employer."), "enter")
+	m = typeInto(clearField(m), "MINE")
+	m = docWritten(t, m, root, strings.Replace(taggedDoc, "---\n", firstTag, 1))
+	m, _ = press(m, "enter")
+	if row := selectedRow(t, m); !strings.Contains(row, "work") || !strings.Contains(row, "MINE") {
+		t.Errorf("row = %q, want work with its new description", row)
+	}
+	if got := fileText(t, config.TagDocFile(root)); !strings.Contains(got, "work: MINE") {
+		t.Errorf("tags.md =\n%s\nwant work described", got)
+	}
+}
+
+// With no field open the cursor stays on its row too, whatever the files read
+// again put over it or take away.
+func TestTheConfigCursorStaysOnItsRow(t *testing.T) {
+	without := strings.Replace(sharedTargets, editorTarget, "", 1)
+	changed := strings.Replace(sharedTargets, `"idea", `, `"zed", `, 1)
+	for _, tc := range []struct{ on, config, row string }{
+		{"For the employer.", notesTarget + sharedTargets, "For the employer."},
+		{"  rust", without, "  rust"},
+		{"Filter", notesTarget + sharedTargets, "Filter"},
+		{"add a target", notesTarget + sharedTargets, "add a target"},
+		{"editor", notesTarget + sharedTargets, "editor"},
+		{"editor", notesTarget + changed, "editor"},
+		{"editor", without, "agent"},
+		{"Trigger key", notesTarget + sharedTargets, "Trigger key"},
+	} {
+		m, root := taggedWorld(t, "")
+		m, _ = press(m, "alt+c")
+		m = configOn(t, m, tc.on)
+		m = rewritten(t, m, root, tc.config)
+		if row := selectedRow(t, m); !strings.Contains(row, tc.row) {
+			t.Errorf("cursor on %q after a reload from the row %q, want %q", row, tc.on, tc.row)
+		}
+	}
+	m, root := taggedWorld(t, "")
+	m, _ = press(m, "alt+c")
+	m = configOn(t, m, "  rust")
+	m = docWritten(t, m, root, "---\ntype: [\n---\n")
+	if row := selectedRow(t, m); !strings.Contains(row, "Filter") {
+		t.Errorf("cursor on %q with tags.md broken, want the last row left", row)
+	}
+}
+
+// A description written once tags.md is mended leaves the cursor on its tag, for
+// which the screen had no row while the file was broken.
+func TestTheCursorStaysOnATagDescribedInAMendedFile(t *testing.T) {
+	m, root := taggedWorld(t, "")
+	m, _ = press(m, "alt+c")
+	m, _ = press(configOn(t, m, "  rust"), "enter")
+	m = typeInto(m, "MINE")
+	m = docWritten(t, m, root, "---\ntype: [\n---\n")
+	if err := os.WriteFile(config.TagDocFile(root), []byte(taggedDoc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = press(m, "enter")
+	if row := selectedRow(t, m); !strings.Contains(row, "rust") || !strings.Contains(row, "MINE") {
+		t.Errorf("cursor on %q, want it on rust with its description", row)
+	}
+}
+
+// The popup's switch button names the trigger key that config.toml holds after a
+// raise: revier setup install puts that one on the desktop, and the popup runs
+// on for days.
+func TestThePopupNamesTheTriggerKeyOfTheFile(t *testing.T) {
+	const text = "[ui]\ntrigger_key = \"super+%s\"\n"
+	root := configRoot(t, fmt.Sprintf(text, "space"))
+	_, _, c, projects := world(t, 1)
+	cfg, err := config.Read(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _ := clocked(tui.NewWithoutWaits(c, projects, emptyState(t), root, cfg, time.Second, theme.Default(), "").WithPopup().StaticCursors())
+	m = resize(survey(m), 140, 20)
+	m = rewritten(t, m, root, fmt.Sprintf(text, "j"))
+	if bar := barLine(m); !strings.Contains(bar, "agents super+j") {
+		t.Errorf("bar = %q, want the key of the file", bar)
 	}
 }

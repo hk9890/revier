@@ -154,7 +154,11 @@ func cmdSetup(ctx context.Context, a *app, args []string) error {
 	}
 	trigger, err := a.cfg.TriggerKey()
 	if err != nil {
-		return err
+		if sub != "uninstall" {
+			return err
+		}
+		// What revier wrote goes whatever the configuration asks for now.
+		trigger = core.Chord(a.cfg.UI.TriggerKey)
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, setupWait)
