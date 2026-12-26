@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -208,7 +210,7 @@ func TestAPaneRowFitsThePane(t *testing.T) {
 	}}, revier.Project{Name: "a-long-project-name"}, revier.AgentDetail{At: time.Now()}, time.Now())
 	for _, w := range []int{20, 42, 60} {
 		rows := []string{
-			m.detailRow(targetRow{target: revier.TargetView{Name: "a-long-target-name", Key: "ctrl+shift+alt+u"}}, w, false, false),
+			m.detailRow(targetRow{target: revier.TargetView{Name: "a-long-target-name", Key: "ctrl+shift+alt+u"}}, columnOf(nil, 0), w, false, false),
 			agentLines(m.spun(), long, nil, w, true, false, true, false),
 			agentLines(m.spun(), long, nil, w, true, false, true, true),
 		}
@@ -341,18 +343,31 @@ func TestWrapPathBreaksAfterASlash(t *testing.T) {
 	}
 }
 
-// A target's name cut to its column ends in a mark, so two names that share
-// their start do not read alike, and a cut name does not read as whole.
-func TestACutTargetNameEndsInAnEllipsis(t *testing.T) {
+// A target's name cut to its column keeps its end behind a mark, so two names
+// that share their start do not read alike, and a cut name does not read as
+// whole.
+func TestACutTargetNameKeepsItsEnd(t *testing.T) {
 	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, "", t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
 	row := func(name string) string {
-		return ansi.Strip(m.detailRow(targetRow{target: revier.TargetView{Name: revier.TargetName(name), Key: "ctrl+shift+j", Command: true}}, 60, true, false))
+		return ansi.Strip(m.detailRow(targetRow{target: revier.TargetView{Name: revier.TargetName(name), Key: "ctrl+shift+j", Command: true}}, columnOf(nil, 0), 60, true, false))
 	}
-	if got := row("deploy-staging"); !strings.Contains(got, "deploy-s… ") {
-		t.Errorf("row = %q, want the name cut to deploy-s…", got)
+	if got := row("deploy-staging"); !strings.Contains(got, "dep…aging ") {
+		t.Errorf("row = %q, want the name cut to dep…aging", got)
 	}
 	if got := row("tab"); strings.Contains(got, "…") {
 		t.Errorf("row = %q, want a name that fits whole", got)
+	}
+}
+
+// Two names that share their start and their end differ in the middle: the cut
+// that would draw them alike gives way to one that keeps the start.
+func TestNamesThatDifferInTheMiddleAreToldApart(t *testing.T) {
+	names := []string{"test-unit-watch", "test-e2e-watch"}
+	c := columnOf(names, detailNameWidth)
+	for i, want := range []string{"test-uni…", "test-e2e…"} {
+		if got := c.cell(names[i], lipgloss.NewStyle(), lipgloss.NewStyle()); got != want+" " {
+			t.Errorf("%s = %q, want %q", names[i], got, want)
+		}
 	}
 }
 
@@ -394,4 +409,87 @@ func TestALongProjectNameKeepsTheEditHint(t *testing.T) {
 	if got := ansi.Strip(m.nameButton("demo", w)); got != "Project  demo edit alt+e " {
 		t.Errorf("button = %q, want a short name whole", got)
 	}
+}
+
+// Target names that share their start are told apart wherever the row has
+// room: in the pane, and in the plans of a shutdown, a pause and a restore.
+// The states stand in one column, and a pane too narrow for the names keeps
+// the ends that tell them apart.
+func TestNamesThatShareTheirStartAreShownWhole(t *testing.T) {
+	names := []string{"documentation-site", "documentation-api"}
+	rt := hosttest.NewRuntime("rt")
+	c := &core.Core{Runtime: rt, View: rt, Ledger: &hosttest.FakeLedger{}, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}}
+	targets := []revier.Target{{Name: "home", Home: true, Runtime: &revier.Realization{Launch: []string{"x"}, Match: revier.Match{Title: "^home$"}}}}
+	saved := session.Project{Name: "demo"}
+	for i, name := range names {
+		rt.Add(name, "", revier.Panel{ID: revier.PanelID(fmt.Sprint(i + 1)), Kind: revier.PanelTool, Title: "agent idle", Command: []string{"agent"}})
+		targets = append(targets, revier.Target{Name: revier.TargetName(name), Key: "ctrl-alt-shift-f1" + fmt.Sprint(i),
+			Runtime: &revier.Realization{Launch: []string{"x"}, Match: revier.Match{Title: "^" + name + "$"}}})
+		saved.Targets = append(saved.Targets, session.Target{Name: revier.TargetName(name)})
+	}
+	projects := hosttest.Prepare([]revier.Project{{Name: "demo", Path: t.TempDir(), Targets: targets}})
+	report := c.Survey(t.Context(), projects)
+	th := theme.Default()
+
+	drawn := map[string]func(w int) string{
+		"pane": func(w int) string {
+			m := onTerminal(t, projects, t.TempDir(), 140, 40)
+			m.report, m.views, m.surveyed = report, report.Views, true
+			m.reload()
+			return m.facts(report.Views[0], w)
+		},
+		"shutdown plan": func(w int) string {
+			s := &shutdown{planned: true, plan: c.ShutdownPlan(report, "", core.ShutdownAll)}
+			return s.detail(surface{theme: th, spun: th, pane: w, rows: 40})
+		},
+		"pause plan": func(w int) string {
+			p := pauseScreen{rows: c.PausePlan(report, core.PauseScope{})}
+			return joinRows(p.blocks(th, w))
+		},
+		"restore plan": func(w int) string {
+			sf := surface{theme: th, spun: th, views: report.Views, projects: projects}
+			return joinRows(restoreSteps(sf, c.RestorePreview(session.Session{Projects: []session.Project{saved}}, report, projects), w, true))
+		},
+	}
+	for what, draw := range drawn {
+		t.Run(what, func(t *testing.T) {
+			wide := ansi.Strip(draw(64))
+			at := -1
+			for _, line := range strings.Split(wide, "\n") {
+				if !strings.Contains(line, "documentation-") {
+					continue
+				}
+				for _, state := range []string{" running", " idle"} {
+					if i := strings.Index(line, state); i >= 0 {
+						if at >= 0 && at != i {
+							t.Errorf("states in columns %d and %d:\n%s", at, i, wide)
+						}
+						at = i
+					}
+				}
+			}
+			for _, name := range names {
+				if !strings.Contains(wide, name) {
+					t.Errorf("%s is cut:\n%s", name, wide)
+				}
+			}
+			for _, line := range strings.Split(ansi.Strip(draw(36)), "\n") {
+				if lipgloss.Width(line) > 36 {
+					t.Errorf("at 36 columns, line %q is %d wide", line, lipgloss.Width(line))
+				}
+				if strings.Contains(line, "doc") && !strings.Contains(line, "ite") && !strings.Contains(line, "api") {
+					t.Errorf("at 36 columns, line %q lost the end that tells the names apart", line)
+				}
+			}
+		})
+	}
+}
+
+// joinRows is every block of a plan, whole.
+func joinRows(blocks []planBlock) string {
+	var b strings.Builder
+	for _, p := range blocks {
+		b.WriteString(p.rows)
+	}
+	return b.String()
 }
