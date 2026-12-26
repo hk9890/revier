@@ -167,28 +167,39 @@ func TestAClickUnderTheMachinesChoosesNone(t *testing.T) {
 	}
 }
 
-// The rows stand still as the cursor moves, so the second click of a double
-// click lands on the machine of the first, on a terminal with little room too.
+// The rows stand still as the cursor moves and as a machine answers late, so the
+// second click of a double click lands on the machine of the first, on a
+// terminal with little room too.
 func TestTheMachinesStandStillOverTheReason(t *testing.T) {
 	text := twoMachines
 	for _, host := range []string{"box1", "box2", "box3", "box4"} {
 		text += "\n[[machine]]\nhost = \"" + host + "\"\n"
 	}
-	m, _ := machinesWorld(t, text, "", map[string]versionAnswer{
-		"box4": {err: errors.New("box4: its host key is not the one this machine knows - run `ssh box4` and read what it says")},
-	})
-	m = step(step(resize(m, 60, 12), "alt+r"), "home")
-	rowOf := func(host string) int {
-		return slices.IndexFunc(lines(m), func(l string) bool { return strings.Contains(l, host+" ") })
+	long := errors.New("box: its host key is not the one this machine knows - run `ssh box` and read what it says")
+	m, _ := machinesWorld(t, text, "", map[string]versionAnswer{"farbox": {err: long}, "box4": {err: long}})
+	m, asks := press(resize(m, 60, 12), "alt+r")
+	m = step(m, "home")
+	shown := func() string {
+		var names []string
+		for _, l := range rows(m) {
+			if name := strings.Fields(strings.TrimLeft(l, " "+theme.Default().Glyphs.Cursor+theme.Default().Glyphs.Remote)); len(name) > 0 && slices.Contains([]string{"buildbox", "farbox", "box1", "box2", "box3", "box4"}, name[0]) {
+				names = append(names, name[0])
+			}
+		}
+		return strings.Join(names, " ")
 	}
-	at := map[string]int{}
-	for _, host := range []string{"buildbox", "farbox", "box1"} {
-		at[host] = rowOf(host)
+	before := shown()
+	if before == "" {
+		t.Fatalf("screen =\n%s\nwant rows", screen(m))
 	}
-	m = step(step(m, "down"), "down")
-	for host, was := range at {
-		if now := rowOf(host); now != was {
-			t.Errorf("%s moved from line %d to %d", host, was, now)
+	m = run(m, asks)
+	if got := shown(); got != before {
+		t.Errorf("rows are %q once the machines answered, want %q", got, before)
+	}
+	for range strings.Fields(before) {
+		m = step(m, "down")
+		if got := shown(); got != before {
+			t.Errorf("rows are %q with the cursor on %q, want %q", got, selectedRow(t, m), before)
 		}
 	}
 }

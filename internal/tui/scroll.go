@@ -75,10 +75,7 @@ func (m *Model) syncBody() {
 	// is the last line of a row at every terminal height: a row cut at the
 	// bottom shows a name with no path under it. bodyView gives the lines
 	// left over back as blank ones.
-	m.bodyUnder = m.underRows(n*itemHeight, h)
-	if m.bodyUnder != "" {
-		h = min(h-strings.Count(m.bodyUnder, "\n"), n*itemHeight)
-	}
+	m.bodyUnder, h = m.underRows(n*itemHeight, h)
 	m.body.SetHeight(max(h/itemHeight, 1) * itemHeight)
 	m.body.SetContent(l.View())
 	// Each list places itself around a row it chose. A dialog's rows
@@ -107,30 +104,35 @@ func (m *Model) syncBody() {
 	m.follow(top, itemHeight)
 }
 
-// underRows is the text the screen in view puts under its rows, for a body of h
-// lines whose rows take rows lines, each of its lines after a line break. The
-// rows keep half of the body where the two do not both fit, and the text is cut
-// with an ellipsis.
-func (m Model) underRows(rows, h int) string {
+// underLeast is the lines the text under a screen's rows has, where the body is
+// too short for it and all rows.
+const underLeast = 3
+
+// underRows is the text the screen in view puts under its rows, each of its lines
+// after a line break, and the lines the rows keep, for a body of h lines whose
+// rows take rows. What the rows keep does not depend on the text: they stand
+// still under a cursor that moves, and under the second click of a double click.
+// A text too long for the rest is cut with an ellipsis.
+func (m Model) underRows(rows, h int) (text string, keep int) {
 	s := m.shape()
 	if s.under == nil || m.paneWidth() > 0 {
-		return ""
+		return "", h
 	}
 	lines := s.under(m.surface())
-	if len(lines) == 0 {
-		return ""
+	if lines == nil {
+		return "", h
 	}
-	room := h - 1 - min(rows, max(h-1-len(lines), h/2))
-	if room < 1 {
-		return ""
-	}
-	if len(lines) > room {
-		if lines[room] != "" {
-			lines[room-1] = clipTo(lines[room-1], m.listWidth()-2) + "…"
+	keep = min(rows, max(h-1-underLeast, h/2))
+	if room := h - 1 - keep; len(lines) > room {
+		if room < 1 {
+			return "", keep
 		}
-		lines = lines[:room]
+		lines = append(lines[:room-1], clipTo(lines[room-1], m.listWidth()-2)+"…")
 	}
-	return "\n\n " + strings.Join(lines, "\n ")
+	if len(lines) == 0 {
+		return "", keep
+	}
+	return "\n\n " + strings.Join(lines, "\n "), keep
 }
 
 // bodyList is the list the body scrolls: the rows of the screen in view, and
