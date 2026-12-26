@@ -9,17 +9,21 @@ package hc_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/ledger"
 	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -170,6 +174,47 @@ func TestABindingDoesNotOutliveItsCore(t *testing.T) {
 	}
 	if !res.Launched {
 		t.Fatalf("go diff raised %q: the binding from the old core landed on another instance", res.Ref.Title)
+	}
+}
+
+// A restart of the core, as an update of hc makes, ends no program, so a wait on
+// it goes on: the core is away for a moment, and lists nothing then.
+func TestAWaitOutlastsARestartOfTheCore(t *testing.T) {
+	h, c := world(t), ctx(t)
+	probe := &hosttest.FakeProbe{Harness: "sleep", State: revier.AgentState{Status: revier.StatusWorking}}
+	cr := &core.Core{Runtime: h, Probes: []revier.AgentProbe{probe}, Poll: time.Millisecond}
+	p := core.PrepareProject(revier.Project{Name: "revier", Targets: []revier.Target{{Name: "home", Home: true, Runtime: &revier.Realization{
+		Name: "home", Launch: []string{"sleep", "60"}, Match: revier.Match{Title: "^home$"},
+	}}}})
+	if _, err := press(c, cr, p, "home"); err != nil {
+		t.Fatal(err)
+	}
+	a, err := cr.Agent(c, p, "home")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waiting, stopWaiting := context.WithCancel(c)
+	ended := make(chan error, 1)
+	go func() {
+		_, err := cr.Wait(waiting, a, []revier.Status{revier.StatusIdle})
+		ended <- err
+	}()
+	was, err := h.CorePID(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.CommandContext(c, hcPath(t), "server", "restart").CombinedOutput(); err != nil {
+		t.Fatalf("hc server restart: %v: %s", err, out)
+	}
+	testenv.Eventually(t, "another core answers", func() bool {
+		pid, err := h.CorePID(c)
+		return err == nil && pid != was
+	})
+	reads := probe.Reads()
+	testenv.Eventually(t, "the wait reads the agent on the new core", func() bool { return probe.Reads() > reads })
+	stopWaiting()
+	if err := <-ended; !errors.Is(err, context.Canceled) {
+		t.Errorf("Wait = %v, want it to last until it was cancelled", err)
 	}
 }
 

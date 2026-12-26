@@ -3,7 +3,9 @@ package programstatus_test
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/hk9890/revier/internal/adapter/programstatus"
@@ -329,6 +331,149 @@ type hangingView struct{ *hosttest.FakeView }
 func (v hangingView) KeptRecords(ctx context.Context) ([]revier.KeptRecords, error) {
 	<-ctx.Done()
 	return nil, ctx.Err()
+}
+
+// The time of a wait can run out while the view is asked what was seen: a done
+// record nobody could say was seen is no result then.
+func TestAWaitCutInTheQuestionToTheViewReadsNoRecord(t *testing.T) {
+	stopped := []revier.Status{revier.StatusIdle, revier.StatusDone}
+	named := []core.Addressed{{Project: demo()}}
+	for name, wait := range map[string]func(context.Context, *core.Core, []core.Agent) error{
+		"one": func(ctx context.Context, c *core.Core, agents []core.Agent) error {
+			_, err := c.Wait(ctx, agents[0], stopped)
+			return err
+		},
+		"several": func(ctx context.Context, c *core.Core, agents []core.Agent) error {
+			_, err := c.WaitAny(ctx, agents, stopped)
+			return err
+		},
+		"the lookup": func(ctx context.Context, c *core.Core, _ []core.Agent) error {
+			_, err := c.Agents(ctx, named)
+			return err
+		},
+	} {
+		rt := hosttest.NewRuntime("hc")
+		rt.Add("session:demo", "", agentPanel(panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "working", App: "codex"})))
+		c := newCore(rt, hangingView{hosttest.NewView("kitty")})
+		agents, err := c.Agents(t.Context(), named)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rt.Replace(agentPanel(panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "done", App: "codex"})))
+		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		defer cancel()
+		if err := wait(ctx, c, agents); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("%s: err = %v, want the deadline", name, err)
+		}
+	}
+}
+
+// An agent panel's command can run other programs before its harness, as a
+// wrapper that installs tools first: the shell between them is no agent that
+// exited.
+func TestAWaitOutlastsTheProgramsBeforeTheHarness(t *testing.T) {
+	shell := agentPanel(panel(revier.PanelShell, "sh"))
+	rt := hosttest.NewRuntime("hc")
+	c := newCore(rt, rt)
+	starts := func() {
+		listings := 0
+		rt.OnInstances = func() {
+			listings++
+			switch listings {
+			case 2:
+				rt.Replace(agentPanel(panel(revier.PanelTool, "mise")))
+			case 3:
+				rt.Replace(shell)
+			case 5:
+				rt.Replace(agentPanel(panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "working", App: "codex"})))
+			case 6:
+				rt.Replace(shell)
+			}
+		}
+	}
+	rt.Add("session:demo", "", shell)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	for name, tc := range map[string]struct {
+		until revier.Status
+		gone  bool
+	}{
+		"the harness starts":               {until: revier.StatusWorking},
+		"the harness starts and then ends": {until: revier.StatusBlocked, gone: true},
+	} {
+		rt.Replace(shell)
+		starts()
+		agents, err := c.Agents(ctx, []core.Addressed{{Project: demo(), Addr: "home:1"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.WaitAny(ctx, agents, []revier.Status{tc.until}); err != nil || agents[0].Gone != tc.gone || agents[0].State.Status != revier.StatusWorking {
+			t.Errorf("%s: WaitAny = %v with %+v; want gone %v, last working", name, err, agents, tc.gone)
+		}
+		rt.Replace(shell)
+		starts()
+		if agents, err = c.Agents(ctx, []core.Addressed{{Project: demo(), Addr: "home:1"}}); err != nil {
+			t.Fatal(err)
+		}
+		if state, err := c.Wait(ctx, agents[0], []revier.Status{tc.until}); errors.Is(err, core.ErrAgentGone) != tc.gone || state.Status != revier.StatusWorking {
+			t.Errorf("%s: Wait = %+v, %v; want gone %v, last working", name, state, err, tc.gone)
+		}
+	}
+}
+
+// waitFrom finds the agent in panel 1 with the first program in it, and waits
+// while the others follow, each a second after the one before. It says how long
+// the wait took.
+func waitFrom(t *testing.T, until revier.Status, first revier.Panel, then ...revier.Panel) (core.Agent, time.Duration) {
+	t.Helper()
+	rt := hosttest.NewRuntime("hc")
+	rt.Add("session:demo", "", first)
+	c := newCore(rt, rt)
+	agents, err := c.Agents(t.Context(), []core.Addressed{{Project: demo(), Addr: "home:1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	var fed sync.WaitGroup
+	defer fed.Wait()
+	fed.Go(func() {
+		for _, p := range then {
+			time.Sleep(time.Second)
+			rt.Replace(p)
+		}
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	if _, err := c.WaitAny(ctx, agents, []revier.Status{until}); err != nil {
+		t.Errorf("WaitAny = %v with %+v", err, agents)
+	}
+	return agents[0], time.Since(start).Round(time.Second)
+}
+
+// What runs in an agent panel before its harness is seen can be a wrapper's
+// tool, also where the wait finds it running already, or a harness that sends
+// no records. The shell after it is the end only once it stays.
+func TestAShellAfterAProgramThatSentNoRecordIsTheEndOnceItStays(t *testing.T) {
+	shell := agentPanel(panel(revier.PanelShell, "sh"))
+	tool := agentPanel(panel(revier.PanelTool, "mise"))
+	codex := agentPanel(panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "working", App: "codex"}))
+	for name, tc := range map[string]struct {
+		first revier.Panel
+		then  []revier.Panel
+		gone  bool
+		took  time.Duration
+	}{
+		"a tool runs at the lookup, then the harness": {tool, []revier.Panel{shell, codex}, false, 2 * time.Second},
+		"two tools, then the harness":                 {shell, []revier.Panel{tool, shell, tool, shell, codex}, false, 5 * time.Second},
+		"a harness with no records exits":             {tool, []revier.Panel{shell}, true, 11 * time.Second},
+		"one that started in the wait exits":          {shell, []revier.Panel{tool, shell}, true, 12 * time.Second},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			if a, took := waitFrom(t, revier.StatusWorking, tc.first, tc.then...); a.Gone != tc.gone || took != tc.took {
+				t.Errorf("%s: gone %v after %s with %+v; want gone %v after %s", name, a.Gone, took, a, tc.gone, tc.took)
+			}
+		})
+	}
 }
 
 // A view that hangs costs a survey a moment and the answer to what was seen,

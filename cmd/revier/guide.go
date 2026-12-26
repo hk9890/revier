@@ -32,7 +32,7 @@ revier open <name>. It also clones a missing checkout.
                                            the <agent> of the lines below
   revier agent wait <agent> --until stopped --timeout 60
   revier agent prompt <agent> -- '<one line>'
-  revier agent wait <agent> --until stopped --timeout <seconds>
+  revier agent wait <agent>.. --until stopped --timeout <seconds>
   revier agent read <agent>                or add --screen --lines 40
 Prompt an agent only when the user asked you to reach it. It knows nothing of
 your conversation: make the line complete, and put a long brief in a file.
@@ -40,6 +40,8 @@ wait prints the status it ended on:
   idle, done   at rest: read the answer
   error        the turn failed: read it, and tell the user
   blocked      it asks its user something: report that, and do not answer
+With several agents it ends on the first, and prints its address in front of
+the status. There, gone means that agent ended, and the others still run.
 An agent whose status in the list is unknown takes no prompt, and wait does not
 end on it: report it, and type nothing.
 Exit status 2 of wait is a timeout: the agent still works, or has not started.

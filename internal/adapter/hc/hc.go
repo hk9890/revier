@@ -334,7 +334,7 @@ func isInstanceID(s string) bool {
 // ref outlives a wipe of hc's state, which starts its addresses over.
 func (r ref) current(s *session) error {
 	if r.core != s.hello.Core.ID {
-		return fmt.Errorf("hc: instance %s/%s is gone; the core that answers now is %s", r.core, r.key, s.hello.Core.ID)
+		return fmt.Errorf("%w: hc: instance %s/%s is gone; the core that answers now is %s", revier.ErrPanelGone, r.core, r.key, s.hello.Core.ID)
 	}
 	return nil
 }
