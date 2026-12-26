@@ -29,10 +29,13 @@ import (
 // lift.
 const curtainLift = 1500 * time.Millisecond
 
-// curtainRaise is how long before that lift the surface is raised under the
-// curtains: long enough to survey and draw again, and short, as a key pressed
-// from then on is the surface's.
-const curtainRaise = 300 * time.Millisecond
+// curtainDrawWait bounds how much longer the curtains wait for the survey that
+// shows what a restore opened: a survey can hang. A test sets it.
+var curtainDrawWait = 2 * time.Second
+
+// curtainDraw is how long the terminal has to take what the surface drew, before
+// the raise and again before the lift.
+const curtainDraw = 100 * time.Millisecond
 
 // curtainOpenWait bounds the opening of the curtains: the walk waits for them,
 // and never longer than this. A test shortens it.
@@ -58,12 +61,14 @@ type curtainRun struct {
 	commands <-chan curtain.Command // the curtains' presses, set before opened closes; nil with no curtain
 	shade    sync.Mutex             // held over a hide or a show, so that the two never interleave
 
-	mu    sync.Mutex
-	srv   *curtain.Server // nil before the open, after one that failed, and once closed
-	state curtain.State
-	steps []stepKey // the step of each row, in the order of state.Rows
-	shown walk      // the walk's reports, for the line the curtain says
-	after tea.Cmd   // what runs once the curtains of a walk that ended are gone
+	mu      sync.Mutex
+	srv     *curtain.Server // nil before the open, after one that failed, and once closed
+	state   curtain.State
+	steps   []stepKey // the step of each row, in the order of state.Rows
+	shown   walk      // the walk's reports, for the line the curtain says
+	after   tea.Cmd   // what runs once the curtains of a walk that ended are gone
+	drawnAt time.Time
+	drawn   chan struct{} // closed once a survey that started at drawnAt or later is on the surface; nil for no wait
 }
 
 // newCurtain is the curtain run of a walk of that mode over those steps, or
@@ -229,13 +234,27 @@ func (r *curtainRun) up() bool {
 	return r.srv != nil
 }
 
+// coming reports curtains that are open or still opening, on a surface that
+// launches them.
+func (r *curtainRun) coming() bool {
+	if r == nil {
+		return false
+	}
+	select {
+	case <-r.opened:
+		return r.up()
+	default:
+		return true
+	}
+}
+
 // finish sends the walk's end. A walk that went well lifts the curtains a moment
 // later; any other brings a hidden curtain back for its summary, and the
 // curtains stay until the user closes them, every curtain has gone, or the
 // surface quits. after runs once they are gone. After a walk that went well it
-// is the raise of the surface, or nil, and comes under the curtains, just
-// before they lift: the window of a popup raised after them shows what it drew
-// before the walk until it draws again. With no curtain up, after runs at once.
+// is the raise of the surface, or nil, and comes before the lift, once the surface
+// drew what a restore opened (awaitSurvey): the window of a popup shows what it
+// drew last until it draws again. With no curtain up, after runs at once.
 func (r *curtainRun) finish(c *core.Core, end curtain.End, lift time.Duration, after tea.Cmd) tea.Cmd {
 	if !r.up() {
 		return after
@@ -249,16 +268,26 @@ func (r *curtainRun) finish(c *core.Core, end curtain.End, lift time.Duration, a
 		}
 	}
 	r.state.End, r.state.Line, r.after = &end, "", after
+	drawn := r.drawn
 	r.send()
 	r.mu.Unlock()
 	if end.OK {
-		early := min(curtainRaise, lift)
-		return tea.Tick(lift-early, func(time.Time) tea.Msg {
-			var raised tea.Msg
-			if raise := r.takeAfter(); raise != nil {
-				raised = raise()
+		return tea.Tick(lift, func(time.Time) tea.Msg {
+			if drawn != nil {
+				select {
+				case <-drawn:
+				case <-time.After(curtainDrawWait):
+				}
+				time.Sleep(curtainDraw)
 			}
-			time.Sleep(early)
+			r.mu.Lock()
+			raise := r.takeAfter()
+			r.mu.Unlock()
+			var raised tea.Msg
+			if raise != nil {
+				raised = raise()
+				time.Sleep(curtainDraw)
+			}
 			r.lift()
 			return raised
 		})
@@ -277,28 +306,55 @@ func (r *curtainRun) lift() tea.Cmd {
 		r.srv.Close()
 		r.srv = nil
 	}
+	return r.takeAfter()
+}
+
+// takeAfter is what runs after the curtains, taken so that no lift hands it back
+// again. No survey is waited for from then on. The caller holds mu.
+func (r *curtainRun) takeAfter() tea.Cmd {
 	after := r.after
-	r.after = nil
+	r.after, r.drawn = nil, nil
 	return after
 }
 
-// takeAfter is what runs after the curtains, taken so that no lift hands it
-// back again.
-func (r *curtainRun) takeAfter() tea.Cmd {
+// awaitSurvey has the end of a walk that went well wait for a survey that starts
+// from now on.
+func (r *curtainRun) awaitSurvey() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	after := r.after
-	r.after = nil
-	return after
+	r.drawnAt, r.drawn = time.Now(), make(chan struct{})
+}
+
+// awaits reports curtains that wait for a survey.
+func (r *curtainRun) awaits() bool {
+	if r == nil {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.drawn != nil
+}
+
+// surveyed says that a survey which started at asked is on the surface.
+func (r *curtainRun) surveyed(asked time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.drawn != nil && !asked.Before(r.drawnAt) {
+		close(r.drawn)
+		r.drawn = nil
+	}
+}
+
+// curtains are the curtains of the last shutdown and of the last restore.
+func (m Model) curtains() []*curtainRun {
+	return slices.DeleteFunc([]*curtainRun{m.shut.walk.curtain, m.sessions.walk.curtain}, func(r *curtainRun) bool { return r == nil })
 }
 
 // quit ends the curtains of both walks, so that no socket file outlives the
 // surface, and quits.
 func (m Model) quit() tea.Cmd {
-	for _, r := range []*curtainRun{m.shut.walk.curtain, m.sessions.walk.curtain} {
-		if r != nil {
-			r.lift()
-		}
+	for _, r := range m.curtains() {
+		r.lift()
 	}
 	return tea.Quit
 }

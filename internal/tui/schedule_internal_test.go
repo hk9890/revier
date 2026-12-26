@@ -269,3 +269,24 @@ func TestOnlyASurveySinceTheBlurTellsOfAHide(t *testing.T) {
 		t.Error("a survey from before the restore's end told of a hide")
 	}
 }
+
+// A survey owed to the end of a restore starts at once, or right after the one
+// that was out as the restore ended, also while the popup is hidden. The chain
+// rests again after it.
+func TestASurveyOwedRunsWhileHidden(t *testing.T) {
+	s := newSchedule(time.Second)
+	s.hide()
+	if s.owe() {
+		t.Error("a second survey started beside the one that is out")
+	}
+	after, again := s.surveyAnswered(false)
+	if after != 0 || !again || !s.ticked(s.chain, false) {
+		t.Errorf("after the survey that was out: wait %v, again %v; want the one owed at once", after, again)
+	}
+	if _, again = s.surveyAnswered(false); again {
+		t.Error("the chain goes on while hidden once nothing is owed")
+	}
+	if !s.owe() {
+		t.Error("with no survey out, the one owed did not start")
+	}
+}

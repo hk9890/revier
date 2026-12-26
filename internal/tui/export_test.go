@@ -110,6 +110,17 @@ const (
 	QuitAfterShutdown = quitAfterShutdown
 )
 
+// Walking reports a shutdown or a restore that runs.
+func (m Model) Walking() bool { return m.walking() }
+
+// CurtainDrawWait makes curtains wait at most wait for the raised surface to
+// draw, for the rest of the test.
+func CurtainDrawWait(t *testing.T, wait time.Duration) {
+	was := curtainDrawWait
+	curtainDrawWait = wait
+	t.Cleanup(func() { curtainDrawWait = was })
+}
+
 // ShortCurtainOpen makes a walk give up on its curtains after wait, for the
 // rest of the test.
 func ShortCurtainOpen(t *testing.T, wait time.Duration) {

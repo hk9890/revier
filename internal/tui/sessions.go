@@ -276,7 +276,15 @@ func (m Model) restored(msg restoredMsg) (tea.Model, tea.Cmd) {
 			break
 		}
 	}
-	return m, w.curtain.finish(m.core, restoreEnd(msg, w.cancelled), m.curtainLift, raiseSelf(m.core, m.popup))
+	end := restoreEnd(msg, w.cancelled)
+	var survey tea.Cmd
+	if end.OK && w.curtain.up() {
+		w.curtain.awaitSurvey()
+		if m.sched.owe() {
+			survey = m.Survey()
+		}
+	}
+	return m, tea.Batch(survey, w.curtain.finish(m.core, end, m.curtainLift, raiseSelf(m.core, m.popup)))
 }
 
 // raiseSelf brings the surface's own terminal to the front: the popup by its

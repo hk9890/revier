@@ -1025,6 +1025,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.pick.surveyed = true
 		}
 		m.show()
+		for _, r := range m.curtains() {
+			r.surveyed(msg.asked)
+		}
 		picked := m.takePick()
 		if m.closeNote.text != "" && !msg.asked.Before(m.closeNote.since) {
 			m.said, m.closeNote = m.closeNote.text, heldNote{}

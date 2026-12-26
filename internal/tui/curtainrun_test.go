@@ -91,6 +91,7 @@ func curtained(t *testing.T, n int) (*hosttest.FakeRuntime, *hosttest.Fake, *cor
 // to the socket at once, as a curtain's program does, and hands the curtain
 // on.
 func underCurtain(t *testing.T, m tui.Model, curtains chan<- *watcher) tui.Model {
+	tui.CurtainDrawWait(t, 0)
 	return m.WithPopup().WithCurtainLift(50 * time.Millisecond).WithCurtain(func(_ revier.Monitor, socket string, main bool) []string {
 		curtains <- watch(t, socket)
 		return []string{"curtain", socket}
@@ -177,7 +178,7 @@ func restoreUnder(t *testing.T, c *core.Core, projects []core.Project, root stri
 }
 
 // restoring reports a surface whose restore still runs.
-func restoring(m tui.Model) bool { return strings.Contains(barLine(m), "Sessions") }
+func restoring(m tui.Model) bool { return m.Walking() }
 
 // A restore from the popup opens under the curtains, gives the main curtain
 // the keyboard back once the walk is done, lifts them, and then raises the
@@ -275,6 +276,82 @@ func TestARestoreRaisesThePopupUnderTheCurtain(t *testing.T) {
 	l.until("the popup raised", func(tui.Model) bool { return len(host.raises()) > 0 })
 	if got := host.raises(); !slices.Equal(got, []bool{false}) {
 		t.Errorf("curtain gone at each raise = %v, want one raise, under the curtain", got)
+	}
+}
+
+// The popup is raised, and the curtain lifts, only once a survey that started
+// after the restore is on the popup: its first picture otherwise says that the
+// projects are stopped.
+func TestThePopupIsRaisedOnceItShowsWhatTheRestoreOpened(t *testing.T) {
+	rt, wm, c, projects, curtains := curtained(t, 3)
+	root := t.TempDir()
+	saved(t, root, "", 10, homeOf("project-00"))
+	var seen *watcher
+	rt.OnOpen = func(revier.Realization) { seen = mainOf(t, curtains) }
+
+	l := restoreUnder(t, c, projects, root, curtains)
+	tui.CurtainDrawWait(t, time.Minute)
+	// The walk gives the main curtain the keyboard back at its end, so every
+	// listing of the runtime from then on is a survey's.
+	release := make(chan struct{})
+	rt.OnInstances = func() {
+		focuses := 0
+		for _, op := range wm.Ops() {
+			if strings.HasPrefix(op, "focus ") {
+				focuses++
+			}
+		}
+		if focuses > 1 {
+			<-release
+		}
+	}
+	l.until("the restore's end", func(m tui.Model) bool { return !restoring(m) })
+	start := time.Now()
+	l.until("a raise with no survey", func(tui.Model) bool { return time.Since(start) > 300*time.Millisecond })
+	if _, ended := seen.last(); ended || slices.Contains(wm.Ops(), "focus 1") {
+		t.Fatalf("curtain gone %v, window calls %q; want no raise before the popup shows the restore", ended, wm.Ops())
+	}
+	close(release)
+	l.until("the popup raised", func(m tui.Model) bool {
+		if !slices.Contains(wm.Ops(), "focus 1") {
+			return false
+		}
+		if pane := pane(m); !strings.Contains(pane, "running") {
+			t.Errorf("pane = %q at the raise, want project-00 running", pane)
+		}
+		return true
+	})
+	l.until("the curtains lifted", func(tui.Model) bool { _, ended := seen.last(); return ended })
+}
+
+// The popup draws nothing while its walk runs under a curtain, so the picture its
+// window hid with says nothing false when it is raised. With no curtain up it
+// draws the walk.
+func TestThePopupDrawsNoWalkUnderACurtain(t *testing.T) {
+	for _, fails := range []bool{false, true} {
+		rt, wm, c, projects, curtains := curtained(t, 2)
+		if fails {
+			wm.MonitorsErr = errors.New("wctl: not running")
+		}
+		root := t.TempDir()
+		saved(t, root, "", 10, homeOf("project-00"))
+		release := make(chan struct{})
+		opening := make(chan struct{})
+		rt.OnOpen = func(revier.Realization) { close(opening); <-release }
+		l := restoreUnder(t, c, projects, root, curtains)
+		l.until("the open", func(tui.Model) bool {
+			select {
+			case <-opening:
+				return true
+			default:
+				return false
+			}
+		})
+		if drawn := strings.TrimSpace(screen(l.m)) != ""; drawn != fails {
+			t.Errorf("curtain fails %v: screen = %q", fails, screen(l.m))
+		}
+		close(release)
+		l.until("the project list", func(m tui.Model) bool { return !restoring(m) && strings.Contains(screen(m), "project-00") })
 	}
 }
 
