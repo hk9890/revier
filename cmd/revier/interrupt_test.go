@@ -243,7 +243,7 @@ func TestASecondInterruptEndsTheCommandAbandonsTheWalkAndEnds(t *testing.T) {
 }
 
 // ctrl+c on `revier session restore` lets the target that opens finish and
-// reaches no other.
+// reaches no other. Not all of the session is open then, so the command fails.
 func TestACtrlCStopsTheRestoreAfterTheTargetThatOpens(t *testing.T) {
 	a, rt := demoDesktop(t, &state.State{})
 	if _, _, err := session.Save(a.stateRoot, session.Session{At: time.Now(), Projects: []session.Project{
@@ -254,7 +254,11 @@ func TestACtrlCStopsTheRestoreAfterTheTargetThatOpens(t *testing.T) {
 	cancel, _ := interruptedBy(t)
 	rt.OnOpen = func(revier.Realization) { cancel() }
 
-	out := output(t, a, func() error { return cmdSessionRestore(context.Background(), a, nil) })
+	var err error
+	out := output(t, a, func() error { err = cmdSessionRestore(context.Background(), a, nil); return nil })
+	if status, say := outcome(err); status != 1 || !say {
+		t.Errorf("err = %v with status %d, said %v; want 1 and the reason printed", err, status, say)
+	}
 	if len(rt.Opened) != 1 {
 		t.Errorf("opened %v, want the target that ran alone", rt.Opened)
 	}
@@ -263,9 +267,9 @@ func TestACtrlCStopsTheRestoreAfterTheTargetThatOpens(t *testing.T) {
 	}
 }
 
-// ctrl+c during the survey of `revier session restore <name>` opens nothing
-// and says what it left. The restore had started, so the full shutdown is off
-// the record, from before the survey on.
+// ctrl+c during the survey of `revier session restore <name>` opens nothing,
+// says what it left, and fails. The restore had started, so the full shutdown is
+// off the record, from before the survey on.
 func TestACtrlCDuringTheSurveyOfARestoreByNameHasEndedTheShutdown(t *testing.T) {
 	a, rt := demoDesktop(t, shutDownState())
 	if _, _, err := session.Save(a.stateRoot, session.Session{Name: "work", At: time.Now(), Projects: []session.Project{
@@ -281,7 +285,11 @@ func TestACtrlCDuringTheSurveyOfARestoreByNameHasEndedTheShutdown(t *testing.T) 
 		cancel()
 	}
 
-	out := output(t, a, func() error { return cmdSessionRestore(t.Context(), a, []string{"work"}) })
+	var err error
+	out := output(t, a, func() error { err = cmdSessionRestore(t.Context(), a, []string{"work"}); return nil })
+	if !errors.Is(err, errRestoreIncomplete) {
+		t.Errorf("err = %v, want the restore incomplete", err)
+	}
 	if len(rt.Opened) != 0 {
 		t.Errorf("opened %v, want nothing", rt.Opened)
 	}
