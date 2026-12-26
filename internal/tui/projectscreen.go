@@ -115,7 +115,8 @@ func (ps *projectScreen) open(p core.Project, usable config.Inherited) error {
 	ps.name, ps.text, ps.row = p.Name, text, 0
 	ps.edit.Blur()
 	ps.tform = targetForm{}
-	ps.dropping, ps.reading = false, false
+	ps.dropping = false
+	ps.moved()
 	return nil
 }
 
@@ -223,7 +224,7 @@ func (ps *projectScreen) value(f projectField) string {
 
 // key is every press on the project screen.
 func (ps *projectScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
-	ps.reading = false
+	ps.moved()
 	switch {
 	case ps.edit.Focused():
 		return ps.editKey(sf, msg)
@@ -363,7 +364,7 @@ func (ps *projectScreen) editKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case altRune(msg):
 		return res, nil
 	}
-	in, cmd := typeIn(ps.edit, msg, sf.errands)
+	in, cmd := typeIn(ps.edit, msg, sf.presses)
 	ps.edit = in
 	return res, cmd
 }
@@ -611,13 +612,14 @@ func (ps *projectScreen) body(sf surface) bodyText {
 // where it is, and a second one runs the row as Enter does.
 func (ps *projectScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	if p.wheel != 0 {
-		ps.reading = true
+		ps.wheeled()
 		return outcome{err: sf.err, scroll: p.wheel}, nil
 	}
 	if p.over.kind != hoverSetting {
 		return outcome{err: sf.err}, nil
 	}
-	ps.row, ps.reading = p.over.index, true
+	ps.row = p.over.index
+	ps.chosen()
 	if !p.twice {
 		return outcome{}, nil
 	}

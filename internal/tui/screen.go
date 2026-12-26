@@ -179,6 +179,7 @@ type surface struct {
 	usable     config.Inherited                 // what config.toml gives a project file
 	err        error                            // what the footer shows now, for a press that leaves it
 	errands    int                              // Model.errands, which a go carries to its answer
+	presses    int                              // Model.presses, which a ctrl+v carries to its answer
 	list       int                              // the columns the list has
 	pane       int                              // the columns the pane's text has, zero or less with no pane
 	rows       int                              // the lines the pane shows at once, zero where it is not on screen
@@ -206,7 +207,7 @@ func (m Model) surface() surface {
 	return surface{
 		theme: *m.theme, here: m.here(), spun: m.spun(), keys: m.keys, core: m.core, stateRoot: m.stateRoot, configRoot: m.configRoot,
 		views: m.views, report: m.report, settled: m.settled(), projects: m.projects, targets: m.targets, usable: m.usable,
-		shared: m.shared, tkeys: m.tkeys, err: m.err, errands: m.errands,
+		shared: m.shared, tkeys: m.tkeys, err: m.err, errands: m.errands, presses: m.presses,
 		list: m.listWidth(), pane: m.paneCols() - paneChrome, rows: m.detail.Height(), page: m.listPage(),
 		curtain: m.curtain, tagDoc: m.tagDoc, tagDocErr: m.tagDocErr, cloning: m.cloning,
 		life: m.life, over: m.over, foot: m.help.Width(), room: room, offset: m.body.YOffset(), scrolls: m.bodyScrolls(),

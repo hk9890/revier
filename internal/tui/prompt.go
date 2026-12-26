@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -13,6 +14,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/hk9890/revier/internal/plain"
 	"github.com/hk9890/revier/internal/theme"
 )
 
@@ -122,9 +124,9 @@ func typedView(in textinput.Model, width int, style func(lipgloss.Style) lipglos
 }
 
 // clipboardMsg is what the clipboard holds, read for a ctrl+v in a text field.
-// errands is Model.errands at that press.
+// presses is Model.presses at that press.
 type clipboardMsg struct {
-	errands int
+	presses int
 	text    string
 	err     error
 }
@@ -133,28 +135,41 @@ type clipboardMsg struct {
 // and its text comes back as a paste of the terminal does. The field's own read
 // answers with a message of a type only the field knows, which no screen hands
 // it.
-func typeIn(in textinput.Model, msg keyPress, errands int) (textinput.Model, tea.Cmd) {
+func typeIn(in textinput.Model, msg keyPress, presses int) (textinput.Model, tea.Cmd) {
 	if key.Matches(msg, in.KeyMap.Paste) {
-		return in, readClipboard(errands)
+		return in, readClipboard(presses)
 	}
-	return in.Update(msg.input())
+	in, cmd := in.Update(msg.input())
+	if msg.pasted {
+		// A field matches its suggestions again at a key and not at a paste, and
+		// tab then cuts one by the length of the text pasted.
+		in.SetSuggestions(in.AvailableSuggestions())
+	}
+	return in, cmd
 }
 
 // readClipboard reads the clipboard through the field's own read, whose answer
-// is the text, or an error. The tool that reads it ends with a failure where
-// the clipboard is empty or holds no text, and its own words are lost.
-func readClipboard(errands int) tea.Cmd {
+// is the text, or an error.
+func readClipboard(presses int) tea.Cmd {
 	return func() tea.Msg {
 		answer := textinput.Paste()
 		err, failed := answer.(error)
 		if !failed {
-			return clipboardMsg{errands: errands, text: fmt.Sprint(answer)}
+			return clipboardMsg{presses: presses, text: fmt.Sprint(answer)}
 		}
-		if _, exited := errors.AsType[*exec.ExitError](err); exited {
-			err = errors.New("the clipboard holds no text")
-		}
-		return clipboardMsg{errands: errands, err: err}
+		return clipboardMsg{presses: presses, err: clipboardFault(err)}
 	}
+}
+
+// clipboardFault is why the tool that reads the clipboard failed, in its own
+// words. One that says nothing found no text there.
+func clipboardFault(err error) error {
+	exited, ok := errors.AsType[*exec.ExitError](err)
+	if !ok {
+		return err
+	}
+	said, _, _ := strings.Cut(strings.TrimSpace(string(exited.Stderr)), "\n")
+	return errors.New(cmp.Or(plain.Line(said), "the clipboard holds no text"))
 }
 
 // typedGap is the blank between a field typed in place and its note: one,

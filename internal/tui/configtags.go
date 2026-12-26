@@ -91,7 +91,7 @@ func (cs *configScreen) textKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case altRune(msg):
 		return res, nil
 	}
-	in, cmd := typeIn(cs.text, msg, sf.errands)
+	in, cmd := typeIn(cs.text, msg, sf.presses)
 	cs.text = in
 	return res, cmd
 }

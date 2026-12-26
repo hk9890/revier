@@ -244,6 +244,10 @@ func TestCtrlVPastesIntoTheFieldWithTheCursor(t *testing.T) {
 			m, _ = press(configOn(t, m, "Filter"), "enter")
 			return m
 		},
+		"the search of the filter screen": func(m tui.Model) tui.Model {
+			m, _ = press(m, "alt+f")
+			return m
+		},
 		"a panel's title on the config screen": func(m tui.Model) tui.Model {
 			m, _ = press(m, "alt+c")
 			m, _ = press(downs(form(m), 11), "enter")
@@ -256,7 +260,11 @@ func TestCtrlVPastesIntoTheFieldWithTheCursor(t *testing.T) {
 		if cmd == nil {
 			t.Errorf("%s: ctrl+v reads no clipboard", name)
 		}
-		m, _ = update(m, m.Clipboard("pasted\n", nil))
+		// A tool that reads the clipboard can take the focus for a moment.
+		answer := m.Clipboard("pasted\n", nil)
+		m, _ = update(m, tea.BlurMsg{})
+		m, _ = update(m, tea.FocusMsg{})
+		m, _ = update(m, answer)
 		if s := screen(m); !strings.Contains(s, "pasted") {
 			t.Errorf("%s: the text is not in the field:\n%s", name, s)
 		}
@@ -306,5 +314,19 @@ func TestAClipboardThatAnswersLateOrNotAtAll(t *testing.T) {
 	m, _ = update(m, m.Clipboard("", errors.New("no clipboard tool")))
 	if f := footer(m); !strings.Contains(f, "no clipboard tool") {
 		t.Errorf("footer = %q, want why nothing was pasted", f)
+	}
+}
+
+// Tab after a paste into a tag field takes no suggestion of the text before the
+// paste, which is shorter than what the field holds then.
+func TestTabAfterAPasteTakesNoStaleSuggestion(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject+"\n[tags]\ntype = \"work\"\n", hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	m, _ = press(configOn(t, m, "add a tag"), "enter")
+	m = typeInto(m, "ty")
+	m, _ = update(m, tea.PasteMsg{Content: "-some-long-key=with-a-value"})
+	m, _ = press(m, "tab")
+	if line := cursorOn(m); !strings.Contains(line, "ty-some-long-key=with-a-value") {
+		t.Errorf("the field = %q, want what was pasted", line)
 	}
 }

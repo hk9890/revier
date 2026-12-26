@@ -118,7 +118,7 @@ func (cs *configScreen) open() {
 	cs.row = int(rowTheme)
 	cs.tform = targetForm{}
 	cs.drop = nil
-	cs.reading = false
+	cs.moved()
 	cs.readProblems()
 }
 
@@ -126,7 +126,7 @@ func (cs *configScreen) open() {
 // value; Enter does the same, or opens the trigger key for typing. Up on the
 // first row scrolls the body a line up, into the problems over it.
 func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
-	cs.reading = false
+	cs.moved()
 	switch {
 	case cs.chord.Focused():
 		return cs.chordKey(sf, msg)
@@ -154,7 +154,7 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		// The screen took the pane's width; the list gets its own back.
 		res.then = goes{layout: true}
 	case cs.row == int(rowTheme) && key.Matches(msg, sf.keys.Up):
-		cs.reading = true
+		cs.wheeled()
 		res.scroll = -1
 	case moves:
 		cs.row = clampRow(cs.row+by, cs.lastRow(sf)+1)
@@ -216,7 +216,7 @@ func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case altRune(msg):
 		return res, nil
 	}
-	in, cmd := typeIn(cs.chord, msg, sf.errands)
+	in, cmd := typeIn(cs.chord, msg, sf.presses)
 	cs.chord = in
 	return res, cmd
 }
@@ -381,13 +381,14 @@ func (cs *configScreen) body(sf surface) bodyText {
 // the cursor on its row, where it is, and a second one runs it as Enter does.
 func (cs *configScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	if p.wheel != 0 {
-		cs.reading = true
+		cs.wheeled()
 		return outcome{err: sf.err, scroll: p.wheel}, nil
 	}
 	if p.over.kind != hoverSetting {
 		return outcome{err: sf.err}, nil
 	}
-	cs.row, cs.reading = p.over.index, true
+	cs.row = p.over.index
+	cs.chosen()
 	if !p.twice {
 		return outcome{}, nil
 	}

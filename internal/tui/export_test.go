@@ -230,5 +230,5 @@ func (m Model) Projects() []core.Project { return m.projects }
 // Clipboard is the answer of the clipboard to a ctrl+v that was the last press:
 // its text, or why it could not be read.
 func (m Model) Clipboard(text string, err error) tea.Msg {
-	return clipboardMsg{errands: m.errands, text: text, err: err}
+	return clipboardMsg{presses: m.presses, text: text, err: err}
 }

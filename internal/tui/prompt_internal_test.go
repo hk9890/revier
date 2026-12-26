@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"errors"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -37,5 +39,21 @@ func TestAPlaceholderInAFieldWithNoWidthIsWhole(t *testing.T) {
 		if got, want := ansi.Strip(inputView(in)), promptMark+placeholder; got != want {
 			t.Errorf("placeholder %q: %q, want %q", placeholder, got, want)
 		}
+	}
+}
+
+// The footer says why the clipboard was not read in the words of the tool that
+// read it.
+func TestAClipboardToolsOwnWordsAreSaid(t *testing.T) {
+	for stderr, want := range map[string]string{
+		"Error: Can't open display: :9\nmore\n": "Error: Can't open display: :9",
+		"":                                      "the clipboard holds no text",
+	} {
+		if got := clipboardFault(&exec.ExitError{Stderr: []byte(stderr)}); got.Error() != want {
+			t.Errorf("clipboardFault(%q) = %q, want %q", stderr, got, want)
+		}
+	}
+	if err := errors.New("no tool"); clipboardFault(err) != err {
+		t.Error("a fault of no tool is not said as it is")
 	}
 }

@@ -161,6 +161,7 @@ type Model struct {
 	curtainLift  time.Duration                     // how long the curtains show a walk that went well; a test shortens it
 	quitWait     time.Duration                     // how long the result of a full shutdown stays before the surface quits; a test shortens it
 	errands      int                               // the raises, presses, pastes, clicks and wheel turns so far; a go hides the popup only when none came since its own press
+	presses      int                               // the presses, pastes and clicks so far; a paste of the clipboard lands only when none came since its ctrl+v
 	raisedAt     int                               // errands at the last press of the popup's key, a raise or a switch; a go pressed before it brings the popup back when it lands
 	raises       int                               // the times the popup was raised; a close a del planned before the last raise asks nothing
 	report       core.Report                       // the last survey
@@ -1232,6 +1233,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.cloned(msg)
 	case keyPress:
 		m.errands++
+		m.presses++
 		return m.keyIn(msg)
 	case tea.ColorProfileMsg:
 		m.profile = msg.Profile
@@ -1243,12 +1245,13 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.PasteMsg:
 		m.errands++
+		m.presses++
 		return m.keyIn(pastedText(msg.Content))
 	case clipboardMsg:
 		// A press or a click since then can have moved the cursor to another
 		// field, or closed the screen: the text was meant for the field it was
 		// asked in.
-		if m.errands != msg.errands {
+		if m.presses != msg.presses {
 			return m, nil
 		}
 		if msg.err != nil {
@@ -1258,7 +1261,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.keyIn(pastedText(msg.text))
 	case tea.MouseMsg:
 		switch msg.(type) {
-		case tea.MouseClickMsg, tea.MouseWheelMsg:
+		case tea.MouseClickMsg:
+			m.errands++
+			m.presses++
+		case tea.MouseWheelMsg:
 			m.errands++
 		}
 		if m.walking() || m.quits {

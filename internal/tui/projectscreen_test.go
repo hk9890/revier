@@ -785,3 +785,30 @@ func TestAClickedSettingsRowStaysInViewOnAShorterTerminal(t *testing.T) {
 		t.Errorf("the cursor's line = %q, want the clicked row in view:\n%s", line, screen(m))
 	}
 }
+
+// A clicked row stays in view when a narrower terminal wraps the problems over
+// it into more lines, and a taller terminal keeps the place the wheel reached.
+func TestASettingsScreenKeepsItsPlaceAtAResize(t *testing.T) {
+	configRoot(t, "[ui]\ntheme = \"nope\"\nglyphs = \"nope\"\n")
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 98, 16)
+	m, _ = press(m, "alt+c")
+	for range 8 {
+		m = wheel(m, 5, tea.MouseWheelUp)
+	}
+	x, y := cellOf(t, m, "Trigger key")
+	m = resize(clickAt(m, x, y), 40, 16)
+	if line := cursorOn(m); !strings.Contains(line, "Trigger key") {
+		t.Errorf("the cursor's line = %q on the narrower terminal, want the clicked row in view:\n%s", line, screen(m))
+	}
+
+	m, _, _ = projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(resize(m, 80, 10), "alt+e")
+	m = downs(m, 30)
+	for range 30 {
+		m = wheel(m, 5, tea.MouseWheelUp)
+	}
+	if s := screen(resize(m, 80, 11)); !strings.Contains(s, "Project ─") {
+		t.Errorf("a taller terminal leaves the place the wheel reached:\n%s", s)
+	}
+}
