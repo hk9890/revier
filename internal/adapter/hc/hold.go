@@ -176,7 +176,7 @@ func (h *Host) untilAnswered(ctx context.Context, panel revier.PanelID, in *os.F
 		}
 		if !said && time.Since(lost) > lostNotice {
 			DropTyped(in)
-			_, _ = fmt.Fprintf(out, "\r\n[%s; this window attaches again once hc answers; press Enter to close it]\r\n", oneLine(err.Error()))
+			_, _ = fmt.Fprintf(out, "\r\n[%s; this window attaches again once hc answers; press Enter to close it]\r\n", plain.OneLine(err.Error()))
 			said = true
 		}
 		enter, ended := EnterWithin(in, lostPoll)
@@ -228,14 +228,9 @@ func (h *Host) title(ctx context.Context, panel revier.PanelID, out io.Writer) (
 	if err != nil || t.State == "" {
 		return t, err == nil
 	}
-	_, _ = fmt.Fprintf(out, "\x1b]2;%s\x1b\\", cmp.Or(oneLine(t.Labels[titleLabel]), oneLine(programOf(t.terminal))))
+	// A control character would end the sequence that carries the title.
+	_, _ = fmt.Fprintf(out, "\x1b]2;%s\x1b\\", cmp.Or(plain.OneLine(t.Labels[titleLabel]), plain.OneLine(programOf(t.terminal))))
 	return t, true
-}
-
-// oneLine is s as one line of plain text: a control character would end the
-// sequence that carries it.
-func oneLine(s string) string {
-	return strings.Join(strings.Fields(plain.Text(s)), " ")
 }
 
 // holdable reports a finished terminal that its window holds until Enter: one

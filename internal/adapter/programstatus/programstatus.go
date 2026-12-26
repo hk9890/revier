@@ -22,7 +22,6 @@ package programstatus
 
 import (
 	"context"
-	"strings"
 
 	"github.com/hk9890/revier/internal/plain"
 	"github.com/hk9890/revier/pkg/revier"
@@ -63,12 +62,13 @@ func (p *Probe) Match(panel revier.Panel) bool {
 	return p.declared || ok
 }
 
-// Inspect reports the leading record: its word is the status, and its
-// message, else its title, on one line the activity. The harness is the
+// Inspect reports the leading record: its word is the status, its message on
+// one line the agent's, and that, else its title, the activity. The harness is the
 // program the panel runs, else the record's app, which is the program's own
 // text, as the message is, so it passes as text. A panel of the probe
-// Declared returns with no record is idle. The
-// directory is the panel's: the agent works where it runs.
+// Declared returns with no record is idle. An idle agent with no message has
+// that of the result the person has seen (revier.SeenResult). The directory is
+// the panel's: the agent works where it runs.
 func (p *Probe) Inspect(_ context.Context, panel revier.Panel) (revier.AgentState, error) {
 	r, ok := leading(panel)
 	switch {
@@ -78,14 +78,19 @@ func (p *Probe) Inspect(_ context.Context, panel revier.Panel) (revier.AgentStat
 			activity = r.Title
 		}
 		status, _ := r.Status()
+		message := r.Msg
+		if status == revier.StatusIdle && message == "" {
+			message = revier.SeenResult(panel, anyApp).Msg
+		}
 		return revier.AgentState{
 			Harness:  harness(r.App, panel),
 			Status:   status,
-			Activity: strings.Join(strings.Fields(plain.Text(activity)), " "),
+			Activity: plain.OneLine(activity),
+			Message:  plain.OneLine(message),
 			Dir:      panel.Dir,
 		}, nil
 	case p.declared:
-		return revier.AgentState{Harness: harness("", panel), Status: revier.StatusIdle, Dir: panel.Dir}, nil
+		return revier.AgentState{Harness: harness("", panel), Status: revier.StatusIdle, Message: plain.OneLine(revier.SeenResult(panel, anyApp).Msg), Dir: panel.Dir}, nil
 	}
 	return revier.AgentState{Harness: Name, Status: revier.StatusUnknown}, nil
 }
@@ -105,5 +110,7 @@ func harness(app string, panel revier.Panel) string {
 // protocol, as revier.Leading says, whatever app sent it. A record in any
 // other word counts as no record.
 func leading(panel revier.Panel) (revier.ProgramStatus, bool) {
-	return revier.Leading(panel.ProgramStatus, func(revier.ProgramStatus) bool { return true })
+	return revier.Leading(panel.ProgramStatus, anyApp)
 }
+
+func anyApp(revier.ProgramStatus) bool { return true }

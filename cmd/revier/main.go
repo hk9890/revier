@@ -121,7 +121,10 @@ const commandUsage = `  revier --on <machine> [<command> [<argument>..]]
                                 gives it; --agents
                                 prints one row per agent, with the address
                                 revier agent takes, and with --json the
-                                session, the id of the conversation it holds
+                                session, the id of the conversation it holds,
+                                and the message, the line its harness reported
+                                with the status: a result, also after you
+                                looked at it, or what it asks for or does now
   revier summary [--json]       how many agents here are in each state, and the
                                 panel status's answer, for the desktop's top
                                 bar; writes no state file and keeps only the

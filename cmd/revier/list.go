@@ -128,8 +128,11 @@ type agentRow struct {
 	Panel    revier.PanelID     `json:"panel"`
 	Status   revier.Status      `json:"status"`
 	Activity string             `json:"activity"`
-	Harness  string             `json:"harness"`
-	Dir      string             `json:"dir"`
+	// Message is the line the harness reported with the status, empty when it
+	// sent none.
+	Message string `json:"message"`
+	Harness string `json:"harness"`
+	Dir     string `json:"dir"`
 }
 
 // agentRows is every agent of views, project by project.
@@ -139,7 +142,7 @@ func agentRows(views []revier.ProjectView) []agentRow {
 		for _, ag := range v.Agents {
 			rows = append(rows, agentRow{
 				Address: core.Address(v.Project.Name, ag.Target, ag.Panel), Name: ag.State.Name, Session: ag.State.Session, Project: v.Project.Name, Target: ag.Target, Panel: ag.Panel,
-				Status: ag.State.Status, Activity: ag.State.Activity, Harness: ag.State.Harness, Dir: ag.State.Dir,
+				Status: ag.State.Status, Activity: ag.State.Activity, Message: ag.State.Message, Harness: ag.State.Harness, Dir: ag.State.Dir,
 			})
 		}
 	}
