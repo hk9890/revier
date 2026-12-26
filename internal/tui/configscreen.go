@@ -37,6 +37,7 @@ const (
 // open, and the keys of config.toml it changes itself.
 type configScreen struct {
 	root      string          // the configuration root config.toml and tags.md are under
+	windowSet bool            // config.toml named the window host when revier started, the one time [hosts] is read
 	ui        config.UI       // [ui] as config.toml holds it, read with problems: an unknown theme or glyph set is empty
 	problems  []error         // what config.toml declares that nothing can use, read at the open, after each write and with the files
 	refused   []error         // why each shared target cannot be used, parallel to them and read with them (config.SharedRefusals)
@@ -54,7 +55,7 @@ type configScreen struct {
 func newConfigScreen(th theme.Theme, cfg *config.Config, root string) configScreen {
 	text := newFieldInput(th)
 	text.CharLimit = 0
-	return configScreen{root: root, ui: cfg.UI, chord: newChordInput(th), filter: cfg.Filter.Default, text: text}
+	return configScreen{root: root, windowSet: len(cfg.Hosts.Window) > 0, ui: cfg.UI, chord: newChordInput(th), filter: cfg.Filter.Default, text: text}
 }
 
 // configWritten is a change the screen wrote to config.toml or to tags.md,
@@ -595,7 +596,11 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	row(int(rowTrigger), "Trigger key", trigger, triggerNote, false)
 
 	heading(screenHeading(th, "Hosts", w))
-	info("Window", hostName(sf.core.Window), "detected at start")
+	windowNote := "detected at start"
+	if cs.windowSet {
+		windowNote = "from [hosts] in config.toml"
+	}
+	info("Window", hostName(sf.core.Window), windowNote)
 
 	heading(screenHeading(th, "Targets", w))
 	// Where a form stands is found only while one is open: each render

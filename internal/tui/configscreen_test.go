@@ -300,6 +300,20 @@ func TestATriggerKeyThatIsNoKeyIsShownAsWritten(t *testing.T) {
 	}
 }
 
+// A window host that [hosts] names was not detected: the note says which file
+// set it, as config.toml was when revier started.
+func TestTheWindowHostSaysWhereItComesFrom(t *testing.T) {
+	root := configRoot(t, "")
+	_, _, c, projects := world(t, 1)
+	c.Window = nil
+	cfg := &config.Config{Hosts: config.Hosts{Window: []string{"none"}}}
+	m := resize(tui.NewWithoutWaits(c, projects, emptyState(t), root, cfg, time.Second, theme.Default(), ""), 120, 20)
+	m, _ = press(m, "alt+c")
+	if s := oneLine(m); !strings.Contains(s, "Window none from [hosts] in config.toml") || strings.Contains(s, "detected at start") {
+		t.Errorf("config screen does not say that config.toml sets the window host:\n%s", screen(m))
+	}
+}
+
 // A write the file system refuses is named in the footer, and the trigger
 // key stays open with what was typed: Enter again, once config.toml can be
 // written, writes it.
