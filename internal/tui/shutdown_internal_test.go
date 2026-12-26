@@ -97,7 +97,7 @@ func TestAShutdownCancelledWhileWaitingSaysSo(t *testing.T) {
 	next, _ := m.shutDown(shutdownMsg{closed: core.Closed{{CloseStep: homeStep, Open: true}}})
 	m = next.(Model)
 	rows := shutRowsText(m)
-	if !strings.Contains(rows, m.theme.Attention.Render("0 closed · 1 still open")) {
+	if !strings.Contains(rows, m.theme.Attention.Render("0 targets closed · 1 still open")) {
 		t.Errorf("rows = %q, want the result in the attention colour", rows)
 	}
 	if !strings.Contains(ansi.Strip(rows), "cancelled while waiting; they may still close") {
@@ -270,6 +270,7 @@ func TestAShutdownOfManyProjectsFitsThePane(t *testing.T) {
 // a project's shutdown, also of a part of it, within the list's column.
 func TestTheResultSaysWhatWasShutDown(t *testing.T) {
 	closed := core.Closed{{CloseStep: homeStep}}
+	agents := core.Closed{{CloseStep: core.CloseStep{Project: "multi", Panel: "1"}}, {CloseStep: core.CloseStep{Project: "multi", Panel: "2"}}}
 	failed := core.Closed{{CloseStep: homeStep, Err: errors.New("broke")}}
 	long := revier.ProjectName("a-project-with-" + strings.Repeat("a-really-quite-long-", 8) + "name-of-its-own")
 	for _, tc := range []struct {
@@ -279,11 +280,11 @@ func TestTheResultSaysWhatWasShutDown(t *testing.T) {
 	}{
 		{"every project", shutdown{whole: true, closed: closed}, []string{"Every project is shut down"}},
 		{"a project", shutdown{project: "multi", closed: closed}, []string{"multi is shut down"}},
-		{"its agents", shutdown{project: "multi", scope: core.ShutdownAgents, closed: closed}, []string{"multi: agents closed", "Closed 1."}},
-		{"its targets", shutdown{project: "multi", scope: core.ShutdownTargets, closed: closed}, []string{"multi: targets with no agent closed", "Closed 1."}},
+		{"its agents", shutdown{project: "multi", scope: core.ShutdownAgents, closed: agents}, []string{"multi: agents closed", "Closed 2 agents."}},
+		{"its targets", shutdown{project: "multi", scope: core.ShutdownTargets, closed: closed}, []string{"multi: targets with no agent closed", "Closed 1 target."}},
 		{"a long name", shutdown{project: long, scope: core.ShutdownTargets, closed: closed}, []string{"a-proj", "…", "name-of-its-own: targets with no agent closed"}},
-		{"a failure", shutdown{whole: true, closed: failed}, []string{"Shutdown finished with problems", "0 closed · 1 failed"}},
-		{"a cancel", shutdown{whole: true, plan: []core.CloseStep{homeStep}, walk: walk{cancelled: true}}, []string{"Shutdown cancelled", "0 closed · 1 not reached"}},
+		{"a failure", shutdown{whole: true, closed: failed}, []string{"Shutdown finished with problems", "0 targets closed · 1 failed"}},
+		{"a cancel", shutdown{whole: true, plan: []core.CloseStep{homeStep}, walk: walk{cancelled: true}}, []string{"Shutdown cancelled", "0 targets closed · 1 not reached"}},
 	} {
 		tc.s.step = shutDone
 		for _, width := range []int{60, 80, 120, 140} {
@@ -323,7 +324,7 @@ func TestANarrowResultNamesWhatIsLeft(t *testing.T) {
 		return ansi.Strip(m.View().Content)
 	}
 	got := shown()
-	for _, want := range []string{"2 closed · 1 failed · 37 not reached", "project-00: notes (hc: timeout)", "project-01: notes (not reached)", "project-02: home, notes (not reached)", "pgup/pgdown scroll"} {
+	for _, want := range []string{"2 targets closed · 1 failed · 37 not reached", "project-00: notes (hc: timeout)", "project-01: notes (not reached)", "project-02: home, notes (not reached)", "pgup/pgdown scroll"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("result lacks %q:\n%s", want, got)
 		}

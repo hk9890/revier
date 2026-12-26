@@ -1057,7 +1057,7 @@ func TestADroppedDelLeavesTheScreenOfItsOwnRowAlone(t *testing.T) {
 	for _, msg := range listed {
 		m, _ = update(m, msg)
 	}
-	if s, f := screen(m), footer(m); !strings.Contains(s, "Closed 2.") || !strings.Contains(f, "esc back") {
+	if s, f := screen(m), footer(m); !strings.Contains(s, "Closed 2 targets.") || !strings.Contains(f, "esc back") {
 		t.Errorf("screen:\n%s\nwant the result with its keys", s)
 	}
 }

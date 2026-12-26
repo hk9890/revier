@@ -596,12 +596,23 @@ func (cs Closed) Counts() (closed, open, failed int) {
 	return closed, open, failed
 }
 
-// Summary counts what the steps came to, as "3 closed · 1 failed · 2 not
+// Closes is how many steps closed, with what they are: agents where each step
+// ends an agent alone, else targets.
+func (cs Closed) Closes() string {
+	closed, _, _ := cs.Counts()
+	noun := "agent"
+	if len(cs) == 0 || slices.ContainsFunc(cs, func(r CloseResult) bool { return r.Target != "" || r.Tab }) {
+		noun = "target"
+	}
+	return Count(closed, noun)
+}
+
+// Summary counts what the steps came to, as "3 targets closed · 1 failed · 2 not
 // reached": notReached is how many steps of the plan a cancel left, which are
 // open too. A count of zero is left out, the closed ones aside.
 func (cs Closed) Summary(notReached int) string {
-	closed, open, failed := cs.Counts()
-	summary := fmt.Sprintf("%d closed", closed)
+	_, open, failed := cs.Counts()
+	summary := cs.Closes() + " closed"
 	for _, c := range []struct {
 		n    int
 		what string

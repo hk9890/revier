@@ -1291,3 +1291,29 @@ func TestAProjectIsUnknownOnlyWhileTheRuntimeIsSilent(t *testing.T) {
 		}
 	}
 }
+
+// What closed has its noun: agents where each step ends an agent alone, else
+// targets.
+func TestWhatClosedIsCountedWithItsNoun(t *testing.T) {
+	agent := core.CloseResult{CloseStep: core.CloseStep{Panel: "1"}}
+	target := core.CloseResult{CloseStep: core.CloseStep{Target: "home"}}
+	tab := core.CloseResult{CloseStep: core.CloseStep{Tab: true, Panel: "1"}}
+	open := target
+	open.Open = true
+	for want, closed := range map[string]core.Closed{
+		"1 agent closed":                   {agent},
+		"2 agents closed":                  {agent, agent},
+		"2 targets closed":                 {agent, target},
+		"1 target closed · 1 still open":   {target, open},
+		"1 target closed":                  {tab},
+		"0 targets closed · 2 not reached": nil,
+	} {
+		notReached := 0
+		if closed == nil {
+			notReached = 2
+		}
+		if got := closed.Summary(notReached); got != want {
+			t.Errorf("Summary = %q, want %q", got, want)
+		}
+	}
+}

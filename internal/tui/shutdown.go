@@ -616,11 +616,11 @@ func closeAnswer(res app.CloseResult, err error) shutdownMsg {
 // complete is the result of a shutdown that closed all it planned, under the
 // line that names the project (outcome). Only a shutdown of every project leaves
 // nothing open, so only it says that it is safe to leave.
-func (s *shutdown) complete(n int) string {
+func (s *shutdown) complete() string {
 	if s.whole {
-		return fmt.Sprintf("Shutdown complete: closed %d. It is safe to leave.", n)
+		return "Shutdown complete: closed " + s.closed.Closes() + ". It is safe to leave."
 	}
-	return fmt.Sprintf("Closed %d.", n)
+	return "Closed " + s.closed.Closes() + "."
 }
 
 // outcome is how the shutdown ended, in width cells: a project's name gives way
@@ -880,14 +880,14 @@ func (s *shutdown) text(sf surface) (string, int) {
 		}
 		return ask, at
 	case shutDone:
-		n, open, failed := s.closed.Counts()
+		_, open, failed := s.closed.Counts()
 		var unreached []core.CloseStep
 		if s.walk.cancelled {
 			unreached = s.unreached()
 		}
 		result, style := s.closed.Summary(len(unreached)), th.Attention
 		if open+failed+len(unreached) == 0 {
-			result, style = s.complete(n), th.Running
+			result, style = s.complete(), th.Running
 		}
 		done := say(style, result)
 		if s.waitEnded && open > 0 {

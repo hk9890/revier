@@ -93,7 +93,7 @@ func TestACtrlCStopsTheShutdownAfterTheStepThatRuns(t *testing.T) {
 	if len(rt.Closed) != 1 {
 		t.Errorf("closed %v, want the step that ran alone", rt.Closed)
 	}
-	if !strings.Contains(out, "1 closed · 1 not reached\n") || !strings.Contains(out, "cancelled: 1 step not reached") ||
+	if !strings.Contains(out, "1 target closed · 1 not reached\n") || !strings.Contains(out, "cancelled: 1 step not reached") ||
 		strings.Contains(out, "still open") || strings.Contains(out, "complete") {
 		t.Errorf("output = %q, want the step not reached counted, and neither 0 still open nor complete said", out)
 	}
