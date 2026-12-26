@@ -242,6 +242,24 @@ func TestAMachineOnAnotherVersionIsAWarning(t *testing.T) {
 	}
 }
 
+// "remove" is on the top line only where it acts: this machine cannot be
+// removed, and it leaves the line with the cursor.
+func TestTheBarOffersRemoveOnAnotherMachineAlone(t *testing.T) {
+	m, _ := machinesWorld(t, twoMachines, "", nil)
+	m = step(m, "alt+r")
+	if h := barLine(m); !strings.Contains(h, "new alt+n") || !strings.Contains(h, "remove alt+d") {
+		t.Errorf("header = %q on another machine, want new and remove", h)
+	}
+	m = step(m, "up")
+	if h := barLine(m); !strings.Contains(h, "new alt+n") || strings.Contains(h, "remove") {
+		t.Errorf("header = %q on this machine, want new and no remove", h)
+	}
+	m = step(m, "down")
+	if h := barLine(m); !strings.Contains(h, "remove alt+d") {
+		t.Errorf("header = %q back on another machine, want remove again", h)
+	}
+}
+
 // The band of the selected row runs under the machine's icon too, on the
 // machines and on the ssh hosts, and the icon of a row that is not selected has
 // none.

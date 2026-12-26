@@ -474,8 +474,8 @@ func (s *machinesScreen) header(surface) header {
 		return header{title: "Add a machine from the ssh configuration", count: core.Count(len(s.adding.Items()), "host")}
 	}
 	h := header{title: "Machines", buttons: machineActions, count: core.Count(len(s.hosts.Items()), "machine")}
-	if len(s.hosts.Items()) == 0 {
-		// No machine to remove: "new" alone.
+	if _, ok := s.other(); !ok {
+		// No machine to remove under the cursor: "new" alone.
 		h.buttons = machineActions[:1]
 	}
 	return h
