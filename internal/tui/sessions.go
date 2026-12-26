@@ -803,12 +803,14 @@ func (sc *sessionsScreen) detail(sf surface) string {
 
 	out := sc.outcome
 	if out.id == s.ID && out.saved {
-		b.WriteString(heading(th, "Saved", w))
 		if len(out.notes) == 0 {
+			b.WriteString(heading(th, "Saved", w))
 			say(th.Running, "every open target and agent conversation was recorded")
+		} else {
+			b.WriteString(heading(th, "Not recorded", w))
 		}
 		for _, note := range out.notes {
-			say(th.Attention, note)
+			say(th.Warning, note)
 		}
 	}
 	switch {
