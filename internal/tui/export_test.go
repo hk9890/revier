@@ -21,10 +21,11 @@ func (m Model) AwaitSwitch() tea.Cmd { return m.awaitSwitch() }
 // comes over the popup's socket.
 func SwitchPressed() tea.Msg { return switchMsg{} }
 
-// NewWithoutWaits is New with no close wait, no mirror gap, no curtain lift
-// and no wait before the quit of a full shutdown, the model every test
-// builds: a shutdown whose host keeps a closed instance listed does not wait
-// out core.CloseWait, and the mirror's tick fires at once.
+// NewWithoutWaits is New with no close wait, no mirror gap, no spinner gap, no
+// curtain lift and no wait before the quit of a full shutdown, the model every
+// test builds: a shutdown whose host keeps a closed instance listed does not
+// wait out core.CloseWait, and the ticks of the mirror and the spinner fire at
+// once.
 // TestASurfaceWaits builds with New, so the real ones stay pinned. A core with
 // no ledger keeps its state under stateRoot.
 func NewWithoutWaits(c *core.Core, projects []core.Project, stateRoot, configRoot string, cfg *config.Config, refresh time.Duration, th theme.Theme, start revier.ProjectName) Model {
@@ -34,8 +35,23 @@ func NewWithoutWaits(c *core.Core, projects []core.Project, stateRoot, configRoo
 	m := New(c, projects, stateRoot, configRoot, cfg, refresh, th, start)
 	m.closeWait = 0
 	m.mirrorGap = 0
+	m.spinGap = 0
 	m.curtainLift = 0
 	m.quitWait = 0
+	return m
+}
+
+// WithRefresh sets how long the surface waits between two refreshes.
+func (m Model) WithRefresh(refresh time.Duration) Model {
+	m.sched.refresh = refresh
+	return m
+}
+
+// WithSpinner turns the spinner as fast as the program does, for a test that
+// runs its ticks beside the model: with no wait between them, they would keep
+// the loop busy.
+func (m Model) WithSpinner() Model {
+	m.spinGap = spinInterval
 	return m
 }
 
@@ -105,6 +121,9 @@ func (m Model) CloseWait() time.Duration { return m.closeWait }
 // focus.
 func (m Model) MirrorGap() time.Duration { return m.mirrorGap }
 
+// SpinGap is how long the spinner of the model shows one frame.
+func (m Model) SpinGap() time.Duration { return m.spinGap }
+
 // CurtainLift is how long the curtains of the model show a walk that went
 // well, and QuitWait how long the result of a full shutdown stays.
 func (m Model) CurtainLift() time.Duration { return m.curtainLift }
@@ -118,10 +137,11 @@ func (m Model) WithCurtainLift(wait time.Duration) Model {
 
 func (m Model) QuitWait() time.Duration { return m.quitWait }
 
-// MirrorInterval, CurtainLift and QuitAfterShutdown are those waits of a
-// surface that runs.
+// MirrorInterval, SpinInterval, CurtainLift and QuitAfterShutdown are those
+// waits of a surface that runs.
 const (
 	MirrorInterval    = mirrorInterval
+	SpinInterval      = spinInterval
 	CurtainLift       = curtainLift
 	QuitAfterShutdown = quitAfterShutdown
 )

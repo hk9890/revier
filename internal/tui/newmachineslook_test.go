@@ -41,7 +41,7 @@ func TestPathRowsKeepTheirEndWhole(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	m = typeInto(m, base+"/al")
+	m = pathInto(m, base+"/al")
 	var ends []string
 	for _, r := range rows(m) {
 		r = strings.TrimSpace(r)
@@ -89,7 +89,7 @@ func TestANewProjectTakesItsPlaceAmongTheFiles(t *testing.T) {
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	m = typeInto(m, dir)
+	m = pathInto(m, dir)
 	m, _ = press(m, "enter")
 	var order []string
 	// The footer names the project under the cursor: it is no row.
@@ -247,7 +247,7 @@ func TestTheQueryFitsItsColumnAfterTheNewProjectScreen(t *testing.T) {
 			if err := os.Mkdir(dir, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			return step(typeInto(m, dir), "enter")
+			return step(pathInto(m, dir), "enter")
 		},
 	} {
 		m := closes(resize(step(typed(), "alt+n"), 120, 30))
@@ -265,7 +265,7 @@ func TestTheCreateQuestionScrollsToItsLastLine(t *testing.T) {
 	file := name + ".toml"
 	for _, width := range []int{40, 60, 80, 120} {
 		m := newScreen(t, 1, width)
-		m = typeInto(m, filepath.Join(t.TempDir(), "a-folder-to-make-the-path-long", name))
+		m = pathInto(m, filepath.Join(t.TempDir(), "a-folder-to-make-the-path-long", name))
 		m = step(resize(m, width, 10), "enter")
 		if s := screen(m); !strings.Contains(s, "This folder is not there") {
 			t.Fatalf("at %d, no question about the folder:\n%s", width, s)

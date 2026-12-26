@@ -486,7 +486,7 @@ func TestTheNarrowFooterOfAVisitsScreensKeepsEsc(t *testing.T) {
 		_, _, c, projects := world(t, 2)
 		m := step(refreshed(t, c, projects, emptyState(t)).WithDesktop("box", func() {}).WithReturn("laptop-of-the-platform-team-001"), open)
 		for w := 50; w <= 140; w++ {
-			f := footer(resize(m, w, 20))
+			f := footer(resize(m, w, 8)) // the height changes nothing of the footer
 			if !strings.Contains(f, "esc ") || !strings.Contains(f, "ctrl+c back to lap") {
 				t.Errorf("%s at %d columns: footer = %q, want esc and the machine", open, w, f)
 			}

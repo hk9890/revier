@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -537,7 +538,18 @@ func barCell(t *testing.T, m tui.Model) (x, y int) {
 	return x, mr
 }
 
-// typeInto types text into the screen's field, a rune at a time.
+// pathInto is typeInto for a path that is only the set-up of a test: all but
+// its last character arrives as one paste. Typed, a path under the test's
+// scratch directory lists every directory above it and draws the screen for
+// each character.
+func pathInto(m tui.Model, path string) tui.Model {
+	_, last := utf8.DecodeLastRuneInString(path)
+	m, _ = update(m, tea.PasteMsg{Content: path[:len(path)-last]})
+	return typeInto(m, path[len(path)-last:])
+}
+
+// typeInto types text into the screen's field, a rune at a time. A path that is
+// only set-up goes in with pathInto.
 func typeInto(m tui.Model, text string) tui.Model {
 	for _, r := range text {
 		m, _ = press(m, string(r))
@@ -834,7 +846,7 @@ func projectSurfaceOver(t *testing.T, shared, body string, rt *hosttest.FakeRunt
 		t.Fatal(err)
 	}
 	stateRoot := emptyState(t)
-	m, _ := clocked(tui.NewWithoutWaits(&core.Core{Runtime: rt, View: rt}, projects, stateRoot, configHome(), cfg, time.Second, theme.Default(), ""))
+	m, _ := clocked(tui.NewWithoutWaits(&core.Core{Runtime: rt, View: rt}, projects, stateRoot, configHome(), cfg, time.Second, theme.Default(), "").StaticCursors())
 	next, _ := m.Update(m.Survey()())
 	return resize(next.(tui.Model), 140, 60), file, stateRoot
 }

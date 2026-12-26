@@ -187,8 +187,8 @@ func TestTheRuleEndsAtTheLastTotal(t *testing.T) {
 }
 
 // A surface waits the core's close wait for what a shutdown closed, reads the
-// mirror once a mirror interval, and shows the end of a walk before it lifts
-// the curtains or quits. Every other test builds with NewWithoutWaits, which
+// mirror once a mirror interval, shows each frame of the spinner for a spinner
+// interval, and shows the end of a walk before it lifts the curtains or quits. Every other test builds with NewWithoutWaits, which
 // waits for none of them, so no other test would see a New that sets none.
 func TestASurfaceWaits(t *testing.T) {
 	_, _, c, projects := world(t, 1)
@@ -200,6 +200,9 @@ func TestASurfaceWaits(t *testing.T) {
 	}
 	if got := m.MirrorGap(); got != tui.MirrorInterval {
 		t.Errorf("mirror gap = %v, want the mirror interval (%v)", got, tui.MirrorInterval)
+	}
+	if got := m.SpinGap(); got != tui.SpinInterval {
+		t.Errorf("spinner gap = %v, want the spinner interval (%v)", got, tui.SpinInterval)
 	}
 	if got := m.CurtainLift(); got != tui.CurtainLift {
 		t.Errorf("curtain lift = %v, want %v", got, tui.CurtainLift)
