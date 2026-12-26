@@ -564,7 +564,7 @@ func TestTheConfigScreenShowsALongTagValueWhole(t *testing.T) {
 	_, section, _ := strings.Cut(screen(m), " Tags ")
 	var starts []int
 	for _, l := range strings.Split(section, "\n") {
-		if at := max(column(l, "none  "), column(l, "Keeps it up.")); at >= 0 {
+		if at := max(column(l, "none  "), column(l, "no description  "), column(l, "Keeps it up.")); at >= 0 {
 			starts = append(starts, at)
 		}
 	}
@@ -583,7 +583,7 @@ func TestTheConfigScreenCutsATagValueOnANarrowLine(t *testing.T) {
 	fits(t, m, 60)
 	seen := map[string]bool{}
 	for _, l := range lines(m) {
-		if strings.Contains(l, "…") && strings.Contains(l, "none  1 project") {
+		if strings.Contains(l, "…") && strings.Contains(l, "no description  1 project") {
 			seen[strings.Fields(l)[0]] = true
 		}
 	}
@@ -787,5 +787,22 @@ func TestThePopupNamesTheTriggerKeyOfTheFile(t *testing.T) {
 	m = rewritten(t, m, root, fmt.Sprintf(text, "j"))
 	if bar := barLine(m); !strings.Contains(bar, "agents super+j") {
 		t.Errorf("bar = %q, want the key of the file", bar)
+	}
+}
+
+// A tag that tags.md does not describe says so in words that do not read as a
+// count of none, and keeps its count where the words are cut.
+func TestATagWithNoDescriptionSaysSo(t *testing.T) {
+	m, _ := taggedWorld(t, "")
+	m, _ = press(resize(m, 120, 60), "alt+c")
+	if row := selectedRow(t, configOn(t, m, "Filter")); !strings.Contains(row, "none") {
+		t.Errorf("Filter row = %q, want none for no filter", row)
+	}
+	if row := selectedRow(t, configOn(t, m, "rust")); !strings.Contains(row, "no description  1 project") {
+		t.Errorf("row = %q, want it to say that rust has no description", row)
+	}
+	m = resize(m, 40, 60)
+	if row := selectedRow(t, configOn(t, m, "rust")); !strings.Contains(row, "…  1 project") {
+		t.Errorf("row = %q at 40 columns, want the words cut and the count whole", row)
 	}
 }

@@ -821,7 +821,7 @@ func TestAnEmptyTagValueIsNamed(t *testing.T) {
 	}
 	m, _ = press(m, "esc")
 	m, _ = press(m, "alt+c")
-	if row := selectedRow(t, configOn(t, m, `""`)); !strings.Contains(row, "none  1 project") {
+	if row := selectedRow(t, configOn(t, m, `""`)); !strings.Contains(row, "no description  1 project") {
 		t.Errorf("row = %q, want the empty value with its count", row)
 	}
 }

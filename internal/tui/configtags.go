@@ -140,6 +140,10 @@ func filterProblemNote(typed string) error {
 	return err
 }
 
+// undescribed is what a tag with no description shows before its count, which
+// a bare none reads as a count of.
+const undescribed = "no description"
+
 // tagsScreen is the Tags section, drawn with row as the screen's other
 // sections are. under draws lines that belong to the row before them, and
 // keeps them in view with it. hover is the row under the pointer.
@@ -193,13 +197,13 @@ func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, heading, unde
 		at := cs.filterRow(sf) + 1 + i
 		// The description is cut and not the count: a row's count is what
 		// tells it from the next, and a cut description says it goes on.
-		// The none of a row with no description is cut to the same room.
+		// The words of a row with no description are cut to the same room.
 		count := core.Count(r.count, "project")
 		room := w - valueAt - lipgloss.Width(count) - 2
 		described := ellipsis(plain.Line(r.description), room)
 		if r.description == "" {
 			style := rowStyle(th, cs.row == at && !cs.tform.open, at == hover)
-			described = style(th.NameDim).Render(ellipsis(unset, room))
+			described = style(th.NameDim).Render(ellipsis(undescribed, room))
 		}
 		value, note := typed(at, described, count)
 		row(at, pad(labels[i], column), value, note, false)
