@@ -13,11 +13,13 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/theme"
+	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -553,7 +555,7 @@ func TestASilentWindowHostLeavesTheSessionsScreenSure(t *testing.T) {
 	m, _ = press(m, "alt+s")
 
 	name, _ := press(m, "alt+s")
-	if view := screen(name); strings.Contains(view, "unknown") || !strings.Contains(view, "0 projects open") || !strings.Contains(pane(name), "nothing is open") {
+	if view := screen(name); strings.Contains(view, "unknown") || strings.Count(view, "nothing is open to save") != 2 {
 		t.Errorf("name step = %q, want nothing open said for sure", view)
 	}
 	m, _ = press(name, "esc")
@@ -738,5 +740,116 @@ func TestASaveWhileTheRuntimeIsSilentSaysSo(t *testing.T) {
 	}
 	if all, _ := session.List(root); len(all) != 0 {
 		t.Errorf("sessions = %+v, want none written", all)
+	}
+}
+
+// The restore confirm says how many projects are open at every width: a long
+// session name gives way, with a mark.
+func TestTheRestoreConfirmKeepsTheOpenCountBesideALongName(t *testing.T) {
+	rt, _, c, projects := world(t, 24)
+	for _, p := range projects[:23] {
+		rt.Add("session:"+string(p.Name), "kitty")
+	}
+	for name, whole := range map[string]bool{"before the reboot with a fairly long name so that it is over sixty": false, "short": true} {
+		root := emptyState(t)
+		saved(t, root, name, 10, homeOf("project-00"))
+		for _, size := range [][2]int{{120, 36}, {80, 24}, {60, 20}} {
+			m := resize(refreshed(t, c, projects, root), size[0], size[1])
+			m, _ = press(m, "alt+s")
+			m, _ = press(m, "enter")
+			line, _, _ := strings.Cut(query(m), "│")
+			line = strings.TrimSpace(line)
+			if !strings.HasSuffix(line, "? 24 projects are open now.") || strings.Contains(line, name) != whole || strings.Contains(line, "…?") == whole {
+				t.Errorf("at %v the confirm asks %q, want the open projects counted and %q cut only where it must be", size, line, name)
+			}
+		}
+	}
+}
+
+// A save records what runs in the runtime alone, so the name step neither
+// lists nor counts a project that only a window holds.
+func TestTheNameStepLeavesOutAProjectOnlyAWindowHolds(t *testing.T) {
+	rt, wm, c, projects := world(t, 2)
+	wm.Add("Code", "code-project-00")
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	naming := step(step(m, "alt+s"), "alt+s")
+	if p := pane(naming); strings.Contains(p, "project-00") || !strings.Contains(p, "project-01") {
+		t.Errorf("pane = %q, want the workspace's project alone", p)
+	}
+	if s := listColumn(naming); !strings.Contains(s, "1 project open") {
+		t.Errorf("name step = %q, want one project counted", s)
+	}
+
+	closeAll(t, rt)
+	naming = step(step(survey(m), "alt+s"), "alt+s")
+	if s, p := listColumn(naming), pane(naming); !strings.Contains(s, "nothing is open to save") || !strings.Contains(p, "nothing is open to save") {
+		t.Errorf("name step = %q, pane = %q, want nothing open to save", s, p)
+	}
+
+	// Before the first survey nothing is known of what is open.
+	first := tui.NewWithoutWaits(c, projects, emptyState(t), configHome(), &config.Config{}, time.Second, theme.Default(), "").StaticCursors()
+	naming = step(step(resize(first, 150, 30), "alt+s"), "alt+s")
+	if s, p := listColumn(naming), pane(naming); strings.Contains(s+p, "nothing is open") || !strings.Contains(s, "surveying") || !strings.Contains(p, "surveying") {
+		t.Errorf("name step = %q, pane = %q before the first survey, want it surveying", s, p)
+	}
+
+	// Whether its workspace runs too is unknown while the runtime is silent.
+	naming = step(step(silence(m, rt), "alt+s"), "alt+s")
+	if s := oneLine(naming); strings.Contains(s, "nothing is open") || !strings.Contains(s, "what is open now is unknown") {
+		t.Errorf("name step = %q while the runtime is silent, want what is open unknown", s)
+	}
+}
+
+// An error of something else stays in the footer only until the next key press
+// on the confirms and on the name step too.
+func TestAKeyClearsTheErrorOnTheConfirmsAndTheNameStep(t *testing.T) {
+	for name, open := range map[string]func(tui.Model) tui.Model{
+		"pause":   func(m tui.Model) tui.Model { return step(m, "alt+p") },
+		"restore": func(m tui.Model) tui.Model { return step(step(m, "alt+s"), "enter") },
+		"name":    func(m tui.Model) tui.Model { return step(step(m, "alt+s"), "alt+s") },
+	} {
+		for _, k := range []string{"down", "pgdown", "alt+x"} {
+			m := open(sessionWorld(t, 150, 30)).WithErr(errors.New("boom"))
+			if f := footer(m); !strings.Contains(f, "boom") {
+				t.Fatalf("%s: footer = %q, want the error", name, f)
+			}
+			if f := footer(step(m, k)); strings.Contains(f, "boom") || !strings.Contains(f, "esc back") {
+				t.Errorf("%s: footer = %q after %s, want the keys back", name, f, k)
+			}
+		}
+	}
+}
+
+// With no pane to hold it, a session name cut in the question stands whole under
+// the choices: two long names can share the part that is left.
+func TestANarrowRestoreConfirmHasACutNameWhole(t *testing.T) {
+	const name = "before the upgrade of the build machines and of the runners to 26.10"
+	_, _, c, projects := world(t, 2)
+	for w, below := range map[int]bool{140: false, 80: true, 60: true} {
+		for _, called := range []string{name, "short"} {
+			root := emptyState(t)
+			saved(t, root, called, 10, homeOf("project-00"))
+			m := step(step(resize(refreshed(t, c, projects, root), w, 24), "alt+s"), "enter")
+			_, under, _ := strings.Cut(strings.Join(strings.Fields(listColumn(m)), " "), "Cancel")
+			if got := strings.Contains(under, called); got != (below && called == name) {
+				t.Errorf("at %d columns the confirm says %q under its choices, want %q there: %v", w, under, called, !got)
+			}
+			fits(t, m, w)
+			// A short terminal keeps the sentence and cuts the name.
+			if !below || called != name {
+				continue
+			}
+			short := resize(m, w, 11)
+			if s := oneLine(short); !strings.Contains(s, "↓ more") || !strings.Contains(s, "Cancel") || !strings.Contains(footer(short), "pgup/pgdown") && w == 80 {
+				t.Errorf("at %dx11: %q, want the choices, that more is below, and the page keys", w, s)
+			}
+			end, _ := press(short, "pgdown")
+			if s := oneLine(end); !strings.Contains(s, name) || strings.Contains(s, "↓ more") {
+				t.Errorf("at %dx11 after pgdown: %q, want the name whole", w, s)
+			}
+			if s := oneLine(step(end, "up")); !strings.Contains(s, "▌ Restore") {
+				t.Errorf("at %dx11 after ↑: %q, want the choices back", w, s)
+			}
+		}
 	}
 }

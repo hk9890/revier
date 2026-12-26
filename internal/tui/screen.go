@@ -114,6 +114,43 @@ func inViewOverMore(text string, offset, top, at, room int) int {
 	return min(offset, last)
 }
 
+// choiceShown reports line at of a text body scrolled to offset in view, off the
+// last line where that says more is below. Enter runs no choice out of view: a
+// press on one shows it.
+func choiceShown(text string, offset, at, room int) bool {
+	last := lastOffset(text, room)
+	if offset < last {
+		room--
+	}
+	return room <= 0 || min(offset, last) <= at && at < min(offset, last)+room
+}
+
+// choiceView is which lines of a body of choices are in view.
+type choiceView struct {
+	// reading is a body the reader scrolled, which stays where they left it
+	// until the cursor moves.
+	reading bool
+	// held is a cursor that a click put on its choice: the body stays while it
+	// shows that one, so the second click finds the row the first one did.
+	held bool
+}
+
+// heldChoice is the view after a click on a choice.
+var heldChoice = choiceView{held: true}
+
+// offset is the first line in view with the cursor on line at: where the reader
+// or a click left it, else the first from the top that shows the cursor's line.
+func (v choiceView) offset(sf surface, text string, at int) int {
+	last := lastOffset(text, sf.room)
+	if v.reading || v.held && choiceShown(text, sf.offset, at, sf.room) {
+		return min(sf.offset, last)
+	}
+	if choiceShown(text, 0, at, sf.room) {
+		return 0
+	}
+	return min(max(at+2-sf.room, 0), last)
+}
+
 // lastOffset is the first line in view of a text body scrolled to its end.
 func lastOffset(text string, room int) int {
 	return max(strings.Count(text, "\n")+1-room, 0)
@@ -125,7 +162,7 @@ type outcome struct {
 	err    error  // the footer's from now on; sf.err leaves the one that stands
 	scroll int    // the lines the body moves; -allRows is its top
 	then   effect // what the surface does next, nil for nothing
-	spins  bool   // a save of this screen runs: the spinner starts
+	spins  bool   // a save or a pause of this screen runs: the spinner starts
 }
 
 // effect is one thing a screen asks of the surface: a plain value declared

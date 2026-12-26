@@ -174,6 +174,9 @@ type Model struct {
 	errands      int                               // the raises, presses, pastes, clicks and wheel turns so far; a go hides the popup only when none came since its own press
 	moves        int                               // the clicks so far, and the presses that typed into no field: each can leave the field the cursor is in, and a paste of the clipboard lands only when none came since its ctrl+v
 	raisedAt     int                               // errands at the last press of the popup's key, a raise or a switch; a go pressed before it brings the popup back when it lands
+	acts         int                               // the presses, pastes, clicks, wheel turns and picks so far; a close asks its question only when none came since its own press
+	closeAsks    []closeAsk                        // the closes whose surveys are out, the last one last
+	underWait    bool                              // the wait of a close stood in the footer at the last act, over a failed survey
 	raises       int                               // the times the popup was raised; a close a del planned before the last raise asks nothing
 	report       core.Report                       // the last survey
 	cloneFailed  map[revier.ProjectName]cloneFail  // the last clone of each project that failed, until one succeeds
@@ -286,7 +289,11 @@ func New(c *core.Core, projects []core.Project, stateRoot, configRoot string, cf
 	// own answer to fill in, they reach only the second one, a refresh later.
 	// After a full shutdown the first screen offers the restore, which keep
 	// puts up.
-	m.keep(c.Ledger.State())
+	st := c.Ledger.State()
+	if st.Unclean != nil && st.ShutDown == nil {
+		m.uncleanOffer = new(m.setAside(*st.Unclean))
+	}
+	m.keep(st)
 	// The project field has the cursor from the start: the surface filters as
 	// you type, so it is where a keystroke lands. Init focuses it again for
 	// the blink command; this is what makes it accept keys at all.
@@ -648,6 +655,7 @@ func (m Model) focused(pressed bool) (tea.Model, tea.Cmd) {
 		m.agents.shown = false
 		m.clearForRaise()
 		m.raises++
+		m.closeAsks = nil
 		m.confirm, m.ctarget = "", ""
 		if m.shut.one && !m.shut.running {
 			m.shut.leave().apply(&m)
@@ -813,7 +821,7 @@ func (m *Model) takeSurveyFailure(r core.Report) {
 // fails again, or fails in another way. One it does not show, as under a
 // question, a screen or the frame a selection holds still, nobody has read.
 func (m *Model) hush() {
-	if _, shown := m.footerErr(); shown == nil || m.err != nil || m.sel.active {
+	if _, shown := m.footerErr(); shown == nil || m.err != nil || m.sel.active || m.underWait {
 		return
 	}
 	m.hushOutages(true)
@@ -1194,7 +1202,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// A target key the desktop took over the popup is a press of the
 		// user's, as the key on the surface is.
-		m.errands++
+		m.acted()
 		m.pick, m.raiseWaits = popupPick{}, ""
 		next, cmd := m.goPressed(msg.target)
 		return next, tea.Batch(cmd, m.awaitSwitch())
@@ -1204,6 +1212,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// at once, or once a survey holds it; a hidden one at its raise. The
 		// wait for the next press goes on.
 		m = m.WithPick(msg.pick)
+		m.acts++
 		m.raiseWaits = ""
 		cmd := m.takePick()
 		return m, tea.Batch(cmd, m.awaitSwitch())
@@ -1357,7 +1366,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case clonedMsg:
 		return m.cloned(msg)
 	case keyPress:
-		m.errands++
+		m.acted()
 		return m.keyIn(msg)
 	case tea.ColorProfileMsg:
 		m.profile = msg.Profile
@@ -1368,7 +1377,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.setKeys()
 		return m, nil
 	case tea.PasteMsg:
-		m.errands++
+		m.acted()
 		return m.keyIn(pastedText(msg.Content))
 	case clipboardMsg:
 		// The cursor can be in another field since then, or the screen closed:
@@ -1386,10 +1395,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseMsg:
 		switch msg.(type) {
 		case tea.MouseClickMsg:
-			m.errands++
+			m.acted()
 			m.moves++
 		case tea.MouseWheelMsg:
-			m.errands++
+			m.acted()
 		}
 		if m.walking() || m.quits {
 			m.press, m.sel = nil, selection{}
@@ -1404,6 +1413,14 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.ainput, cmds[1] = m.ainput.Update(msg)
 	m.agents.query, cmds[2] = m.agents.query.Update(msg)
 	return m, tea.Batch(cmds[:]...)
+}
+
+// acted counts a press, a paste, a click or a wheel turn: an errand that the
+// person meant for this surface.
+func (m *Model) acted() {
+	m.underWait = m.waitShown()
+	m.errands++
+	m.acts++
 }
 
 // keyIn is a press or a paste, which a drag in progress holds back.
@@ -1443,17 +1460,19 @@ func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
 // reads, or a `revier shutdown` run elsewhere while it stays on the screen -
 // but only over the plain surface: a screen, a query, a question or a walk the
 // user is in is left alone, and the next state read after it offers the dialog.
-// A shutdown already offered is not offered again, so a user who went on to
-// pick a session and came back is not asked twice. A dialog up for an older
+// A shutdown already offered is not offered again, so a user whose restore of it
+// could not start is not asked twice. A dialog up for an older
 // shutdown is put up again for the newer one, so it never offers a session no
 // shutdown on record saved. A dialog under the logs screen is the dialog: Esc
-// goes back to what it became. The dialog after an end with no shutdown has no
-// record to go with, so only a choice takes it down; held back from a surface
-// that is not plain, it too comes up at the next state read that finds the
+// goes back to what it became. Esc on the sessions screen the dialog opened goes
+// back to it only while its offer stands. The dialog after an end with no
+// shutdown has no record to go with, so only a choice takes it down; held back
+// from a surface that is not plain, it too comes up at the next state read that finds the
 // surface plain, unless a shutdown recorded since, or a restore or a save made
-// since, has taken its place. One that Not now set aside is on record: it
-// comes up as a held one does, once for each surface that has not offered it,
-// and goes, up or held, once its record ends, as the shutdown's dialog does.
+// since, has taken its place. One on record goes, up or held, once its record ends,
+// as the shutdown's dialog does. It comes up at a start and at a raise of the popup
+// alone: another surface can put it on record, and a surface that runs then keeps
+// its list under the person's hands.
 func (m *Model) keep(st *state.State) {
 	m.bound, m.pending, m.late = st.Bound, st.Launch, st.Late
 	m.onRecord = st.ShutDown != nil || st.Unclean != nil
@@ -1465,29 +1484,39 @@ func (m *Model) keep(st *state.State) {
 	if sd := st.ShutDown; sd != nil && m.uncleanOffer != nil && sd.At.After(m.uncleanOffer.at) {
 		m.uncleanOffer = nil
 	}
-	switch sd := st.ShutDown; {
-	case m.under() == m.resume && !m.resume.unclean && sd == nil:
-		m.setUnder(nil)
-	case sd != nil && !sd.At.Equal(m.resume.at) && (m.plain() || m.under() == m.resume):
+	if sd := st.ShutDown; sd != nil && !sd.At.Equal(m.resume.at) && (m.plain() || m.under() == m.resume) {
 		logs := m.screen == m.logs
 		m.openResume(*sd, false)
 		if logs {
 			m.screen = m.logs
 		}
 	}
-	switch {
-	case m.under() == m.resume && m.resume.ended(st):
-		m.setUnder(nil)
-	case m.uncleanOffer != nil && m.uncleanOffer.ended(st):
+	// The offer ends with its record, wherever its dialog stands. One that a newer
+	// shutdown replaced comes up as a new one does, on the plain surface.
+	if sd := st.ShutDown; m.resume.ended(st) || sd == nil && !m.resume.unclean || sd != nil && !sd.At.Equal(m.resume.at) {
+		if m.under() == m.restoreAsk && m.restoreAsk.back == m.resume {
+			m.said = "the offer to restore ended: something else was opened or shut down"
+		}
+		m.dropOffer(nil)
+	}
+	if m.uncleanOffer != nil && m.uncleanOffer.ended(st) {
 		m.uncleanOffer = nil
 	}
-	if u := st.Unclean; u != nil && st.ShutDown == nil && m.uncleanOffer == nil {
-		if offered := m.resume.unclean && u.At.Equal(m.resume.at); !offered {
-			again := m.setAside(*u)
-			m.uncleanOffer = &again
-		}
-	}
 	m.offerUnclean()
+}
+
+// dropOffer puts the screen to in the place of the start dialog, and takes the
+// dialog out of the way back from the sessions screen. A restore confirm that the
+// dialog opened gives its place to the sessions screen: on the project list an
+// Enter on its way would open a project, and an Esc quit.
+func (m *Model) dropOffer(to screen) {
+	m.sessions.back = nil
+	switch up := m.under(); {
+	case up == m.resume:
+		m.setUnder(to)
+	case up == m.restoreAsk && m.restoreAsk.back == m.resume:
+		m.setUnder(m.sessions)
+	}
 }
 
 // under is the screen the user is on, or the one the logs screen stands
@@ -1518,7 +1547,7 @@ func (m *Model) plain() bool {
 }
 
 // offerResume puts the start dialog up on the raise of the popup when a full
-// shutdown is on record, or an end with no shutdown that Not now set aside.
+// shutdown is on record, or an end with no shutdown.
 // `revier shutdown` records one
 // while the popup is hidden: the popup outlives that shutdown. The raise is a
 // new errand, so it offers the dialog at once and over any screen, also a
@@ -1934,11 +1963,12 @@ func (m Model) goTargetPressed(p core.Project, name revier.TargetName, errands i
 // which every row that counts one draws, and so does the pane, a program at
 // work, which the pane draws on its row among the Programs, or a close
 // walk that runs, whose pane draws it on the step it runs or waits for, or a
-// save from the sessions screen, whose footer and empty list draw it.
+// save from the sessions screen, whose footer and empty list draw it, or a pause
+// that runs, whose plan keeps the agents it asks as they were.
 // A walk ends no survey, so without it a walk where no agent works stood on
 // one frame from its first step to its last.
 func (m Model) anySpins() bool {
-	if m.shut.running || m.sessions.saving {
+	if m.shut.running || m.ending() {
 		return true
 	}
 	for _, v := range m.views {
@@ -1967,12 +1997,30 @@ func working(v revier.ProjectView) bool {
 
 // redrawSpin redraws what a spinner frame changes, and nothing else: the
 // rows while one on the screen has a working agent or program, the pane
-// while its project has one, and the shutdown pane alone while a close walk
-// runs. A frame comes eight times a second, and a working agent behind the
-// filter or a dialog would otherwise rebuild the whole surface for no glyph.
+// while its project has one, the shutdown pane alone while a close walk runs,
+// and the plan of a pause, a close or a restore that holds a working agent. A
+// frame comes eight times a second, and a working agent behind the filter or a
+// dialog would otherwise rebuild the whole surface for no glyph.
 func (m *Model) redrawSpin() {
 	if m.shut.running && m.screen == m.shut {
 		m.syncDetail()
+		return
+	}
+	if m.screen == m.pause && m.pause.works() || m.screen == m.shut && m.shut.works() {
+		// The plan is in the pane, or under the choices where there is none.
+		if m.paneCols() > 0 {
+			m.syncDetail()
+		} else {
+			m.syncBody()
+		}
+		return
+	}
+	if m.screen == m.sessions || m.screen == m.restoreAsk {
+		if m.sessions.works(m.views) {
+			m.sessions.framed = true
+			m.syncDetail()
+			m.sessions.framed = false
+		}
 		return
 	}
 	// Every working agent on the agent list is a row with the spinner, and
@@ -2002,8 +2050,8 @@ func (m *Model) redrawSpin() {
 	}
 }
 
-// startSpin starts the spinner when an agent works, or a close walk runs,
-// where somebody watches.
+// startSpin starts the spinner when something spins (anySpins), where somebody
+// watches.
 func (m *Model) startSpin() tea.Cmd {
 	if m.spinning || m.sched.hidden || m.sched.blurred || !m.anySpins() {
 		return nil
