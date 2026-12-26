@@ -398,36 +398,40 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 }
 
 // cursorBand is the selected row's band, with the cursor's colour on it. It is
-// the first surface over the flavour's base: on a lighter one the text had less
-// contrast than on the rows not selected. In 16 colours latte's band falls on a
-// blue as light as every text on it, so the row is in reverse video, the
-// terminal's own two colours.
+// half way from the flavour's first surface to its second: on the second the
+// text had less contrast than on the rows not selected, and the first is too
+// near the band under the pointer. In 16 colours latte's band falls on a blue as
+// light as every text on it, so the row is in reverse video, the terminal's own
+// two colours.
 func cursorBand(f catppuccin.Flavor, p colorprofile.Profile) lipgloss.Style {
 	if f.Name() == "latte" && p == colorprofile.ANSI {
 		return lipgloss.NewStyle().Reverse(true).Bold(true)
 	}
-	return lipgloss.NewStyle().Foreground(inProfile(f.Mauve().Hex, p)).Background(inProfile(f.Surface0().Hex, p)).Bold(true)
+	band := between(f.Surface0(), f.Surface1(), 0.5)
+	return lipgloss.NewStyle().Foreground(inProfile(f.Mauve().Hex, p)).Background(inProfile(band.Hex(), p)).Bold(true)
 }
 
-// hoverBand is the band under the pointer, half way from the base to the
-// selected row's. In 256 colours it is a grey, as the cube has no colour
-// between the two: in the dark flavours the selection's band is lighter there
-// than its true colour, so that true colour is free for this one. 16 colours
-// have no second band to give, so the text is underlined.
+// hoverBand is the band under the pointer, about as far from the base as from
+// the selected row's band. In 256 colours it is a grey, as the cube has no
+// colour between the two; latte's is paler there, as the selection's is. 16
+// colours have no second band to give, so the row is underlined.
 func hoverBand(f catppuccin.Flavor, p colorprofile.Profile) lipgloss.Style {
-	if p == colorprofile.ANSI {
-		return lipgloss.NewStyle().Underline(true).UnderlineSpaces(false)
-	}
-	base, _ := colorful.Hex(f.Base().Hex)
-	selected, _ := colorful.Hex(f.Surface0().Hex)
-	half := base.BlendLab(selected, 0.5)
 	switch {
-	case p != colorprofile.ANSI256:
-		return lipgloss.NewStyle().Background(lipgloss.Color(half.Hex()))
-	case f.Name() == "latte":
-		return lipgloss.NewStyle().Background(nearestGrey(half))
+	case p == colorprofile.ANSI:
+		return lipgloss.NewStyle().Underline(true)
+	case p == colorprofile.ANSI256 && f.Name() == "latte":
+		return lipgloss.NewStyle().Background(nearestGrey(between(f.Base(), f.Surface0(), 0.5)))
+	case p == colorprofile.ANSI256:
+		return lipgloss.NewStyle().Background(nearestGrey(between(f.Base(), f.Surface0(), 0.8)))
 	}
-	return lipgloss.NewStyle().Background(nearestGrey(selected))
+	return lipgloss.NewStyle().Background(lipgloss.Color(between(f.Base(), f.Surface0(), 0.8).Hex()))
+}
+
+// between is the colour that far of the way from one to another.
+func between(from, to catppuccin.Color, share float64) colorful.Color {
+	a, _ := colorful.Hex(from.Hex)
+	b, _ := colorful.Hex(to.Hex)
+	return a.BlendLab(b, share)
 }
 
 // coloured reports a colour one of the accent roles draws in.

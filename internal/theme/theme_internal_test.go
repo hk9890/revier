@@ -407,6 +407,13 @@ func TestTheRowUnderThePointerDoesNotLookSelected(t *testing.T) {
 			if p != colorprofile.ANSI && name != "catppuccin-latte" && luminance(over.GetBackground()) >= luminance(selected.GetBackground()) {
 				t.Errorf("%s in %v: the band under the pointer, %v, is not darker than the selection's, %v", name, p, over.GetBackground(), selected.GetBackground())
 			}
+			// Seen at a glance: a step from the ground, and one more to the selection.
+			if p == colorprofile.TrueColor {
+				ground := contrast(over.GetBackground(), lipgloss.Color(flavors[name].Base().Hex))
+				if apart := contrast(over.GetBackground(), selected.GetBackground()); ground < 1.2 || apart < 1.15 {
+					t.Errorf("%s: the band under the pointer has a contrast of %.2f to the ground and %.2f to the selection", name, ground, apart)
+				}
+			}
 		}
 	}
 }
