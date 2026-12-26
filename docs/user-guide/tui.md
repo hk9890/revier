@@ -140,7 +140,8 @@ popup comes back to the front once, and so does a TUI you started inside a
 workspace. A TUI in a terminal window of your own stays where it is.
 
 Closing a whole project saves the session first. You cannot rename a project
-while something in it runs: close it first.
+while something in it runs: close it first. When you found the project by a
+query that its new name does not match, the rename clears the query.
 
 **Mouse.** A click selects, a double click acts as Enter. A click on the
 error in the footer opens the logs screen, as alt+l does. The wheel
