@@ -311,6 +311,7 @@ func TestSharedRefusalsNamesOnlyWhatConfigTomlBreaks(t *testing.T) {
 		"a project whose override takes its key":     {sharedConfig + web("ctrl-w"), []string{keyed("editor")}, nil},
 		"a project that breaks an agent it runs":     {sharedConfig + named, []string{plain + "\n[[agent]]\nname = \"rex\"\ncommand = [\"{{.Vars.nope}}\"]\n"}, nil},
 		"a value one project has and one has not":    {sharedConfig + repo, []string{plain, plain + "git_url = \"https://example.com/a/b\"\n"}, nil},
+		"a value one has that breaks it itself":      {sharedConfig + strings.Replace(repo, "\n  [", "\nkey = \"ctrl-w\"\n  [", 1), []string{plain, strings.Replace(keyed("editor"), plain, plain+"git_url = \"https://example.com/a/b\"\n", 1)}, nil},
 		"a value no project has":                     {sharedConfig + repo, []string{plain}, []string{"repo"}},
 		"a tab each project declares":                {listed, []string{notes(tab)}, nil},
 		"a tab one project declares wrong":           {listed, []string{notes("  [target.command]\n  run = [\"true\"]\n"), notes(tab)}, nil},

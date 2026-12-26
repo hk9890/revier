@@ -46,6 +46,7 @@ type configScreen struct {
 	drop      *revier.Target  // the shared target the delete question waits on a y for, nil for none
 	filter    string          // [filter] default as config.toml holds it
 	text      textinput.Model // the default filter or a tag's description, while it is typed
+	opened    string          // what text held as it opened, which Enter does not write: the file can hold another value by then
 	described *catalogRow     // the tag whose description text holds; nil for the default filter
 	lines     map[int]int     // the row drawn on each body line, for a click and a page key
 	headings  map[int]bool    // the body lines a section's heading is drawn on
@@ -201,6 +202,11 @@ func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		return res, nil
 	case key.Matches(msg, sf.keys.Enter):
 		raw := strings.TrimSpace(cs.chord.Value())
+		if raw != "" && raw == cs.ui.TriggerKey {
+			// The file can hold another key by now, which nobody asked to lose.
+			cs.chord.Blur()
+			return res, nil
+		}
 		if _, res.err = core.ParseChord(raw); res.err != nil {
 			return res, nil
 		}

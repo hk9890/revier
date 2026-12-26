@@ -50,6 +50,7 @@ func (cs *configScreen) lastRow(sf surface) int {
 func (cs *configScreen) startText(sf surface, value string, described *catalogRow) tea.Cmd {
 	cs.described = described
 	cs.text.SetValue(value)
+	cs.opened = cs.text.Value()
 	cs.text.CursorEnd()
 	return cs.text.Focus()
 }
@@ -63,6 +64,9 @@ func (cs *configScreen) textKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back):
+		cs.text.Blur()
+		return res, nil
+	case key.Matches(msg, sf.keys.Enter) && cs.text.Value() == cs.opened:
 		cs.text.Blur()
 		return res, nil
 	case key.Matches(msg, sf.keys.Enter):

@@ -58,6 +58,7 @@ type projectScreen struct {
 	text     config.ProjectText // its file as written
 	row      int                // the row the cursor is on
 	edit     textinput.Model    // a field's value, while it is typed
+	opened   string             // what edit held as it opened, which Enter does not write: the file can hold another value by then
 	tform    targetForm         // the target being added or changed, while its form is up
 	formAt   int                // the target the form changes, or one past the last for a new one
 	dropping bool               // whether the tag or target under the cursor waits on a y to be deleted
@@ -280,6 +281,7 @@ func (ps *projectScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 // or the key=value of a new tag.
 func (ps *projectScreen) startEdit(sf surface, value string) tea.Cmd {
 	ps.edit.SetValue(value)
+	ps.opened = ps.edit.Value()
 	ps.edit.CursorEnd()
 	ps.suggest(sf)
 	return ps.edit.Focus()
@@ -344,6 +346,9 @@ func (ps *projectScreen) editKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back):
+		ps.edit.Blur()
+		return res, nil
+	case key.Matches(msg, sf.keys.Enter) && ps.edit.Value() == ps.opened && ps.row != ps.addTagRow():
 		ps.edit.Blur()
 		return res, nil
 	case key.Matches(msg, sf.keys.Enter):

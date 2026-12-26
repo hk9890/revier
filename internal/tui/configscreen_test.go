@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -356,5 +357,28 @@ func TestUpOnTheFirstRowScrollsToTheProblems(t *testing.T) {
 	}
 	if !strings.Contains(screen(m), "dracula") {
 		t.Errorf("up on the first row does not reach the problems:\n%s", screen(m))
+	}
+}
+
+// Enter on the trigger key or the default filter with nothing typed writes
+// nothing: config.toml can hold another value since the field opened.
+func TestEnterOnAnUntouchedSettingKeepsWhatConfigTomlHolds(t *testing.T) {
+	const text = "[ui]\ntrigger_key = \"%s\"\n[filter]\ndefault = \"%s\"\n"
+	for _, row := range []string{"Trigger key", "Filter"} {
+		root := configRoot(t, fmt.Sprintf(text, "alt-x", "type=old"))
+		_, _, c, projects := world(t, 1)
+		m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
+		m, _ = press(m, "alt+c")
+		m = configOn(t, m, row)
+		m, _ = press(m, "enter")
+		now := fmt.Sprintf(text, "alt-r", "type=new")
+		m = rewritten(t, m, root, now)
+		m, _ = press(m, "enter")
+		if got := fileText(t, config.File(root)); got != now {
+			t.Errorf("config.toml after Enter on the row %s =\n%s\nwant it as it was written elsewhere", row, got)
+		}
+		if f := footer(m); strings.Contains(f, "enter save") {
+			t.Errorf("footer = %q, want the field of %s closed", f, row)
+		}
 	}
 }

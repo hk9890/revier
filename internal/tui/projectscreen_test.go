@@ -523,3 +523,27 @@ func TestTheProjectScreenReadsItsFileAgainAtTheFocus(t *testing.T) {
 		t.Errorf("the open form is not under its target notes, after zed:\n%s", screen(m))
 	}
 }
+
+// Enter on a field nothing was typed in writes nothing: the file can hold
+// another value since the field opened.
+func TestEnterOnAnUntouchedFieldKeepsWhatTheFileHolds(t *testing.T) {
+	const tags = "\n[tags]\ntype = \"private\"\n"
+	moved := strings.NewReplacer("/tmp/demo", "/tmp/moved", "private", "work").Replace(demoProject + tags)
+	for _, row := range []string{"Path", "type"} {
+		m, file, _ := projectSurface(t, demoProject+tags, hosttest.NewRuntime("rt"))
+		m, _ = press(m, "alt+e")
+		m = configOn(t, m, row)
+		m, _ = press(m, "enter")
+		if err := os.WriteFile(file, []byte(moved), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		m = rewritten(t, m, filepath.Dir(filepath.Dir(file)), sharedTargets)
+		m, _ = press(m, "enter")
+		if got := fileText(t, file); got != moved {
+			t.Errorf("file after Enter on the row %s =\n%s\nwant it as it was written elsewhere", row, got)
+		}
+		if f := footer(m); strings.Contains(f, "enter save") {
+			t.Errorf("footer = %q, want the field of %s closed", f, row)
+		}
+	}
+}

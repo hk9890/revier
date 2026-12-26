@@ -124,16 +124,16 @@ func SharedRefusals(projects []core.Project, shared []map[string]any, inh Inheri
 				using = append(using, p)
 			}
 		}
-		for _, p := range refusing {
-			if _, out[s] = use(p, name); out[s] != nil {
+		if len(refusing) == 0 {
+			continue
+		}
+		for _, p := range slices.Concat(refusing, using) {
+			takes, refused := use(p, name)
+			if takes && refused == nil {
+				out[s] = nil
 				break
 			}
-		}
-		if out[s] != nil && slices.ContainsFunc(using, func(p core.Project) bool {
-			takes, refused := use(p, name)
-			return takes && refused == nil
-		}) {
-			out[s] = nil
+			out[s] = cmp.Or(out[s], refused)
 		}
 	}
 	return out
