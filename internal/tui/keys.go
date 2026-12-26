@@ -37,6 +37,41 @@ type keyMap struct {
 	Pause    key.Binding
 	Logs     key.Binding
 	Filter   key.Binding
+
+	returns bool // another surface comes back once this one ends (Model.WithReturn)
+}
+
+// returning is the keys of a surface whose end goes back to another one: what
+// says quit elsewhere says back.
+func (k keyMap) returning() keyMap {
+	k.returns = true
+	k.Quit.SetHelp(k.Quit.Help().Key, "back")
+	return k
+}
+
+// quits is what the end of the surface does, in the words of a footer that waits
+// for it.
+func (k keyMap) quits() string {
+	if k.returns {
+		return "goes back"
+	}
+	return "quits"
+}
+
+// leaveWord names what Esc on a list with no query does, for the help.
+func (k keyMap) leaveWord(popup bool) string {
+	if popup {
+		return "hide the popup"
+	}
+	return k.quitWord()
+}
+
+// quitWord names what ctrl+c does, for the help.
+func (k keyMap) quitWord() string {
+	if k.returns {
+		return "back to the machine you came from"
+	}
+	return "quit"
 }
 
 func newKeyMap() keyMap {

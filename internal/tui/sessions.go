@@ -1360,10 +1360,11 @@ func liveAgents(views []revier.ProjectView, project revier.ProjectName, ref revi
 	return out
 }
 
-// progressLine is the footer while a save or a restore runs, width wide.
-func (sc *sessionsScreen) progressLine(th theme.Theme, width int) string {
+// progressLine is the footer while a save or a restore runs, width wide. quits is
+// keyMap.quits.
+func (sc *sessionsScreen) progressLine(th theme.Theme, quits string, width int) string {
 	if sc.restoring != "" {
-		return th.Meta.Render(" " + sc.walk.line("restoring "+sc.restoring+": ", width-1))
+		return th.Meta.Render(" " + sc.walk.line("restoring "+sc.restoring+": ", quits, width-1))
 	}
 	return th.Meta.Render(" " + th.Glyphs.Working + " saving the projects open now…")
 }

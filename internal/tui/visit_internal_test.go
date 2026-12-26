@@ -465,6 +465,29 @@ func TestAFailureOfThisDesktopLeavesTheMachinesRow(t *testing.T) {
 	}
 }
 
+// The footer that says how to stop a run, or what waits for a save, says that the
+// surface of a visit goes back too.
+func TestAFooterThatWaitsSaysWhereAVisitEnds(t *testing.T) {
+	for visit, want := range map[bool][2]string{
+		true:  {"then going back; ctrl+c goes back now", "ctrl+c again goes back"},
+		false: {"then quitting; ctrl+c quits now", "ctrl+c again quits"},
+	} {
+		v := newVisitor(t)
+		if visit {
+			v.m = v.m.WithReturn()
+		}
+		v.send(tea.WindowSizeMsg{Width: 120, Height: 24})
+		v.m.quits, v.m.sessions.saving = true, true
+		if f := ansi.Strip(v.m.footer()); !strings.Contains(f, want[0]) {
+			t.Errorf("visit %v: footer over a save = %q, want %q", visit, f, want[0])
+		}
+		v.m.shut.running, v.m.shut.walk.cancelled = true, true
+		if f := ansi.Strip(v.m.footer()); !strings.Contains(f, want[1]) {
+			t.Errorf("visit %v: footer over a shutdown = %q, want %q", visit, f, want[1])
+		}
+	}
+}
+
 // On another desktop, the end of the surface would end a clone it runs, and a
 // target key before the first rows would act on a row nobody saw.
 func TestASurfaceOnAnotherDesktopLosesNoWorkAndGuessesNoRow(t *testing.T) {

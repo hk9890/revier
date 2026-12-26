@@ -522,7 +522,11 @@ func (m Model) quitLine() string {
 	if m.pause.asking {
 		what = "asking the agents to stop"
 	}
-	return m.theme.Meta.Render(" " + ellipsis(what+", then quitting; ctrl+c quits now", m.help.Width()-1))
+	then := "quitting"
+	if m.keys.returns {
+		then = "going back"
+	}
+	return m.theme.Meta.Render(" " + ellipsis(what+", then "+then+"; ctrl+c "+m.keys.quits()+" now", m.help.Width()-1))
 }
 
 // footerPrompt is the footer's line while a walk runs, a quit waits, or a
@@ -531,9 +535,9 @@ func (m Model) quitLine() string {
 func (m Model) footerPrompt() (string, bool) {
 	switch {
 	case m.sessions.restoring != "":
-		return m.sessions.progressLine(*m.theme, m.help.Width()), true
+		return m.sessions.progressLine(*m.theme, m.keys.quits(), m.help.Width()), true
 	case m.shut.running:
-		return m.theme.Meta.Render(" " + m.shut.walk.line("", m.help.Width()-1)), true
+		return m.theme.Meta.Render(" " + m.shut.walk.line("", m.keys.quits(), m.help.Width()-1)), true
 	case m.quits:
 		return m.quitLine(), true
 	case m.confirm != "":
@@ -603,7 +607,7 @@ func (m Model) footer() string {
 		return line + style.Render(" ")
 	}
 	if m.sessions.saving {
-		return m.sessions.progressLine(m.spun(), m.help.Width())
+		return m.sessions.progressLine(m.spun(), m.keys.quits(), m.help.Width())
 	}
 	if m.said != "" {
 		// A name at its floor can leave the sentence wider than the line:

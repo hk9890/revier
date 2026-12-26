@@ -3,6 +3,8 @@ package tui_test
 import (
 	"strings"
 	"testing"
+
+	"github.com/hk9890/revier/internal/tui"
 )
 
 // alt+t is offered where it does something. A project with no target row has
@@ -58,6 +60,44 @@ func TestTheFootersEscSaysQuitUntilAQueryIsTyped(t *testing.T) {
 	m = typeInto(m, "01")
 	if got := footer(m); !strings.Contains(got, "esc clear") || strings.Contains(got, "esc quit") {
 		t.Errorf("footer = %q with a query, want esc clear", got)
+	}
+}
+
+// The surface of a visit from another machine gives the terminal back to the
+// surface there, so its footers and its help say back where another one's say
+// quit, on both lists and on the screens over them. In the popup Esc hides, and
+// `revier --on` from a shell quits.
+func TestTheFooterOfAVisitSaysThatItGoesBack(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	there := func(m tui.Model) tui.Model { return resize(m.WithDesktop("box", func() {}), 400, 60) }
+	for _, tc := range []struct {
+		name      string
+		m         tui.Model
+		esc, quit string
+		help      string
+	}{
+		{"visit", there(survey(refreshed(t, c, projects, emptyState(t)).WithReturn())), "esc back", "ctrl+c back", "back to the machine you came from"},
+		{"visit in the popup", there(survey(popupOf(c, projects, emptyState(t)).WithReturn())), "esc hide", "ctrl+c back", "back to the machine you came from"},
+		{"from a shell", there(refreshed(t, c, projects, emptyState(t))), "esc quit", "ctrl+c quit", "ctrl+c quit"},
+	} {
+		m := tc.m
+		for _, list := range []string{"projects", "agents"} {
+			if list == "agents" {
+				m = switched(m)
+			}
+			if f := footer(m); !strings.Contains(f, tc.esc) || !strings.HasSuffix(f, tc.quit) {
+				t.Errorf("%s: footer of the %s = %q, want %q and %q", tc.name, list, f, tc.esc, tc.quit)
+			}
+			if _, cmd := send(m, ctrlC); !quits(cmd) {
+				t.Errorf("%s: ctrl+c on the %s did not end the surface", tc.name, list)
+			}
+		}
+		if f := footer(step(tc.m, "alt+s")); !strings.HasSuffix(f, tc.quit) {
+			t.Errorf("%s: footer of the sessions = %q, want %q", tc.name, f, tc.quit)
+		}
+		if s := oneLine(step(tc.m, "alt+h")); !strings.Contains(s, tc.help) {
+			t.Errorf("%s: help =\n%s\nwant %q", tc.name, s, tc.help)
+		}
 	}
 }
 

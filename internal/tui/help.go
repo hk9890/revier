@@ -99,8 +99,8 @@ func helpSections(sf surface) []helpSection {
 			{key: "pgup / pgdown", desc: "a page up / down"},
 			{key: "enter", desc: "open the project"},
 			{key: "type", desc: "filter the projects"},
-			{key: "esc", desc: barBack + "clear the filter, or " + leaveWord(sf.popup)},
-			{key: k.Quit.Help().Key, desc: "quit"},
+			{key: "esc", desc: barBack + "clear the filter, or " + k.leaveWord(sf.popup)},
+			{key: k.Quit.Help().Key, desc: k.quitWord()},
 		}},
 		{title: "Sections", entries: []helpEntry{
 			{key: k.Next.Help().Key, desc: "next: projects, agents; from the targets, back to the projects"},
@@ -136,7 +136,7 @@ func helpSections(sf surface) []helpSection {
 			{key: k.Shutdown.Help().Key, desc: "close the agent: the tab agent new opened, or in a tab the workspace declares its panel alone, after a confirm; the close button in the pane does the same"},
 			{key: "type", desc: "filter the agents, by what each is on and by its project"},
 			{key: "wheel", desc: "over the agent's screen, scroll back through it"},
-			{key: "esc", desc: barBack + "clear the filter, or " + leaveWord(sf.popup)},
+			{key: "esc", desc: barBack + "clear the filter, or " + k.leaveWord(sf.popup)},
 		}},
 		{title: "Tag filter", entries: []helpEntry{
 			{key: k.Filter.Help().Key, desc: "narrow both lists by tags, such as type=work and not lang=go; a click on filter at the end of the query line does the same. A project with an agent that waits for you is listed anyway, its name in italics"},

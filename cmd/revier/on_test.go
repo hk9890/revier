@@ -24,3 +24,35 @@ func TestAVisitThisDesktopCannotBeginBlamesNoMachine(t *testing.T) {
 		t.Errorf("status %d, say %v, %v; want %d and the reason", status, say, err, tui.FailedHere)
 	}
 }
+
+// The desktop tells the machine whether a surface here comes back once its
+// command ends: after a visit, and not after `revier --on` from a shell.
+func TestTheDesktopSaysWhetherASurfaceComesBack(t *testing.T) {
+	real := desktopFor
+	t.Cleanup(func() { desktopFor = real })
+	var desktop *relay.Desktop
+	desktopFor = func(_ context.Context, host string) (*relay.Desktop, error) {
+		desktop = &relay.Desktop{Machine: host}
+		return desktop, nil
+	}
+	// With no directory for its socket, a run ends before it reaches ssh.
+	t.Setenv("XDG_RUNTIME_DIR", "")
+	for _, tc := range []struct {
+		name    string
+		run     func() error
+		returns bool
+	}{
+		{"a visit in a terminal", func() error {
+			return cmdVisit(io.Discard, []string{"box", "terminal"}, strings.NewReader(""))
+		}, true},
+		{"a visit in the popup", func() error {
+			return cmdVisit(io.Discard, []string{"box", visitPopup}, strings.NewReader(""))
+		}, true},
+		{"a shell", func() error { return cmdOn(io.Discard, []string{"box"}) }, false},
+	} {
+		desktop = nil
+		if err := tc.run(); err == nil || desktop == nil || desktop.Visit != tc.returns {
+			t.Errorf("%s: %v, desktop %+v; want no connection, and Visit %v", tc.name, err, desktop, tc.returns)
+		}
+	}
+}

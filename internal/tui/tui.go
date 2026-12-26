@@ -700,14 +700,6 @@ func (m Model) ended() tea.Cmd {
 	return m.quit()
 }
 
-// leaveWord names what leave does, for the help.
-func leaveWord(popup bool) string {
-	if popup {
-		return "hide the popup"
-	}
-	return "quit"
-}
-
 // escLeaves is what Esc does on the project list in the footer's one word,
 // where Esc leaves the surface now - nothing is left to clear or step back
 // from, as the Back key's cases in Update order them - and empty otherwise.
@@ -718,12 +710,12 @@ func (m Model) escLeaves() string {
 	if m.popup {
 		return "hide"
 	}
-	return "quit"
+	return m.keys.Quit.Help().Desc
 }
 
 // agentsEsc is what Esc does on the agent list, in the footer's one word: it
-// turns the top line back or clears the query first, then hides the popup or
-// quits.
+// turns the top line back or clears the query first, then hides the popup, or
+// does what ctrl+c does.
 func (m Model) agentsEsc() string {
 	switch {
 	case m.barTurned() || m.agents.filter != "":
@@ -731,7 +723,7 @@ func (m Model) agentsEsc() string {
 	case m.popup:
 		return "hide"
 	}
-	return "quit"
+	return m.keys.Quit.Help().Desc
 }
 
 // hostWait bounds one round of host calls - a survey or one focus - so a hung

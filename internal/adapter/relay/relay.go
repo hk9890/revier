@@ -80,10 +80,12 @@ type hello struct {
 type welcome struct {
 	Version int    `json:"version"`
 	Err     string `json:"err,omitempty"`
-	// Machine is what the desktop calls the machine, and Popup says that the
-	// command's terminal is the popup's.
+	// Machine is what the desktop calls the machine, Popup says that the
+	// command's terminal is the popup's, and Visit that a surface there waits
+	// for the command's end. A machine that does not know Visit reads past it.
 	Machine string `json:"machine,omitempty"`
 	Popup   bool   `json:"popup,omitempty"`
+	Visit   bool   `json:"visit,omitempty"`
 }
 
 type request struct {

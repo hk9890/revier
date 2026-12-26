@@ -74,6 +74,13 @@ func (m Model) WithDesktop(name string, leave func()) Model {
 	return m
 }
 
+// WithReturn says that the surface which showed this one waits, and comes back
+// once this one ends: what quits another surface goes back there.
+func (m Model) WithReturn() Model {
+	m.keys = m.keys.returning()
+	return m
+}
+
 // visit is the other machine this surface shows, if any. The surface and the
 // wait for the next desktop key share it.
 type visit struct {

@@ -288,7 +288,7 @@ func (s *shutdown) offersPause(sf surface, plan []core.CloseStep) bool {
 // shutdown the quit, which any key is.
 func (s *shutdown) help(sf surface) []key.Binding {
 	if s.quitting {
-		return []key.Binding{helpKey("any key", "quit")}
+		return []key.Binding{helpKey("any key", sf.keys.Quit.Help().Desc)}
 	}
 	if s.step != shutConfirm || s.rows() == 0 {
 		return []key.Binding{helpKey("esc", "back"), sf.keys.Quit}

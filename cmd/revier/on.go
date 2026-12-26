@@ -124,6 +124,7 @@ func cmdVisit(out io.Writer, args []string, presses io.Reader) error {
 		}
 	}()
 	err = awayRun{host: args[0], page: page, out: out, visit: true, desktop: func(d *relay.Desktop) {
+		d.Visit = true
 		if args[1] == visitPopup {
 			d.Popup, d.Presses = &core.Core{Window: d.Window}, pressed
 		}
