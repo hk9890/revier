@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"errors"
+	"os"
 	"slices"
 	"time"
 
@@ -65,6 +67,11 @@ func (m *Model) keepSeen() tea.Cmd {
 	if m.walking() || m.onRecord {
 		return nil
 	}
+	// A full shutdown removes the file, here or in another process, and can close
+	// nothing after that: the same set is then written again.
+	if _, err := os.Stat(session.SeenPath(m.stateRoot)); errors.Is(err, os.ErrNotExist) {
+		m.seen, m.shrink = session.Session{}, session.Session{}
+	}
 	s, ok, held := m.core.KeepSeen(m.report, m.seen, m.shrink)
 	m.shrink = held
 	if !ok {
@@ -122,7 +129,7 @@ func (m *Model) takeRecovered(msg recoveredMsg) {
 // holds it back, not away: the next state read offers it again.
 func (m *Model) offerUnclean() {
 	if m.uncleanOffer != nil && m.plain() {
-		*m.resume, m.screen = *m.uncleanOffer, m.resume
+		m.showResume(*m.uncleanOffer, false)
 		m.uncleanOffer = nil
 	}
 }

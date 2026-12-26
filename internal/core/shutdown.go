@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/hk9890/revier/internal/logging"
@@ -469,6 +470,15 @@ func (c *Core) RuntimeErr(r Report) error {
 	}
 }
 
+// HostSilent says in words that a host's listing failed with err, for a line that
+// has no room for the error itself.
+func HostSilent(host string, err error) string {
+	if errors.Is(err, revier.ErrNoRuntime) {
+		return host + " cannot be used here"
+	}
+	return host + " does not answer"
+}
+
 // CloseLast moves the steps that would end the calling process to the end of
 // the plan, so a shutdown run from a terminal of a workspace closes everything
 // else before its own terminal. Inside a step that closes a tab, the panel the
@@ -544,7 +554,14 @@ func (r CloseResult) Note() string {
 	case r.Action == CloseUnread:
 		return "left open: " + r.Unread
 	case r.Err != nil:
-		return r.Err.Error()
+		// A close of more than one panel joins an error of each, a line each.
+		var reasons []string
+		for reason := range strings.Lines(r.Err.Error()) {
+			if reason = strings.TrimSpace(reason); reason != "" && !slices.Contains(reasons, reason) {
+				reasons = append(reasons, reason)
+			}
+		}
+		return strings.Join(reasons, "; ")
 	case r.Open:
 		return "still open"
 	}
@@ -569,6 +586,23 @@ func (cs Closed) Counts() (closed, open, failed int) {
 		}
 	}
 	return closed, open, failed
+}
+
+// Summary counts what the steps came to, as "3 closed · 1 failed · 2 not
+// reached": notReached is how many steps of the plan a cancel left, which are
+// open too. A count of zero is left out, the closed ones aside.
+func (cs Closed) Summary(notReached int) string {
+	closed, open, failed := cs.Counts()
+	summary := fmt.Sprintf("%d closed", closed)
+	for _, c := range []struct {
+		n    int
+		what string
+	}{{open, "still open"}, {failed, "failed"}, {notReached, "not reached"}} {
+		if c.n > 0 {
+			summary += fmt.Sprintf(" · %d %s", c.n, c.what)
+		}
+	}
+	return summary
 }
 
 // Pending is how many steps were asked to close and were still listed at the
@@ -872,7 +906,8 @@ func (c *Core) rechecked(r Report, plan []CloseStep) []CloseStep {
 		step.Unread, step.Agents = "", nil
 		switch {
 		case r.Failed[step.Ref.Host] != nil:
-			step.Unread = step.Ref.Host + " did not answer: " + r.Failed[step.Ref.Host].Error()
+			// The listing logged the whole error (listing).
+			step.Unread = HostSilent(step.Ref.Host, r.Failed[step.Ref.Host])
 		case !surveyed:
 			step.Unread = string(step.Project) + " is no longer surveyed"
 		default:
@@ -1032,7 +1067,7 @@ func (c *Core) leftOpen(ctx context.Context, r Report, walked Closed, projects [
 				slog.Warn("shutdown: instances not checked", "project", s.Project, "target", s.Target, "host", host.Name(), "err", ferr)
 				out = append(out, CloseResult{CloseStep: CloseStep{
 					Project: s.Project, Target: s.Target, Ref: revier.TargetRef{Host: host.Name()},
-					Action: CloseUnplanned, Unread: "not checked for other instances: " + ferr.Error(),
+					Action: CloseUnplanned, Unread: "not checked for other instances: " + HostSilent(host.Name(), ferr),
 				}})
 			}
 			continue

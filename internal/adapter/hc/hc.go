@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -44,6 +45,9 @@ const (
 
 // ownLabels are the labels that are revier's, and no panel var.
 var ownLabels = []string{instanceLabel, nameLabel, tabLabel, tabPlaceLabel, panelLabel, titleLabel, heldLabel}
+
+// InTerminal reports a process that runs in a terminal of hc's.
+func InTerminal() bool { return os.Getenv("HC_TERMINAL_ID") != "" }
 
 // Host is an hc Runtime, and no View: hc keeps no focus and draws nothing,
 // so a terminal is put on an instance by attaching it, by hand or in a

@@ -121,10 +121,15 @@ func namedBefore(stateRoot string, s session.Session) bool {
 	return err == nil && slices.ContainsFunc(all, func(o session.Session) bool { return o.ID != s.ID && o.Name == s.Name })
 }
 
+// errRestoreIncomplete is a restore that a cancel stopped with targets left. It
+// fails the command, so a script does not go on without them. How many are left
+// is printed before it.
+var errRestoreIncomplete = errors.New("restore incomplete")
+
 // cmdSessionRestore opens what a saved session recorded, as core.Restore
 // walks it, and prints a line per recorded target as it is walked. ctrl+c
 // ends the survey of a restore by id or name, and stops the walk between two
-// targets.
+// targets; the command fails then.
 func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 	fs := flag.NewFlagSet("session restore", flag.ContinueOnError)
 	dry := dryRunFlag(fs, "print what it would open, and open nothing")
@@ -246,6 +251,9 @@ func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 	}
 	if failed > 0 {
 		return fmt.Errorf("%d targets did not open", failed)
+	}
+	if res.NotReached > 0 {
+		return errRestoreIncomplete
 	}
 	return nil
 }
