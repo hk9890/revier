@@ -80,3 +80,73 @@ func TestTheCursorsRowIsInViewOverTheMark(t *testing.T) {
 		}
 	}
 }
+
+// Each page of a text shows the lines that follow the ones before it: the line
+// the mark stands over is on the next page, down to the end and back up.
+func TestAPageLeavesNoLineOut(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 80, 24)
+	m, _ = press(m, "alt+h")
+	tall := lines(resize(m, 80, 300))
+	for _, key := range []string{"pgdown", "pgup"} {
+		seen := map[string]bool{}
+		for range 30 {
+			for _, line := range lines(m) {
+				seen[line] = true
+			}
+			m, _ = press(m, key)
+		}
+		for _, line := range tall[:len(tall)-1] {
+			if !seen[line] {
+				t.Errorf("%s never shows %q", key, line)
+			}
+		}
+	}
+}
+
+// A page of the cursor on a settings screen shows each row on the way.
+func TestAPageOfTheCursorLeavesNoRowOut(t *testing.T) {
+	m, _ := press(manyTags(t), "alt+e")
+	m = resize(m, 80, 14)
+	for _, key := range []string{"pgdown", "pgup"} {
+		seen := ""
+		for range 10 {
+			seen += screen(m)
+			m, _ = press(m, key)
+		}
+		for i := range 12 {
+			if tag := fmt.Sprintf("tag%02d", i); !strings.Contains(seen, tag) {
+				t.Errorf("%s never shows %s", key, tag)
+			}
+		}
+	}
+}
+
+// A tag typed keeps its row in view with its suggestion under it, over the
+// mark, on a terminal as short as three lines of the project screen.
+func TestATagTypedIsInViewOverTheMark(t *testing.T) {
+	for _, h := range []int{7, 8, 12} {
+		m, _ := press(manyTags(t), "alt+e")
+		m = resize(m, 80, h)
+		for range 40 {
+			if strings.Contains(cursorOn(m), "tag03") {
+				break
+			}
+			m, _ = press(m, "down")
+		}
+		if m, _ = press(m, "enter"); !strings.Contains(cursorOn(m), "tag03") {
+			t.Errorf("at 80x%d the tag typed is not in view:\n%s", h, screen(m))
+		}
+	}
+}
+
+// The vars under the project screen's last row, which no row leads to, are in
+// view with the cursor on it, so the screen says more only of what is reached.
+func TestTheLastRowShowsTheVarsUnderIt(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject+"\n[vars]\nport = \"8080\"\nstage = \"dev\"\n", hosttest.NewRuntime("rt"))
+	m, _ = press(resize(m, 80, 14), "alt+e")
+	m, _ = press(m, "end")
+	if s := screen(m); saysMore(m) || !strings.Contains(s, "8080") || !strings.Contains(s, "stage") || !strings.Contains(cursorOn(m), "add a tag") {
+		t.Errorf("the vars are not in view with the last row:\n%s", s)
+	}
+}

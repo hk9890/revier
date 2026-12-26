@@ -1,10 +1,8 @@
 package tui_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +16,7 @@ import (
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
 )
@@ -598,10 +597,7 @@ func TestAnErrorLineAndAWarningLineHaveTheirOwnMarks(t *testing.T) {
 func TestAFailedPressIsLoggedByItsNameAndProject(t *testing.T) {
 	for pressed, want := range map[string]string{"enter": "open failed", "alt+e": "edit failed"} {
 		m, _, _ := projectSurface(t, "path = \"/tmp/demo\"\n[[target\nname = \"x\"\n", hosttest.NewRuntime("rt"))
-		var log bytes.Buffer
-		was := slog.Default()
-		slog.SetDefault(slog.New(slog.NewJSONHandler(&log, nil)))
-		t.Cleanup(func() { slog.SetDefault(was) })
+		log := testenv.CaptureLog(t)
 		m, cmd := press(m, pressed)
 		if cmd != nil {
 			m = run(m, cmd)

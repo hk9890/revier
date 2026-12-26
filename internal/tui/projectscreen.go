@@ -238,7 +238,7 @@ func (ps *projectScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	var res outcome
 	i, onTarget := ps.targetRow()
 	tag, onTag := ps.tagRow()
-	by, moves := sf.keys.move(msg, rowsOnPage(ps.lines, ps.row, sf.room))
+	by, moves := sf.keys.move(msg, rowsOnPage(ps.lines, ps.row, sf.page))
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
@@ -596,8 +596,8 @@ func (ps *projectScreen) header(sf surface) header {
 }
 
 func (ps *projectScreen) body(sf surface) bodyText {
-	text, at := ps.screen(sf)
-	return bodyText{text: text, offset: inViewOverMore(text, sf.offset, at, at, sf.room), more: true}
+	text, top, at := ps.screen(sf)
+	return bodyText{text: text, offset: inViewOverMore(text, sf.offset, top, at, sf.room), more: true}
 }
 
 // mouse is a click on a row: it puts the cursor there, and a second one runs
@@ -614,13 +614,14 @@ func (ps *projectScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	return ps.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter}))
 }
 
-// screen stands in the list's place while the screen is up, and the line the
-// cursor is on, which the body keeps in view.
-func (ps *projectScreen) screen(sf surface) (string, int) {
+// screen stands in the list's place while the screen is up, and the lines the
+// body keeps in view, from top, the line the cursor is on, to at. They are more
+// than one under a tag typed, for its suggestion, and on the last row, for the
+// vars under it that no row leads to.
+func (ps *projectScreen) screen(sf surface) (text string, top, at int) {
 	th := sf.theme
 	w, hover := sf.list, sf.over.at(hoverSetting)
 	var b strings.Builder
-	at := 0
 	ps.lines = map[int]int{}
 	marked := func(r int, label, value, mark, note string, noteStyle lipgloss.Style, isKey bool) {
 		// While a form is open its own cursor is the one on screen.
@@ -628,7 +629,7 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 		line := strings.Count(b.String(), "\n")
 		ps.lines[line] = r
 		if sel {
-			at = line
+			top, at = line, line
 		}
 		b.WriteString(markedLine(th, sel, r == hover, label, value, mark, note, noteStyle, w, isKey) + "\n")
 	}
@@ -660,7 +661,8 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 	base := len(projectFields)
 	form := func() {
 		lines, line := ps.tform.lines(th, w)
-		at = strings.Count(b.String(), "\n") + line
+		top = strings.Count(b.String(), "\n") + line
+		at = top
 		b.WriteString(strings.Join(lines, "\n") + "\n")
 	}
 	targets := make([]revier.Target, len(ps.text.Targets))
@@ -689,8 +691,8 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 		}
 		return value, note
 	}
-	// The line under a tag typed is the one the body keeps in view, so the
-	// row's suggestion is not drawn under the screen's last line.
+	// The line under a tag typed is kept in view with the row, so the row's
+	// suggestion is not drawn under the screen's last line.
 	suggested := func(r int) {
 		if ps.edit.Focused() && ps.row == r {
 			if line := ps.suggestion(th, w); line != "" {
@@ -715,8 +717,11 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 		for _, name := range slices.Sorted(maps.Keys(ps.text.Vars)) {
 			info(name, ps.text.Vars[name])
 		}
+		if ps.row == ps.addTagRow() && !ps.edit.Focused() && !ps.tform.open {
+			at = strings.Count(b.String(), "\n") - 1
+		}
 	}
-	return strings.TrimSuffix(b.String(), "\n"), at
+	return strings.TrimSuffix(b.String(), "\n"), top, at
 }
 
 // rowAt is the row drawn on a body line. A form, a value being typed and a

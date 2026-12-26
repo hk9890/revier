@@ -959,8 +959,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // logFailure logs an error the footer shows that no operation logged. An
 // operation that failed is named as the footer names it, "open failed",
-// "close failed", "edit failed", "config load failed", "assist failed" or
-// "machine failed", with its error in err and the project it was on, if any, in
+// "edit failed", "config load failed", "assist failed" or "machine failed", with its error in err and the project it was on, if any, in
 // project. Any other error, such as a form refused, has the msg "tui" and err
 // alone.
 func logFailure(err error) {
@@ -1633,8 +1632,14 @@ func (m Model) page(dir int) int {
 	return m.listPage()
 }
 
-// listPage is how many rows of the list in view the body shows at once.
+// listPage is how many rows of the list in view the body shows at once. A text
+// longer than the body has a line less, also at its end: the page before the
+// end has the mark that says more is below on its last line.
 func (m Model) listPage() int {
+	if m.screen != nil && m.shape().list == nil && m.bodyScrolls() {
+		_, h := m.inner()
+		return h - 1
+	}
 	return max(m.body.Height()/m.itemHeight(), 1)
 }
 

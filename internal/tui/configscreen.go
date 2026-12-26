@@ -149,7 +149,7 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	var res outcome
 	t, onTarget := cs.targetRow(sf)
 	tag, onTag := cs.tagRow(sf)
-	by, moves := sf.keys.move(msg, rowsOnPage(cs.lines, cs.row, sf.room))
+	by, moves := sf.keys.move(msg, rowsOnPage(cs.lines, cs.row, sf.page))
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
