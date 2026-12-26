@@ -155,3 +155,16 @@ func TestTheFormatOfANewTagStandsBesideItsField(t *testing.T) {
 		t.Errorf("row = %q, want the suggestion whole and the format beside it", line)
 	}
 }
+
+// A key that revier cannot write is refused in words that fit the field, which
+// is no command.
+func TestARefusedTagKeyNamesNoCommand(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	m = downs(m, 50)
+	m, _ = press(m, "enter")
+	m, _ = press(typeInto(m, "a b=c"), "enter")
+	if f := footer(m); !strings.Contains(f, `tag key "a b": a key has letters, digits, _ and - alone; write any other key by hand`) || strings.Contains(f, "revier tag") {
+		t.Errorf("footer = %q, want what a key can have and no command", f)
+	}
+}

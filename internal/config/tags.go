@@ -72,7 +72,7 @@ var bareKey = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 // ValidateTagKey refuses a key `revier tag` cannot write and find again.
 func ValidateTagKey(key string) error {
 	if !bareKey.MatchString(key) {
-		return fmt.Errorf("tag key %q: revier tag writes letters, digits, _ and - alone; write any other key by hand", key)
+		return fmt.Errorf("tag key %q: a key has letters, digits, _ and - alone; write any other key by hand", key)
 	}
 	return nil
 }
