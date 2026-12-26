@@ -81,7 +81,7 @@ type lift struct{ from, to color.Color }
 // A "!" in the mark column for an agent that wanted the user read as
 // punctuation, and said again what the right-hand side said.
 type Glyphs struct {
-	Running string // the project is open; the logs mark a line's level with it too
+	Running string // the project is open; the logs mark a WARN line with it too
 	Stopped string // it is not
 	Cursor  string // the bar down the left of the selected row
 	// Kept stands in the cursor's column on the row a section keeps while
@@ -94,7 +94,7 @@ type Glyphs struct {
 	// agent's row in front of what the agent does, so there a glyph is read
 	// on its own.
 	NeedsYou string // it is blocked: it asked for the user and waits
-	Error    string // it failed and stopped
+	Error    string // it failed and stopped; the logs mark an ERROR line with it too
 	Done     string // it finished a piece of work the user has not seen
 	Working  string // it is in a turn
 	Idle     string // it is at rest, waiting for the next prompt

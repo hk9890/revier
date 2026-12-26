@@ -11,10 +11,12 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
 )
 
@@ -554,6 +556,33 @@ func TestThePointerLightsARowOfEveryScreen(t *testing.T) {
 		}
 		if m, _ = press(m, "up"); drawn(m) != plain {
 			t.Errorf("%s: the row stays lit after a key", name)
+		}
+	}
+}
+
+// An ERROR line and a WARN line have marks of their own, so a terminal that
+// shows no colour tells them apart, in every glyph set and in one column.
+func TestAnErrorLineAndAWarningLineHaveTheirOwnMarks(t *testing.T) {
+	for _, glyphs := range theme.GlyphSets() {
+		th, err := theme.Lookup("", glyphs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, c, projects := world(t, 1)
+		root := emptyState(t)
+		m, hand := clocked(resize(tui.NewWithoutWaits(c, projects, root, configHome(), &config.Config{}, time.Second, th, ""), 110, 24))
+		writeLog(t, root, *hand,
+			logLine(t, hand.Add(-2*time.Second), "ERROR", "same message", os.Getpid(), nil),
+			logLine(t, hand.Add(-time.Second), "WARN", "same message", os.Getpid(), nil))
+		m, _ = press(m, "alt+l")
+		warn, failed := rows(m)[0], rows(m)[1]
+		at := column(warn, "same message")
+		if at < 0 || column(failed, "same message") != at {
+			t.Fatalf("%s: the messages are not in one column: %q and %q", glyphs, warn, failed)
+		}
+		mark := func(row string) string { return ansi.Cut(row, at-2, at-1) }
+		if mark(warn) == mark(failed) || strings.TrimSpace(mark(warn)) == "" {
+			t.Errorf("%s: an ERROR line has the mark %q and a WARN line %q", glyphs, mark(failed), mark(warn))
 		}
 	}
 }
