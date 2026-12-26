@@ -14,7 +14,7 @@ Find
   revier list --match <word>             the projects a word names
   revier list --agents --json [<name>]   agents: address, name, status,
                                          activity, session, dir, and message:
-                                         its result or question in one line
+                                         what its last turn ended on, in a line
   revier list --json <name>              one project: .[0].project.path and
                                          .git_url; .[0].path_exists is false
                                          where it is not cloned; .[0].home is
@@ -28,10 +28,11 @@ An agent with no dir works in the project's path.
 Start an agent and give it a task
   revier agent new --no-focus -p <name>    prints its address, the <agent> of
                                            the lines below
-  revier agent wait <agent> --until stopped --timeout 60 &&
-    revier agent prompt <agent> -- '<one line>'
-This works for each project of the list and takes no focus. One that is not open
-starts with no window, and the user's next press shows it. A missing checkout
+  revier agent wait <agent> --until stopped --timeout 60 --json
+  revier agent prompt <agent> -- '<one line>'
+Prompt it once wait exits 0. This works for each project of the list and takes
+no focus. One that is not open starts with no window, and with the agent of its
+layout beside yours; the user's next press shows it. A missing checkout
 with a git_url is cloned first, which can take minutes: run that call in the
 background. git asks nothing there: where the clone fails, give the user
 revier open <name>.
@@ -53,8 +54,9 @@ that matches, and prints "<agent> <status>":
   blocked      it asks its user something: tell the user which agent and what,
                and give them revier agent focus <agent>. Do not answer it
   gone         only with several agents: it ended, or its tab was closed
-The message of list --agents --json is that result or question in one line. It
-can be of an earlier turn: read the agent before you act on it.
+The message of list --agents --json names that result or question in one line,
+without its details. It can be of an earlier turn: read the agent before you act
+on it.
 Exit status 2 of wait is a timeout, and its message has the status of every
 agent. Exit status 1 is no proof that an agent ended: look for it in the list.
 A wait that runs outlasts a restart of hc, and one that starts meanwhile fails.
@@ -88,6 +90,8 @@ Lead several agents
   revier agent close <agent>
   Give the whole address and nothing after it, never --force. It also ends the
   shell of that tab. Leave an agent the user has written to.
+- A project that your start opened stays open with the agent of its layout.
+  Leave both, and name the project to the user, with revier shutdown <name>.
 
 Resume a conversation
   revier agent new --no-focus -p <name> --resume <session> [--dir <dir>]
