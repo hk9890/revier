@@ -360,9 +360,13 @@ func rowsOnPage(lines map[int]int, row, room int) func(dir int) int {
 }
 
 func (cs *configScreen) header(sf surface) header {
+	file := config.File(sf.configRoot)
+	if cs.row > cs.filterRow(sf) {
+		file = config.TagDocFile(sf.configRoot)
+	}
 	h := header{
 		title:    "Configuration",
-		subtitle: pathNote(sf.theme, "written to ", config.ContractHome(config.File(sf.configRoot)), " as it changes", sf.list-1),
+		subtitle: pathNote(sf.theme, "written to ", config.ContractHome(file), " as it changes", sf.list-1),
 		unruled:  true,
 	}
 	if cs.drop != nil {

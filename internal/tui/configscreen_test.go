@@ -462,3 +462,28 @@ func TestAStepOnOneSettingShowsTheOthersAsTheFileHoldsThem(t *testing.T) {
 		t.Errorf("config screen does not show the glyph set of the file it wrote:\n%s", screen(m))
 	}
 }
+
+// The line under the title names the file that a change of the cursor's row is
+// written to: tags.md for a tag, also while its description is typed, and
+// config.toml for every other row.
+func TestTheConfigScreenNamesTheFileItWrites(t *testing.T) {
+	m, _ := taggedWorld(t, "")
+	m, _ = press(m, "alt+c")
+	names := func(m tui.Model, want string) {
+		t.Helper()
+		if l := lines(m)[2]; !strings.Contains(l, "/"+want+" as it changes") {
+			t.Errorf("line = %q on the row %q, want it to name %s", l, selectedRow(t, m), want)
+		}
+	}
+	names(m, "config.toml")
+	for _, row := range []string{"editor", "Filter"} {
+		m = configOn(t, m, row)
+		names(m, "config.toml")
+	}
+	for _, row := range []string{"Who the work is for.", "For the employer."} {
+		m = configOn(t, m, row)
+		names(m, "tags.md")
+	}
+	m, _ = press(m, "enter")
+	names(m, "tags.md")
+}
