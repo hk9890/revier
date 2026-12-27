@@ -185,7 +185,7 @@ type Model struct {
 	cloning      revier.ProjectName                // the project a clone runs for, which the footer names until it ends
 	stopClone    context.CancelFunc                // ends the clone that runs; nil once del asked it to end, while git cleans up
 	cloneErrands int                               // errands at the Enter that started the clone; the go after the clone carries it, as a go carries its press's
-	goes         []going                           // the goes to a target that run, and those that landed and still show (goEnded)
+	goes         []going                           // the goes to a target that run, each until its answer
 	lastGo       int                               // the id of the last go
 	quitWarned   quitWarning                       // the last quit held back because it would cancel the clone
 	quitAgain    bool                              // the warning of that stood in the footer at the last act
@@ -542,17 +542,11 @@ type going struct {
 	project revier.ProjectName
 	target  revier.TargetName
 	since   time.Time
-	command bool      // the target runs a command, whose row no survey changes
-	landed  time.Time // when it ended well, zero while it runs
 }
 
 // goShows is how long a go runs before the surface shows it: one that only
 // raises a window is done by then, and would flash.
 const goShows = 300 * time.Millisecond
-
-// landedShows bounds the sign of a go that landed: the next survey of a surface
-// somebody watches comes sooner, and a hidden one makes none.
-const landedShows = 2 * time.Second
 
 // Init surveys immediately; the timer starts once the first survey answers.
 func (m Model) Init() tea.Cmd {
@@ -810,14 +804,10 @@ func (m Model) ending() bool { return m.pause.asking || m.sessions.saving }
 
 // quitOnceDone is a quit that waits for a pause or a save that runs. The
 // footer says so in place of a question that stood there, and until the end
-// the surface takes nothing but a second ctrl+c, which does not wait (keyIn). A
-// clone ends now, or it would open its project in the wait.
+// the surface takes nothing but a second ctrl+c, which does not wait (keyIn).
 func (m *Model) quitOnceDone() tea.Cmd {
 	if !m.ending() {
 		return m.quit()
-	}
-	if m.stopClone != nil {
-		*m = m.cancelClone()
 	}
 	m.quits, m.err = true, nil
 	m.confirm, m.ctarget = "", ""
@@ -1225,7 +1215,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// written by another process.
 		m.keep(m.core.Settle(msg.report, m.projects, m.now()))
 		m.report, m.surveyed = msg.report, true
-		m.goes = slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool { return !g.landed.IsZero() && !msg.asked.Before(g.landed) })
 		if !m.pick.IsZero() && !msg.asked.Before(m.pick.at) {
 			m.pick.surveyed = true
 		}
@@ -1429,8 +1418,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.err = msg.err
 		}
-		m.goEnded(msg.id, msg.err == nil)
 		m.takeState()
+		m.goEnded(msg.id, msg.err == nil)
 		// A press that brought a target or an agent to the front is done
 		// with the popup: it leaves the screen, and with it the refresh. A
 		// failure stays on the screen to be read, and a raise, a press, a click
@@ -2075,7 +2064,7 @@ func (m *Model) goTarget(p core.Project, name revier.TargetName) tea.Cmd {
 func (m *Model) goTargetPressed(p core.Project, name revier.TargetName, errands int, since time.Time) tea.Cmd {
 	m.lastGo++
 	c, id := m.core, m.lastGo
-	m.goes = append(slices.Clone(m.goes), going{id: id, project: p.Name, target: name, since: since, command: commandTarget(p, name)})
+	m.goes = append(slices.Clone(m.goes), going{id: id, project: p.Name, target: name, since: since})
 	return tea.Batch(m.startSpin(), func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*core.BindWait)
 		defer cancel()
@@ -2102,36 +2091,39 @@ func (m Model) openingHome(project revier.ProjectName) bool {
 	})
 }
 
-// commandTarget reports a target of p that runs a command.
-func commandTarget(p core.Project, name revier.TargetName) bool {
-	return slices.ContainsFunc(p.Targets, func(t revier.Target) bool { return t.Name == name && t.Command != nil })
-}
-
-// goEnded takes the go id out. The sign of one that shows and ended well stays
-// until a survey that started since says what is open: the row would read as
-// stopped in between, as if the open had failed.
+// goEnded takes the go id out. What one that ended well opened is up at once, by
+// the ref it left in state: until the next survey the row would read as stopped,
+// as if the open had failed.
 func (m *Model) goEnded(id int, well bool) {
-	shown := m.shownGoes()
-	m.goes = slices.Clone(m.goes)
-	for i, g := range m.goes {
-		if g.id != id {
-			continue
-		}
-		if well && !g.command && slices.Contains(shown, g) {
-			m.goes[i].landed = time.Now() // the clock of surveyMsg.asked
-			return
-		}
-		m.goes = slices.Delete(m.goes, i, i+1)
+	at := slices.IndexFunc(m.goes, func(g going) bool { return g.id == id })
+	if at < 0 {
 		return
 	}
+	ended := m.goes[at]
+	m.goes = slices.Delete(slices.Clone(m.goes), at, at+1)
+	ref := m.bound[ended.project][ended.target]
+	if !well || ref.IsZero() {
+		return
+	}
+	m.report.Views = slices.Clone(m.report.Views)
+	for i, v := range m.report.Views {
+		if v.Project.Name != ended.project {
+			continue
+		}
+		targets := slices.Clone(v.Targets)
+		for j := range targets {
+			if targets[j].Name == ended.target && targets[j].Ref.IsZero() {
+				targets[j].Ref = ref
+			}
+		}
+		m.report.Views[i].Targets = targets
+	}
+	m.show()
 }
 
-// shownGoes is the goes that have run long enough to show, and those that landed
-// a moment ago.
+// shownGoes is the goes that have run long enough to show.
 func (m Model) shownGoes() []going {
-	return slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool {
-		return m.now().Sub(g.since) < goShows || !g.landed.IsZero() && m.now().Sub(g.landed) > landedShows
-	})
+	return slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool { return m.now().Sub(g.since) < goShows })
 }
 
 // opening is the targets of a project that a go shown opens.

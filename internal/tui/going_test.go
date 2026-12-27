@@ -119,39 +119,36 @@ func TestAPressThatAnswersAtOnceDrawsNoSign(t *testing.T) {
 	m, answer := press(m, "enter")
 	m = spunAfter(m, now, 100*time.Millisecond)
 	m = spunAfter(run(m, answer), now, time.Second)
-	if len(opening(m)) != 0 || len(atRest(m)) != 2 {
+	if len(opening(m)) != 0 || !slices.Equal(atRest(m), []string{"play"}) || !strings.Contains(rows(m)[0], theme.Default().Glyphs.Running) {
 		t.Errorf("a sign of a press that answered:\n%s", screen(m))
 	}
 }
 
-// A workspace that opened keeps the sign until a survey can say that it runs: the
+// A workspace that opened reads as running with the answer, before any survey: the
 // row does not read as stopped in between, as if the press had failed.
 func TestAnOpenedTargetGoesFromOpeningToRunning(t *testing.T) {
 	m, now, _ := goingWorld(t)
 	m, answer := press(m, "enter")
-	m = run(spunAfter(m, now, time.Second), answer)
+	m = spunAfter(m, now, time.Second)
 	if !strings.Contains(oneLine(m), "Status opening") {
 		t.Errorf("pane:\n%s\nwant the project's status to say what its home's row says", pane(m))
 	}
-	if got := opening(m); !slices.Equal(got, []string{"home"}) || !slices.Equal(atRest(m), []string{"play"}) {
-		t.Errorf("opening %v, stopped %v before the next survey; want the sign kept", got, atRest(m))
-	}
-	*now = now.Add(time.Second)
-	m = survey(m)
-	if len(opening(m)) != 0 || !strings.Contains(pane(m), theme.Default().Glyphs.Running+" running") {
-		t.Errorf("the pane after the survey:\n%s\nwant home running", pane(m))
+	m = run(m, answer)
+	for when, m := range map[string]tui.Model{"with the answer": m, "after a survey": survey(m)} {
+		if len(opening(m)) != 0 || !slices.Equal(atRest(m), []string{"play"}) || strings.Count(pane(m), theme.Default().Glyphs.Running+" running") != 2 {
+			t.Errorf("the pane %s:\n%s\nwant the project and its home running", when, pane(m))
+		}
 	}
 }
 
-// A hidden popup makes no survey, so the sign of a target that opened from it
-// ends by itself: a raise hours later does not show it as opening.
+// A hidden popup makes no survey: a raise after it still shows what opened from
+// it as running, and not as opening.
 func TestAnOpenedTargetIsNotOpeningAtTheNextRaise(t *testing.T) {
 	m, now, _ := goingWorld(t)
 	m, answer := press(m.WithPopup(), "enter")
 	m = run(spunAfter(m, now, time.Second).HiddenByEsc(), answer)
-	*now = now.Add(3 * time.Hour)
-	if m = m.Raised(); len(opening(m)) != 0 {
-		t.Errorf("opening %v at the raise, want none", opening(m))
+	if m = m.Raised(); len(opening(m)) != 0 || !slices.Equal(atRest(m), []string{"play"}) {
+		t.Errorf("opening %v, stopped %v at the raise; want work running", opening(m), atRest(m))
 	}
 }
 

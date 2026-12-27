@@ -257,27 +257,26 @@ func TestAFailureTakesThePlaceOfTheWarningOfAQuit(t *testing.T) {
 	}
 }
 
-// A quit confirmed while a save runs cancels the clone at once: done in the
-// wait, the clone would open its project.
-func TestAConfirmedQuitThatWaitsCancelsTheClone(t *testing.T) {
+// A clone that ends while a confirmed quit waits for a save opens nothing. When
+// the save fails, the surface stays, and so does the clone.
+func TestACloneThatEndsUnderAWaitingQuitOpensNothing(t *testing.T) {
 	rt, _, m := cloningWorld(t, emptyState(t))
-	rt.Add("session:cloneable", "kitty")
-	m, _ = press(survey(m), "alt+s")
+	rt.Add("session:other", "kitty")
 	m, _ = press(m, "alt+s")
-	m, save := press(typeInto(m, "two"), "enter")
+	m, _ = press(m, "alt+s")
+	m, _ = press(typeInto(m, "two"), "enter")
 	m, _ = send(m, ctrlC)
 	m, _ = send(m, ctrlC)
 	if !strings.Contains(footer(m), "then quitting") {
 		t.Fatalf("footer = %q, want the quit waiting for the save", footer(m))
 	}
-	if _, opens := m.ClonedAfterCancel(m.Projects()[0], nil); opens != nil {
+	if _, opens := m.Cloned(m.Projects()[0], nil); opens != nil {
 		t.Error("the clone's end opened something under a quit")
 	}
-	if !m.CloneCancelled() {
-		t.Error("the confirmed quit left the clone running")
-	}
-	if _, done := deliver(m, save); !quits(done) {
-		t.Error("the end of the save did not quit")
+	m, _ = update(m, tui.SaveFailed(errors.New("disk full")))
+	m, _ = press(step(m, "esc"), "esc")
+	if f := footer(m); !strings.Contains(f, "cloning cloneable") && !strings.Contains(f, "cancels the clone of cloneable") {
+		t.Errorf("footer = %q after the save failed, want the clone still running", f)
 	}
 }
 

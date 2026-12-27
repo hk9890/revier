@@ -50,8 +50,8 @@ func failOn(what string, p core.Project, err error) error {
 
 // reasonOf is an error as the one line that says why, beside words that name the
 // project: git's reason for a clone, the system's for the project's file, else
-// the first line of the text with text on it, without the project, or the
-// project's file and the parser, in front. No other start is taken off: a host
+// the first line of the text with text on it, without the project, the return to
+// it that failed, or the project's file and the parser, in front. No other start is taken off: a host
 // that names itself says who failed. A path under the home is written from ~.
 func reasonOf(err error, project revier.ProjectName, file string) string {
 	text := err.Error()
@@ -70,7 +70,8 @@ func reasonOf(err error, project revier.ProjectName, file string) string {
 	if rest, ok := strings.CutPrefix(line, file+": "); ok && file != "" {
 		line = strings.TrimPrefix(rest, "toml: ")
 	}
-	return config.ContractHomes(strings.TrimPrefix(line, fmt.Sprintf("project %q: ", project)))
+	line = strings.TrimPrefix(line, fmt.Sprintf("project %q: ", project))
+	return config.ContractHomes(strings.TrimPrefix(line, fmt.Sprintf("could not return to %s: ", project)))
 }
 
 // sameError reports two errors that are one. == ends the program on an error
