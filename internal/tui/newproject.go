@@ -832,7 +832,7 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 		lines = []string{
 			say(th.PathMissing, "This folder is not there:"),
 			say(th.Path, config.ContractHome(s.dir)),
-			say(th.NameDim, "Enter creates it and adds the project "+string(name)),
+			say(th.Meta, "Enter creates it and adds the project "+string(name)),
 			file(name),
 		}
 	case s.step == newRoot:
@@ -840,7 +840,7 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 		if isCloneURL(typed) {
 			verb = "Enter clones " + typed + " into the folder chosen below"
 		}
-		lines = []string{say(th.NameDim, verb), file(config.NameFor(s.newName())), runs()}
+		lines = []string{say(th.Meta, verb), file(config.NameFor(s.newName())), runs()}
 		rows = s.rootRows(w - choiceChrome)
 	case typed == "":
 		lines = []string{
@@ -850,7 +850,7 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 		}
 	case isFullPath(typed):
 		writes := func(name revier.ProjectName) []string {
-			return []string{say(th.NameDim, "Enter adds the project "+string(name)), file(name), runs()}
+			return []string{say(th.Meta, "Enter adds the project "+string(name)), file(name), runs()}
 		}
 		lines = unless(writes(config.NameFor(s.fieldDir()))...)
 		if len(s.rows) > 0 {
@@ -886,7 +886,7 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 		if isCloneURL(typed) {
 			verb = "Enter chooses the folder to clone " + s.newName() + " into"
 		}
-		lines = unless(say(th.NameDim, verb), file(config.NameFor(s.newName())), runs())
+		lines = unless(say(th.Meta, verb), file(config.NameFor(s.newName())), runs())
 	}
 	// A line said wraps, so the chosen row is found by the lines drawn.
 	text = s.list.draw(sf, strings.Join(lines, "\n")+"\n\n", rows, s.row, -1)
