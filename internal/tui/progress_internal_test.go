@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -57,5 +58,20 @@ func TestAWalkLineThatFitsExactlyKeepsItsSeparator(t *testing.T) {
 		if !strings.Contains(line, "… ctrl+c cancels") || len([]rune(line)) > width {
 			t.Errorf("line at %d = %q, want the step parted from the key by the mark, in %d cells", width, line, width)
 		}
+	}
+}
+
+// The wait of a walk whose closes all failed lists what is still open, which a
+// silent host can hold for seconds: the line says so. With a close that did not
+// fail, it waits for that one.
+func TestTheWaitAfterFailedClosesSaysWhatItChecks(t *testing.T) {
+	failed := core.CloseResult{CloseStep: core.CloseStep{Project: "shop", Target: "home"}, Err: errors.New("no answer in 8s")}
+	w := walk{closed: core.Closed{failed}, last: core.Progress{Phase: core.PhaseWait}}
+	if got := w.line("", "quits", 80); got != "checking what is still open… ctrl+c cancels" {
+		t.Errorf("line = %q, want what the wait checks", got)
+	}
+	w.closed = append(w.closed, core.CloseResult{CloseStep: core.CloseStep{Project: "docs", Target: "home"}})
+	if got := w.now(); got != "waiting for 1 to close" {
+		t.Errorf("now = %q, want the one close it waits for", got)
 	}
 }
