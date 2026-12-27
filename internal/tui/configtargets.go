@@ -927,15 +927,19 @@ func (f *targetForm) lines(th theme.Theme, w, over int) ([]string, int) {
 				value += style(th.Path).Render("  agent " + plain.Line(p.Agent))
 			}
 			if len(p.Command) > 0 {
-				value += style(th.Path).Render("  " + plain.Line(joinCommand(p.Command)))
+				value += style(th.Path).Render("  " + onOneLine(joinCommand(p.Command)))
 			}
 		case rowAddPanel:
 			value = style(th.ProjectName).Render("add a panel")
 		}
-		out = append(out, formLine(th, "  ", sel, lit, row.label, in, value, plain.Line(f.note(row)), w))
+		out = append(out, formLine(th, "  ", sel, lit, row.label, in, value, onOneLine(f.note(row)), w))
 	}
 	return out, at
 }
+
+// onOneLine is a value of the file on a row of the form, a newline a space, as a
+// text field shows it: each row is one line, which rowAt counts on.
+func onOneLine(s string) string { return plain.Line(strings.ReplaceAll(s, "\n", " ")) }
 
 // note is what a row says beside its value. Where the target is config.toml's,
 // that is config.toml's value: that it is the one in use, or what it would be

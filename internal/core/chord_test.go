@@ -229,7 +229,7 @@ func TestAChordThatTakesAPlainKey(t *testing.T) {
 		{"right", true}, {"home", true}, {"end", true}, {"pgup", true}, {"pgdown", true},
 		{"next", true}, {"adiaeresis", true}, {"u78", true}, {"kp_enter", true},
 		{"alt+space", false}, {"super+x", false}, {"ctrl+enter", false}, {"ctrl+shift+x", false},
-		{"f12", false}, {"shift+f12", false}, {"menu", false}, {"print", false}, {"xf86audioplay", false},
+		{"f12", false}, {"shift+f12", false}, {"f25", false}, {"menu", false}, {"print", false}, {"pause", false}, {"scroll_lock", false}, {"xf86audioplay", false},
 	} {
 		c, err := core.ParseChord(tc.in)
 		if err != nil {

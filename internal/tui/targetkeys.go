@@ -92,12 +92,12 @@ func keyLabel(key string) string {
 	return key
 }
 
-// The footer after a write that changed a key of the desktop, which holds the old
-// one still. The install moves that one, but takes none away for a target with no
-// key left: setup status names the shortcut to remove.
+// The footer after a write that changed a key: the install puts the one a target
+// has now on the desktop. It takes none away for a target with no key left, and
+// setup status lists a shortcut that nothing wants any more.
 const (
 	setupKeysNote = "run revier setup install to update the desktop's keys"
-	keyLeftNote   = "the desktop keeps the old key: see revier setup status"
+	keyGoneNote   = "run revier setup status to see the desktop's keys"
 )
 
 // rekeyed is the note where a write turned the target was into is, and the
@@ -110,7 +110,7 @@ func rekeyed(sf surface, was, is revier.Target) string {
 	case sf.here != thisMachine, was.Key == "" && is.Key == "", was.Name == is.Name && keyLabel(was.Key) == keyLabel(is.Key):
 		return ""
 	case is.Key == "":
-		return keyLeftNote
+		return keyGoneNote
 	}
 	return setupKeysNote
 }

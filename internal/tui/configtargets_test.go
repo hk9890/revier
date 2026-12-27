@@ -888,7 +888,7 @@ func TestAClickOnAFieldOfAFormGoesThere(t *testing.T) {
 // A panel's command and a note of config.toml's value can hold a newline. Each row
 // of the form is one line still, so a click goes to the row under it.
 func TestARowWithANewlineTakesOneLineOfTheForm(t *testing.T) {
-	const script = `["sh", "-c", "echo a\\necho b"]`
+	const script = `["sh", "-c", "echo a\necho b"]`
 	shared := strings.Replace(strings.Replace(sharedTargets, `command = ["claude"]`, "command = "+script, 1), `launch = ["idea", "{{.Path}}"]`, "launch = "+script, 1)
 	for row, target := range map[string]string{"match class": "editor", "timeout": "agent in home"} {
 		m, _, _ := projectSurfaceOver(t, shared, "path = \"/tmp/demo\"\n[[target]]\nname = \"editor\"\n  [target.window]\n  launch = [\"code\"]\n", hosttest.NewRuntime("rt"))
@@ -1003,8 +1003,8 @@ func TestATargetsNewKeyIsNoPlainKey(t *testing.T) {
 	}
 }
 
-// leftNote is the footer after a write that left the desktop a key too many.
-const leftNote = "the desktop keeps the old key: see revier setup status"
+// goneNote is the footer after a write that left a target with no key.
+const goneNote = "run revier setup status to see the desktop's keys"
 
 // A target saved with another key than its form opened with leaves the old one on
 // the desktop, so the footer says what the desktop needs, on both screens: the
@@ -1021,7 +1021,7 @@ func TestATargetsChangedKeyNamesTheInstall(t *testing.T) {
 		check := func(m tui.Model, what, note string) {
 			t.Helper()
 			f := strings.TrimSpace(footer(m))
-			if said := f == setupNote || f == leftNote; said != (note != "") || said && f != note || strings.Contains(screen(m), "match title") {
+			if said := f == setupNote || f == goneNote; said != (note != "") || said && f != note || strings.Contains(screen(m), "match title") {
 				t.Errorf("%s screen, %s: footer = %q, want the target saved and the note %q", name, what, f, note)
 			}
 		}
@@ -1043,27 +1043,27 @@ func TestATargetsChangedKeyNamesTheInstall(t *testing.T) {
 			check(m, "renamed", setupNote)
 			deleted, _ := press(m, "alt+d")
 			deleted, _ = press(deleted, "y")
-			check(deleted, "deleted", leftNote)
+			check(deleted, "deleted", goneNote)
 		}
 
 		m, _ = press(downs(open(), 3), "enter")
 		m = typeInto(downs(typeInto(m, "notes"), 1), "f9")
 		m = typeInto(downs(typeInto(downs(m, 12), "notes"), 2), "^notes$")
 		m, _ = press(m, "enter")
-		check(retyped(m, 1, ""), "cleared", leftNote)
+		check(retyped(m, 1, ""), "cleared", goneNote)
 	}
 }
 
 // A target of the project's own that is reset has config.toml's key again: the
 // desktop hears of it only where that is another one.
 func TestAResetTargetNamesTheInstallWhereItsKeyChanges(t *testing.T) {
-	for own, says := range map[string]bool{`key = "ctrl-o"`: true, `prefer = "window"`: false} {
+	for own, note := range map[string]string{`key = "ctrl-o"`: setupNote, `prefer = "window"`: "↑↓ move · enter edit · esc back · ctrl+c quit"} {
 		m, _, _ := projectSurface(t, strings.Replace(demoProject, `key = "ctrl-o"`, own, 1), hosttest.NewRuntime("rt"))
 		m, _ = press(m, "alt+e")
 		m, _ = press(configOn(t, m, "editor"), "alt+d")
 		m, _ = press(m, "y")
-		if f := strings.TrimSpace(footer(m)); (f == setupNote) != says {
-			t.Errorf("footer after the reset of %s = %q, want the install named: %v", own, f, says)
+		if f := strings.TrimSpace(footer(m)); f != note {
+			t.Errorf("footer after the reset of %s = %q, want %q", own, f, note)
 		}
 	}
 }
