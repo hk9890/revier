@@ -805,6 +805,9 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 		return sayIn(st, text, w)
 	}
 	fact := func(label, value string, st lipgloss.Style) string {
+		if w < 2*configLabelWidth {
+			return say(th.Label, label) + "\n" + say(st, value)
+		}
 		return hang(" "+th.Label.Render(pad(label, configLabelWidth)), value, w-1, st)
 	}
 	file := func(name revier.ProjectName) string {
@@ -849,10 +852,15 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 			say(th.Meta, "A full path that is not there is created after asking."),
 		}
 	case isFullPath(typed):
-		writes := func(name revier.ProjectName) []string {
-			return []string{say(th.Meta, "Enter adds the project "+string(name)), file(name), runs()}
+		const adds = "Enter adds the project "
+		writes := func(verb string, name revier.ProjectName) []string {
+			return []string{say(th.Meta, verb+string(name)), file(name), runs()}
 		}
-		lines = unless(writes(config.NameFor(s.fieldDir()))...)
+		verb := adds
+		if there, _ := folderThere(s.fieldDir()); !there {
+			verb = "Enter asks to create "
+		}
+		lines = unless(writes(verb, config.NameFor(s.fieldDir()))...)
 		if len(s.rows) > 0 {
 			// The rows stand still while the choice moves, so the second click
 			// of a double click lands on the row of the first: the text over
@@ -873,7 +881,7 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 					need = max(need, drawnLines(refused("the field", err)))
 				}
 			}
-			need = max(need, drawnLines(writes(config.NameFor(fullDir(longest)))))
+			need = max(need, drawnLines(writes(adds, config.NameFor(fullDir(longest)))))
 			lines = append(lines, make([]string, need-drawnLines(lines))...)
 		}
 		// A row is a path: the end tells two of them apart.
@@ -889,7 +897,11 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 		lines = unless(say(th.Meta, verb), file(config.NameFor(s.newName())), runs())
 	}
 	// A line said wraps, so the chosen row is found by the lines drawn.
-	text = s.list.draw(sf, strings.Join(lines, "\n")+"\n\n", rows, s.row, -1)
+	head := strings.Join(lines, "\n")
+	if len(rows) > 0 {
+		head += "\n\n"
+	}
+	text = s.list.draw(sf, head, rows, s.row, -1)
 	if s.row < 0 || s.row >= len(rows) {
 		return text, -1
 	}
