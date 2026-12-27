@@ -51,6 +51,7 @@ revier connects, Esc goes back to the list. The TUI is then that machine's: its
 name is at the top left of every screen, and every key does what it does there.
 To come back, press alt+r and Enter again, or ctrl+c. In a terminal, Esc with no
 query comes back too. The footer says `back`, and names your machine with ctrl+c.
+Esc on the list goes back to the machine you came from.
 
 The popup stays on the machine you chose. Esc hides it, and the next press
 shows the same machine again. When the machine does not answer, the list says

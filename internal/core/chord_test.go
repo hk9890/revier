@@ -215,3 +215,28 @@ func TestTypedChords(t *testing.T) {
 		}
 	}
 }
+
+// A chord takes a plain key where no ctrl, alt or super is held, under every name
+// the key has, but not on the keys that are there for shortcuts.
+func TestAChordThatTakesAPlainKey(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want bool
+	}{
+		{"x", true}, {"shift+x", true}, {"1", true}, {",", true}, {"plus", true}, {"shift-minus", true},
+		{"space", true}, {"enter", true}, {"Return", true}, {"esc", true}, {"tab", true}, {"shift+tab", true},
+		{"backspace", true}, {"delete", true}, {"insert", true}, {"up", true}, {"down", true}, {"left", true},
+		{"right", true}, {"home", true}, {"end", true}, {"pgup", true}, {"pgdown", true},
+		{"next", true}, {"adiaeresis", true}, {"u78", true}, {"kp_enter", true},
+		{"alt+space", false}, {"super+x", false}, {"ctrl+enter", false}, {"ctrl+shift+x", false},
+		{"f12", false}, {"shift+f12", false}, {"f25", false}, {"menu", false}, {"print", false}, {"pause", false}, {"scroll_lock", false}, {"xf86audioplay", false},
+	} {
+		c, err := core.ParseChord(tc.in)
+		if err != nil {
+			t.Fatalf("ParseChord(%q): %v", tc.in, err)
+		}
+		if got := c.TakesPlainKey(); got != tc.want {
+			t.Errorf("%q takes a plain key: %v, want %v", tc.in, got, tc.want)
+		}
+	}
+}

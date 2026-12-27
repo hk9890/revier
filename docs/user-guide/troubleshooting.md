@@ -40,6 +40,9 @@ This lists each desktop key revier wants, and who holds it.
 | `free`, `stale`, `inert` | `revier setup install` |
 | `taken`, `builtin` | `revier setup install --force`, or give the target another key |
 
+Under `ORPHANED` it lists the keys that no target has any more. They still run
+revier until you remove the shortcut by its name in GNOME's keyboard settings.
+
 Run `revier setup install --dry-run` first to see what changes. See
 [integrations/gnome.md](integrations/gnome.md).
 

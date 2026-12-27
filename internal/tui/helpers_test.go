@@ -889,6 +889,9 @@ func cursorOn(m tui.Model) string {
 	return ""
 }
 
+// setupNote is the footer after a write that changed a key of the desktop.
+const setupNote = "run revier setup install to update the desktop's keys"
+
 // margins reads the frame's margin off the rendered surface: the rows above
 // its top border and the columns left of it.
 func margins(m tui.Model) (rows, cols int) {

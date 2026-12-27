@@ -218,7 +218,8 @@ const (
 
 // helpForConfig is the footer on the config screen. Every form says the
 // same keys in the same order: tab and the arrows both step to the next
-// field, Enter saves the form, Esc leaves it as it was.
+// field, Enter saves the form, or saveFormKey where Enter opens a panel, and Esc
+// leaves it as it was.
 func (k keyMap) helpForConfig(h configHelp) []key.Binding {
 	field := helpKey("tab/↑↓", "move")
 	cancel := helpKey("esc", "cancel")
@@ -230,9 +231,11 @@ func (k keyMap) helpForConfig(h configHelp) []key.Binding {
 	case configOnFormHome:
 		return []key.Binding{field, helpKey("←→", "change"), helpKey("enter", "save"), cancel, k.Quit}
 	case configOnFormPanel:
-		return []key.Binding{field, helpKey("enter", "edit"), helpKey(k.Delete.Help().Key, "delete"), cancel, k.Quit}
+		// The save stands where 60 columns keep it, and alt+d in place of
+		// alt+del keeps every key on 80.
+		return []key.Binding{field, helpKey(saveFormKey, "save"), helpKey("enter", "edit"), helpKey("alt+d", "delete"), cancel, k.Quit}
 	case configOnFormAdd:
-		return []key.Binding{field, helpKey("enter", "add"), cancel, k.Quit}
+		return []key.Binding{field, helpKey(saveFormKey, "save"), helpKey("enter", "add"), cancel, k.Quit}
 	case configInPanelForm:
 		return []key.Binding{field, helpKey("←→", "kind"), helpKey("enter", "keep"), cancel, k.Quit}
 	case configOnTarget:

@@ -213,7 +213,9 @@ Write modifiers and a key joined by `-` or `+`: `ctrl-o`, `ctrl+shift+d`,
 | Keys | a letter, a digit, `f1`-`f24`, `enter`, `esc`, `tab`, `backspace`, `delete`, `insert`, `up`, `down`, `left`, `right`, `home`, `end`, `pgup`, `pgdown`, `menu`, `print`, a punctuation character, any GNOME key name, such as `kp_enter` or `xf86audioplay`; for a [terminal key](#terminal) also any kitty key name, such as `left_bracket` |
 
 A target with a key that GNOME has no name for, such as a misspelled one, is
-refused.
+refused. Use only a function key, a media key, `menu`, `print`, `pause` or
+`scroll_lock` with no `ctrl`, `alt` or `super`: any other key alone is gone from
+every other program.
 
 `revier setup install` binds the key to the target's name in the project you
 are in, so give a target the same key in every project. Two targets of a
@@ -629,7 +631,8 @@ files have problems, naming `revier doctor`; `revier list` marks the projects
 instead. The config screen (alt+c) lists each problem of `config.toml`,
 and marks a shared target that is wrong for your projects as `invalid`. An
 edit revier makes, such as on the project screen, the config screen or a
-rename, is refused only for a problem it adds. A file that was broken before
+rename, is refused only for a problem it adds, or for a new desktop key that
+other programs need ([Keys](#keys)). A file that was broken before
 can be repaired one target at a time.
 
 Run `revier doctor` to see every problem, with the fix where it knows one. See

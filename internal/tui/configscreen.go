@@ -12,7 +12,6 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/config"
-	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -22,6 +21,9 @@ import (
 // (config.Set), and applied the moment it is written: the theme and the
 // glyphs repaint the surface. The window host is shown and not offered: which one a
 // machine has is its desktop's, not a choice. The Tags section is configtags.go's.
+
+// configKey opens the config screen, and closes it from its rows.
+const configKey = "alt+c"
 
 // configRow is a row of the screen the cursor can be on.
 type configRow int
@@ -155,7 +157,7 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
-	case key.Matches(msg, sf.keys.Back):
+	case key.Matches(msg, sf.keys.Back), msg.String() == configKey:
 		// The screen took the pane's width; the list gets its own back.
 		res.then = goes{layout: true}
 	case cs.row == int(rowTheme) && len(cs.problems) > 0 && key.Matches(msg, sf.keys.Up):
@@ -211,13 +213,14 @@ func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 			return res, nil
 		}
 		if raw != "" {
-			if _, res.err = core.ParseChord(raw); res.err != nil {
+			if res.err = typedDesktopKey(raw); res.err != nil {
 				return res, nil
 			}
 		}
 		if res.err = cs.set("ui", "trigger_key", raw); res.err != nil {
 			return res, nil
 		}
+		res.said = rekeyed(sf, revier.Target{Key: cmp.Or(cs.opened, config.DefaultTriggerKey)}, revier.Target{Key: cmp.Or(raw, config.DefaultTriggerKey)})
 		cs.chord.Blur()
 		return res, nil
 	case altRune(msg):
@@ -399,7 +402,13 @@ func cycle(values []string, current string, step int) string {
 const configLabelWidth = 14
 
 // shape is text over the whole width: the screen is about no project.
-func (cs *configScreen) shape() shape { return shape{at: cs.settingAt} }
+// An open form's rows take the clicks in place of the screen's.
+func (cs *configScreen) shape() shape {
+	if cs.tform.open {
+		return shape{at: cs.tform.rowAt}
+	}
+	return shape{at: cs.settingAt}
+}
 
 // settingAt is the row under the pointer, and the arrow of its value.
 func (cs *configScreen) settingAt(x, line int) hovered {
@@ -503,11 +512,16 @@ func (cs *configScreen) body(sf surface) bodyText {
 // the cursor, which stays: the problems over the first row are read so on a
 // short terminal, and the next key brings the cursor's row back. A click puts
 // the cursor on its row, where it is, and a second one runs it as Enter does. A
-// click on an arrow of the row's value steps it, each time.
+// click on an arrow of the row's value steps it, each time. In an open form a
+// click goes to the field.
 func (cs *configScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	if p.wheel != 0 {
 		cs.wheeled()
 		return outcome{err: sf.err, scroll: p.wheel}, nil
+	}
+	if p.over.kind == hoverFormRow {
+		cs.chosen()
+		return outcome{}, cs.tform.click(p.over.index)
 	}
 	if p.over.kind != hoverSetting {
 		return outcome{err: sf.err}, nil
@@ -568,8 +582,9 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	// tform draws the target form's lines, and keeps its cursor's line in
 	// view, or every line of it the first time it is drawn.
 	tform := func() {
-		lines, cursor := cs.tform.lines(th, w)
+		lines, cursor := cs.tform.lines(th, w, sf.over.at(hoverFormRow))
 		start := strings.Count(b.String(), "\n")
+		cs.tform.top = start
 		top, at = start+cursor, start+cursor
 		if cs.placeForm {
 			cs.placeForm = false
@@ -586,9 +601,17 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	// The problems stand over the rows: a theme the file names and the
 	// screen cannot draw is shown here as the default, and only this says
 	// why (decisions/0085). Each is wrapped, not cut: a file that does not
-	// decode is named by its path before the reason.
+	// decode is named by its path before the reason. The lines after a problem's
+	// first stand further in, so the next problem is told from them.
 	for _, err := range cs.problems {
-		b.WriteString(hang("  ", err.Error(), w, th.Attention) + "\n")
+		indent, lines := "  ", wrap(err.Error(), w-2)
+		if len(lines) > 1 {
+			lines = wrap(err.Error(), w-4)
+		}
+		for _, line := range lines {
+			b.WriteString(indent + th.Attention.Render(line) + "\n")
+			indent = "    "
+		}
 	}
 	// The first section's air is the blank line over the screen.
 	first := screenHeading(th, "Appearance", w)
@@ -630,6 +653,7 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 		marked(int(configRows)+i, keyCell(keyLabel(t.Key), keys), names[i], marks[i], notes[i], noteStyles[i], true)
 		if tat == i {
 			tform()
+			b.WriteString("\n")
 		}
 	}
 	row(cs.addTargetRow(sf), keyCell("+", keys), add, addNote, true)
@@ -645,10 +669,10 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	return strings.TrimSuffix(b.String(), "\n"), top, at
 }
 
-// rowAt is the row drawn on a body line. A form, a value being typed and a
-// delete question hold the screen, so no row takes a click while one is up.
+// rowAt is the row drawn on a body line. A value being typed and a delete
+// question hold the screen, so no row takes a click while one is up.
 func (cs *configScreen) rowAt(line int) (int, bool) {
-	if cs.chord.Focused() || cs.text.Focused() || cs.tform.open || cs.drop != nil {
+	if cs.chord.Focused() || cs.text.Focused() || cs.drop != nil {
 		return 0, false
 	}
 	r, ok := cs.lines[line]

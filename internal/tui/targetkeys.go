@@ -92,6 +92,39 @@ func keyLabel(key string) string {
 	return key
 }
 
+// The footer after a write that changed a key: the install puts the one a target
+// has now on the desktop. It takes none away for a target with no key left, and
+// setup status lists a shortcut that nothing wants any more.
+const (
+	setupKeysNote = "run revier setup install to update the desktop's keys"
+	keyGoneNote   = "run revier setup status to see the desktop's keys"
+)
+
+// rekeyed is the note where a write turned the target was into is, and the
+// desktop's key for it is another one then: the key, however it is spelled, or
+// the name that the key goes to. A target not there before or after the write is
+// the zero value. On another machine's desktop the note is empty: the install there
+// writes the keys of a desktop the person does not sit at.
+func rekeyed(sf surface, was, is revier.Target) string {
+	switch {
+	case sf.here != thisMachine, was.Key == "" && is.Key == "", was.Name == is.Name && keyLabel(was.Key) == keyLabel(is.Key):
+		return ""
+	case is.Key == "":
+		return keyGoneNote
+	}
+	return setupKeysNote
+}
+
+// typedDesktopKey is why a key typed for the desktop is refused, nil for none. A
+// file that holds one with no modifier loads as before: the rule is the screens'.
+func typedDesktopKey(typed string) error {
+	c, err := core.ParseChord(typed)
+	if err == nil && c.TakesPlainKey() {
+		err = fmt.Errorf("%s needs ctrl, alt or super, else every program loses it", typed)
+	}
+	return err
+}
+
 // chordName is the key a target declares, in canonical form. A key that does
 // not parse binds nothing here; the target that declares it is refused at
 // load (decisions/0085), and `revier doctor` is where that is read. Neither
