@@ -42,6 +42,8 @@ type connecting struct {
 	greeted atomic.Bool // the machine's revier answered
 	drawing sync.Mutex  // held over a write to out that shown decides
 	shown   bool        // the machine's surface has the terminal
+	drew    bool        // the machine's surface came up, and not the words of a failure in its place
+	last    []byte      // the end of the write before, which can hold the start of a sequence
 	over    chan struct{}
 	ends    *os.File // closed as the visit is over, which wakes the wait for a key
 	watched sync.WaitGroup
@@ -61,7 +63,7 @@ func showConnecting(in *os.File, out io.Writer, machine string, leave func()) (*
 		signal.Notify(c.resized, syscall.SIGWINCH)
 		c.resize()
 	}
-	_, _ = io.WriteString(out, "\x1b[?1049h\x1b[?25l")
+	_, _ = io.WriteString(out, alternateScreen+"\x1b[?25l")
 	c.draw()
 	if c.cooked != nil {
 		ended, ends, err := os.Pipe()
@@ -259,7 +261,20 @@ func (c *connecting) Write(p []byte) (int, error) {
 		_, _ = io.WriteString(c.out, ownColours)
 	}
 	c.shown = true
+	seen := append(c.last, p...)
+	c.drew = c.drew || bytes.Contains(seen, []byte(alternateScreen))
+	c.last = seen[max(len(seen)-len(alternateScreen), 0):]
 	return c.out.Write(p)
+}
+
+// alternateScreen is what a surface writes before it draws.
+const alternateScreen = "\x1b[?1049h"
+
+// cameUp reports whether the person saw the machine's surface.
+func (c *connecting) cameUp() bool {
+	c.drawing.Lock()
+	defer c.drawing.Unlock()
+	return c.drew
 }
 
 // ownColours gives the terminal its own text and background colour back, which

@@ -207,6 +207,21 @@ func TestATargetThatRunsIsNotOpening(t *testing.T) {
 	}
 }
 
+// What the surface knows as it is raised can be old: a workspace that closed since
+// opens, and says so once a survey found it stopped.
+func TestATargetThatClosedSinceTheLastSurveyOpens(t *testing.T) {
+	m, now, _ := goingWorld(t)
+	rt := m.Core().Runtime.(*hosttest.FakeRuntime)
+	rt.Add("work", "kitty")
+	m = survey(m)
+	closeAll(t, rt)
+	m, _ = press(m, "enter")
+	m = spunAfter(survey(m), now, time.Second)
+	if got := opening(m); !slices.Equal(got, []string{"home"}) || !slices.Equal(atRest(m), []string{"play"}) {
+		t.Errorf("opening %v, stopped %v; want the home of work opening:\n%s", got, atRest(m), screen(m))
+	}
+}
+
 // A survey that was out as the target opened may have looked before it did. The one
 // after it follows at once, and not a refresh later, which without the focus is
 // ten seconds.

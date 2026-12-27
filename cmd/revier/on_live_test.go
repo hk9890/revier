@@ -144,7 +144,6 @@ func TestAMachineThatCannotBeWorkedOnSaysWhy(t *testing.T) {
 
 // A visit that the machine refused ends with a status that says the machine
 // answers, and why it could not be shown, and one that ssh failed with neither.
-// One whose surface came up there before its line was lost says that too.
 func TestAVisitSaysWhetherTheMachineAnswered(t *testing.T) {
 	_, down := farMachine(t)
 	ends := func(name string, want int, words string) {
@@ -161,8 +160,6 @@ func TestAVisitSaysWhetherTheMachineAnswered(t *testing.T) {
 	if err := os.Remove(filepath.Join(filepath.Dir(down), "revier")); err != nil {
 		t.Fatal(err)
 	}
-	testenv.Tool(t, "revier", shell.Quote(os.Args[0])+" \"$@\"; exit 255")
-	ends("a line lost", tui.LostThere, "the connection ended")
 	testenv.Tool(t, "revier", "echo 'revier: the reviers do not match' >&2; exit 1")
 	ends("another relay", tui.FailedThere, "do not match")
 	testenv.Tool(t, "revier", "echo 'revier: command not found' >&2; exit 127")
@@ -172,6 +169,31 @@ func TestAVisitSaysWhetherTheMachineAnswered(t *testing.T) {
 		t.Fatal(err)
 	}
 	ends("no answer", 1, "no answer on port 22")
+}
+
+// A visit whose line is lost says whether the machine's surface came up before: the
+// revier there answers first and can end with no surface drawn. The stand-in ssh
+// gives it no terminal, so what a surface writes as it comes up is echoed.
+func TestAVisitWhoseLineIsLostSaysWhetherItsSurfaceCameUp(t *testing.T) {
+	_, down := farMachine(t)
+	if err := os.Remove(filepath.Join(filepath.Dir(down), "revier")); err != nil {
+		t.Fatal(err)
+	}
+	master, tty, err := openTerminal()
+	if err != nil {
+		t.Skip("no terminal here:", err)
+	}
+	stdin := os.Stdin
+	os.Stdin = tty
+	t.Cleanup(func() { os.Stdin = stdin; _ = tty.Close(); _ = master.Close() })
+	go func() { _, _ = io.Copy(io.Discard, master) }()
+	for surface, want := range map[string]int{"": 1, "printf '\\033[?1049h'; ": tui.LostThere} {
+		testenv.Tool(t, "revier", shell.Quote(os.Args[0])+" \"$@\"; "+surface+"exit 255")
+		err := cmdVisit(tty, []string{"box", "terminal"}, strings.NewReader(""))
+		if status, say := outcome(err); status != want || !say || !strings.Contains(err.Error(), "the connection ended") {
+			t.Errorf("surface %q: status %d, say %v, %v; want %d and the reason", surface, status, say, err, want)
+		}
+	}
 }
 
 // farWindowOf runs the window of the panel here on a terminal of its own, over

@@ -35,18 +35,19 @@ func TestTheEndOfAVisitSaysWhetherTheMachineCameUp(t *testing.T) {
 	for _, tc := range []struct {
 		err            error
 		before, cameUp int
-		say            bool
+		says           bool // the surface that waits reads the reason, once it came up
 	}{
 		{failedThere{boom}, tui.FailedThere, tui.FailedOnceUp, true},
 		{boom, 1, tui.LostThere, true},
-		{farEnd(1), 1, tui.LostThere, false},
+		{farEnd(143), 143, tui.LostThere, true},
 		{farEnd(tui.LeftForMachines), tui.LeftForMachines, tui.LeftForMachines, false},
 	} {
-		for cameUp, want := range map[bool]int{false: tc.before, true: tc.cameUp} {
-			err := endOfVisit(tc.err, cameUp)
-			if status, say := outcome(err); status != want || say != tc.say || err.Error() != tc.err.Error() {
-				t.Errorf("%v, came up %v: status %d, say %v, %v; want %d, %v and its own words", tc.err, cameUp, status, say, err, want, tc.say)
-			}
+		if status, _ := outcome(endOfVisit(tc.err, false)); status != tc.before {
+			t.Errorf("%v: status %d, want %d", tc.err, status, tc.before)
+		}
+		err := endOfVisit(tc.err, true)
+		if status, say := outcome(err); status != tc.cameUp || say != tc.says || err.Error() != tc.err.Error() {
+			t.Errorf("%v, came up: status %d, say %v, %v; want %d, %v and its own words", tc.err, status, say, err, tc.cameUp, tc.says)
 		}
 	}
 	if err := endOfVisit(nil, true); err != nil {

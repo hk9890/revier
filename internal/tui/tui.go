@@ -188,7 +188,7 @@ type Model struct {
 	cloning      revier.ProjectName                // the project a clone runs for, which the footer names until it ends
 	stopClone    context.CancelFunc                // ends the clone that runs; nil once del asked it to end, while git cleans up
 	cloneErrands int                               // errands at the Enter that started the clone; the go after the clone carries it, as a go carries its press's
-	goes         []going                           // the goes to a target that run, each until its answer or until a survey finds its target running, and its sign until a survey after it
+	goes         []going                           // the goes to a target that run, each until its answer, and its sign until a survey after it
 	lastGo       int                               // the id of the last go
 	quitWarned   quitWarning                       // the last quit held back because it would cancel the clone
 	quitAgain    bool                              // the warning of that stood in the footer at the last act
@@ -548,13 +548,16 @@ type going struct {
 	target  revier.TargetName
 	since   time.Time
 	ended   time.Time // when it ended well with its sign on the screen, zero while it runs
+	runs    bool      // the last survey that says found the target running: a sign would take its state back from running to opening
 }
 
-// runs reports a go whose target a survey found running. It has no sign from then
-// on: the state of the target would go back from running to opening.
-func (g going) runs(views []revier.ProjectView) bool {
-	target, _ := targetView(views, g.project, g.target)
-	return !target.Ref.IsZero()
+// surveyed is the go once views say whether its target runs. A host that did not
+// answer says nothing of it.
+func (g going) surveyed(views []revier.ProjectView) going {
+	if target, ok := targetView(views, g.project, g.target); ok && target.Unknown == "" {
+		g.runs = !target.Ref.IsZero()
+	}
+	return g
 }
 
 // goGoneMsg ends the sign of the go id where no survey has.
@@ -1164,9 +1167,9 @@ func logFailure(err error) {
 	attrs := []any{"err", err}
 	if f.project != "" {
 		attrs = append(attrs, "project", f.project)
-	}
-	if f.file != "" && strings.HasPrefix(f.Error(), f.file+": ") {
-		attrs = append(attrs, "file", f.file)
+		if f.file != "" && strings.HasPrefix(f.Error(), f.file+": ") {
+			attrs = append(attrs, "file", f.file)
+		}
 	}
 	slog.Error(f.what+" failed", attrs...)
 }
@@ -1238,9 +1241,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// written by another process.
 		m.keep(m.core.Settle(msg.report, m.projects, m.now()))
 		m.report, m.surveyed = msg.report, true
-		m.goes = slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool {
-			return g.runs(msg.report.Views) || !g.ended.IsZero() && !msg.asked.Before(g.ended)
-		})
+		m.goes = slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool { return !g.ended.IsZero() && !msg.asked.Before(g.ended) })
+		for i, g := range m.goes {
+			m.goes[i] = g.surveyed(msg.report.Views)
+		}
 		if !m.pick.IsZero() && !msg.asked.Before(m.pick.at) {
 			m.pick.surveyed = true
 		}
@@ -2112,9 +2116,7 @@ func (m *Model) goTarget(p core.Project, name revier.TargetName) tea.Cmd {
 func (m *Model) goTargetPressed(p core.Project, name revier.TargetName, errands int, since time.Time) tea.Cmd {
 	m.lastGo++
 	c, id := m.core, m.lastGo
-	if g := (going{id: id, project: p.Name, target: name, since: since}); !g.runs(m.views) {
-		m.goes = append(slices.Clone(m.goes), g)
-	}
+	m.goes = append(slices.Clone(m.goes), going{id: id, project: p.Name, target: name, since: since}.surveyed(m.views))
 	return tea.Batch(m.startSpin(), func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*core.BindWait)
 		defer cancel()
@@ -2146,9 +2148,10 @@ func (m *Model) goGone(id int) {
 	m.goes = slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool { return g.id == id })
 }
 
-// shownGoes is the goes that have run long enough to show.
+// shownGoes is the goes that have run long enough to show, to a target not known to
+// run.
 func (m Model) shownGoes() []going {
-	return slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool { return m.now().Sub(g.since) < goShows })
+	return slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool { return g.runs || m.now().Sub(g.since) < goShows })
 }
 
 // opening is the targets of a project that a go shown opens.

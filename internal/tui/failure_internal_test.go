@@ -11,6 +11,7 @@ import (
 
 	"github.com/hk9890/revier/internal/checkout"
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -239,5 +240,16 @@ func TestAnyErrorCanStandInTheFooter(t *testing.T) {
 	m.showResume(resumeScreen{}, true)
 	if m.err != nil {
 		t.Errorf("err = %v on the start dialog, want the restore's gone", m.err)
+	}
+}
+
+// The log line of a failure on no project, such as a config.toml that does not
+// load, has no file field: the logs screen would take the path off its row, where
+// no project stands for it.
+func TestTheLogLineOfAFailureOnNoProjectKeepsItsFileInTheError(t *testing.T) {
+	log := testenv.CaptureLog(t)
+	logFailure(&failed{what: "config load", file: "/cfg/config.toml", err: errors.New("/cfg/config.toml: line 1: expected '='")})
+	if strings.Contains(log.String(), `"file"`) || !strings.Contains(log.String(), "/cfg/config.toml: line 1") {
+		t.Errorf("log = %q, want the path in the error alone", log.String())
 	}
 }

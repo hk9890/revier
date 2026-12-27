@@ -132,7 +132,7 @@ func cmdVisit(out io.Writer, args []string, presses io.Reader) error {
 	if page.left.Load() {
 		return farEnd(tui.LeftConnecting)
 	}
-	return endOfVisit(err, page.greeted.Load())
+	return endOfVisit(err, page.cameUp())
 }
 
 // visitPopup is visitCmd's word for a surface that is the popup.
@@ -361,8 +361,6 @@ func endOfVisit(err error, cameUp bool) error {
 		return visitEnd{err, tui.FailedHere}
 	case err == nil, !cameUp, errors.As(err, &far) && far == tui.LeftForMachines:
 		return err
-	case far != 0:
-		return errSaid{visitEnd{err, tui.LostThere}}
 	}
 	return visitEnd{err, tui.LostThere}
 }
