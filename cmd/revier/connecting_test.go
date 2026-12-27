@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -129,6 +130,45 @@ func TestTheConnectingPageHasNoColourWithNoColor(t *testing.T) {
 		if strings.Contains(shown, "\x1b[38;") != colour {
 			t.Errorf("NO_COLOR=%q: the page is %q, want colour %v", value, shown, colour)
 		}
+	}
+}
+
+// The page of a light theme has its ground, as the surface has. The surface of
+// the machine starts on the terminal's own colours, and so does this desktop's
+// after a visit whose surface did not give them back.
+func TestTheConnectingPageHasTheGroundOfALightTheme(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("REVIER_CONFIG_HOME", root)
+	if err := os.WriteFile(filepath.Join(root, "config.toml"), []byte("[ui]\ntheme = \"catppuccin-latte\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("CLICOLOR_FORCE", "1")
+	t.Setenv("COLORTERM", "truecolor")
+	t.Setenv("TERM", "xterm-256color")
+	const light, own = "\x1b]10;#4c4f69\a\x1b]11;#eff1f5\a", "\x1b]110\x1b\\\x1b]111\x1b\\"
+	var out bytes.Buffer
+	page, err := showConnecting(os.Stdin, &out, "box", func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); !strings.Contains(got, light) {
+		t.Errorf("the page is %q, want latte's colours for the terminal", got)
+	}
+	out.Reset()
+	page.greeted.Store(true)
+	for _, part := range []string{"surface", " there"} {
+		if _, err := page.Write([]byte(part)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := out.String(); got != own+"surface there" {
+		t.Errorf("the machine's surface came as %q, want the terminal's own colours before it, once", got)
+	}
+	out.Reset()
+	page.end()
+	if got := out.String(); !strings.Contains(got, own) {
+		t.Errorf("the end of the visit wrote %q, want the terminal's own colours back", got)
 	}
 }
 

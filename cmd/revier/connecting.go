@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 
@@ -129,7 +130,11 @@ func (c *connecting) draw() {
 	if !noColour(os.Getenv) {
 		colours = colorprofile.Detect(c.out, os.Environ())
 	}
-	page := strings.ReplaceAll(tui.Connecting(configuredTheme().In(colours), c.machine, w, h), "\n", "\r\n")
+	th := configuredTheme().In(colours)
+	if th.Ground != nil {
+		_, _ = io.WriteString(c.out, ansi.SetForegroundColor(hexOf(th.Text))+ansi.SetBackgroundColor(hexOf(th.Ground)))
+	}
+	page := strings.ReplaceAll(tui.Connecting(th, c.machine, w, h), "\n", "\r\n")
 	_, _ = io.WriteString(c.out, "\x1b[2J\x1b[H")
 	_, _ = io.WriteString(&colorprofile.Writer{Forward: c.out, Profile: colours}, page)
 }
@@ -250,9 +255,17 @@ func (c *connecting) Write(p []byte) (int, error) {
 	}
 	c.drawing.Lock()
 	defer c.drawing.Unlock()
+	if !c.shown {
+		_, _ = io.WriteString(c.out, ownColours)
+	}
 	c.shown = true
 	return c.out.Write(p)
 }
+
+// ownColours gives the terminal its own text and background colour back, which
+// a light theme set: this page's, or the machine's surface's that did not end by
+// itself.
+const ownColours = "\x1b]110\x1b\\\x1b]111\x1b\\"
 
 // end gives the terminal back as it was.
 func (c *connecting) end() {
@@ -265,7 +278,7 @@ func (c *connecting) end() {
 		_ = c.keys.Close()
 	}
 	c.watched.Wait()
-	_, _ = io.WriteString(c.out, "\x1b[?25h\x1b[?1049l")
+	_, _ = io.WriteString(c.out, ownColours+"\x1b[?25h\x1b[?1049l")
 	if c.cooked != nil {
 		signal.Stop(c.resized)
 		_ = c.master.Close()

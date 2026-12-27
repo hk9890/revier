@@ -132,7 +132,7 @@ Do one of these:
   `revier setup install`.
 
 `revier setup uninstall` removes what revier wrote, and a shortcut you bound by
-hand to a command that one of revier's keys runs. Run `revier setup
+hand to exactly a command it writes, such as `sh -lc "revier popup"`. Run `revier setup
 install` again after you change or delete a key in a project or in `config.toml`.
 Log out and in after the first install to see the
 [top-bar button](integrations/gnome.md#the-top-bar-button).

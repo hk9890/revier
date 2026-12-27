@@ -76,6 +76,9 @@ func TestACurtainKeepsItsPictureWhenTheSocketEnds(t *testing.T) {
 	}
 	t.Cleanup(client.Close)
 	var out lockedBuffer
+	t.Cleanup(func() {
+		testenv.Eventually(t, "the end of the program", func() bool { return strings.Contains(out.String(), "\x1b[?1049l") })
+	})
 	ended := make(chan error, 1)
 	go func() {
 		ended <- runCurtain(client, true, tea.WithContext(t.Context()), tea.WithInput(nil), tea.WithOutput(&out), tea.WithWindowSize(100, 30))

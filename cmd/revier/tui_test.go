@@ -20,6 +20,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -183,24 +184,23 @@ func (c looks) Run() error {
 	return nil
 }
 
-// moving is a surface of a line over a row with an icon and a name, that runs
-// first, changes the line and recolours the name, then quits.
+// moving is a surface of a line over a row with an icon and a name. It runs
+// first, whose message is true, changes the line and recolours the name, then
+// quits.
 type moving struct {
 	first tea.Cmd
 	on    bool
 }
 
-func (m moving) Init() tea.Cmd {
-	return tea.Sequence(
-		m.first,
-		tea.Tick(50*time.Millisecond, func(time.Time) tea.Msg { return true }),
-		tea.Tick(50*time.Millisecond, func(time.Time) tea.Msg { return tea.QuitMsg{} }),
-	)
-}
+func (m moving) Init() tea.Cmd { return m.first }
 
 func (m moving) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if on, ok := msg.(bool); ok {
-		m.on = on
+	switch msg {
+	case true:
+		return m, tea.Tick(50*time.Millisecond, func(time.Time) tea.Msg { return false })
+	case false:
+		m.on = true
+		return m, tea.Tick(50*time.Millisecond, func(time.Time) tea.Msg { return tea.QuitMsg{} })
 	}
 	return m, nil
 }
@@ -225,15 +225,12 @@ func TestTheSurfaceMovesTheCursorWithNoTab(t *testing.T) {
 	if err := unix.IoctlSetWinsize(int(tty.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Col: 100, Row: 5}); err != nil {
 		t.Fatal(err)
 	}
-	drawn := make(chan string)
-	go func() {
-		b, _ := io.ReadAll(master)
-		drawn <- string(b)
-	}()
+	var out lockedBuffer
+	go func() { _, _ = io.Copy(&out, master) }()
 	stdin, stdout := os.Stdin, os.Stdout
 	os.Stdin, os.Stdout = tty, tty
 	held := uint32(unix.TABDLY)
-	first := tui.Exec(looks{t: t, tty: tty, tabs: &held}, func(error) tea.Msg { return nil })
+	first := tui.Exec(looks{t: t, tty: tty, tabs: &held}, func(error) tea.Msg { return true })
 	err = runSurface(moving{first: first}, tea.WithColorProfile(colorprofile.TrueColor))
 	os.Stdin, os.Stdout = stdin, stdout
 	if err != nil {
@@ -242,9 +239,13 @@ func TestTheSurfaceMovesTheCursorWithNoTab(t *testing.T) {
 	if after := tabsOf(t, tty); held != unix.TAB0 || after != unix.TAB0 {
 		t.Errorf("tabs under a command %#o, and at the end %#o; want the terminal's own", held, after)
 	}
-	_ = tty.Close()
-	if got := <-drawn; !strings.Contains(got, "\uf07b") || strings.Contains(got, "\t") {
-		t.Errorf("the surface drew %q, want the icon and no tab", got)
+	// The program can still read tty, so it stays open.
+	if _, err := tty.WriteString("the end"); err != nil {
+		t.Fatal(err)
+	}
+	testenv.Eventually(t, "all the surface drew", func() bool { return strings.Contains(out.String(), "the end") })
+	if got := out.String(); !strings.Contains(got, "\x1b[1mname") || strings.Contains(got, "\t") {
+		t.Errorf("the surface drew %q, want the name recoloured and no tab", got)
 	}
 }
 

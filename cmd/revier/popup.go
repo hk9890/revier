@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"image/color"
 	"os"
 	"os/exec"
 
@@ -84,9 +85,12 @@ func cmdPopup(ctx context.Context, a *app, pick core.PopupPick) error {
 }
 
 // popupBorder is the theme's border colour, as kitty reads one.
-func popupBorder() string {
-	border, _ := colorful.MakeColor(configuredTheme().Border.GetForeground())
-	return border.Hex()
+func popupBorder() string { return hexOf(configuredTheme().Border.GetForeground()) }
+
+// hexOf is a colour as #rrggbb.
+func hexOf(c color.Color) string {
+	rgb, _ := colorful.MakeColor(c)
+	return rgb.Hex()
 }
 
 // popupArgv is the kitty that runs the surface as the popup, opening on
