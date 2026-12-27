@@ -703,7 +703,7 @@ func (fs *filterScreen) help(sf surface) []key.Binding {
 	k := sf.keys
 	if fs.editing {
 		return []key.Binding{
-			helpKey("enter", "apply"), helpKey(saveFilterKey, "save as default"),
+			helpKey("enter", "apply"), helpKey(saveFilterKey, "save default"),
 			helpKey(k.Edit.Help().Key, "back to the tags"), helpKey("esc", "drop the edit"), k.Quit,
 		}
 	}
@@ -730,7 +730,7 @@ func (fs *filterScreen) help(sf surface) []key.Binding {
 	}
 	// tab stands over the key column, and alt+e and the clear key on the
 	// expression's line, so the footer keeps its room for the rest.
-	out := []key.Binding{helpKey("enter", "apply"), helpKey(saveFilterKey, "save as default"), helpKey("esc", "cancel"), k.Quit}
+	out := []key.Binding{helpKey("enter", "apply"), helpKey(saveFilterKey, "save default"), helpKey("esc", "cancel"), k.Quit}
 	switch other := fs.entry - len(entries); {
 	case onRow:
 		out = append([]key.Binding{space}, slices.Insert(out, 2, flip)...)
