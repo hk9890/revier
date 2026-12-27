@@ -82,6 +82,22 @@ func TestEscWalksBackFromTheSshHosts(t *testing.T) {
 	}
 }
 
+// alt+r on the machines closes them, as Esc does, and does nothing on the ssh
+// hosts, where a choice is under way.
+func TestAltRClosesTheMachines(t *testing.T) {
+	m, _ := machinesWorld(t, twoMachines, "Host router\n", nil)
+	before := drawn(m)
+	m = step(step(m, "alt+r"), "alt+n")
+	hosts := screen(m)
+	if m = step(m, "alt+r"); screen(m) != hosts {
+		t.Errorf("screen =\n%s\nwant alt+r to leave the ssh hosts up", screen(m))
+	}
+	m = step(step(m, "esc"), "alt+r")
+	if got := drawn(m); got != before {
+		t.Errorf("surface after alt+r twice =\n%s\nwant\n%s", got, before)
+	}
+}
+
 // The screen stands over the surface and owns the keys: a letter does not
 // filter the list behind it, and Tab does not move a cursor that is not on
 // the surface.

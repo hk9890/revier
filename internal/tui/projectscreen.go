@@ -508,6 +508,7 @@ func (ps *projectScreen) saveTarget(sf surface, edit config.TargetEdit) outcome 
 	if res.err != nil {
 		return res
 	}
+	res.said = rekeyed(sf, ps.tform.base, edit.Target)
 	ps.tform = targetForm{}
 	for i, pt := range ps.text.Targets {
 		if pt.Target.Name == edit.Target.Name {
@@ -535,8 +536,9 @@ func (ps *projectScreen) drop(sf surface, msg keyPress) outcome {
 	if !ok {
 		return outcome{err: sf.err}
 	}
+	was := ps.text.Targets[i].Target
 	p, _ := core.ProjectNamed(sf.projects, ps.name)
-	written, err := config.RemoveProjectTarget(p.File, ps.text.Targets[i].Target.Name, sf.usable)
+	written, err := config.RemoveProjectTarget(p.File, was.Name, sf.usable)
 	if err != nil {
 		return outcome{err: notWritten(err, p.File)}
 	}
@@ -545,6 +547,14 @@ func (ps *projectScreen) drop(sf surface, msg keyPress) outcome {
 		return res
 	}
 	res.err = sf.err
+	// An override that is gone leaves config.toml's target with its own key.
+	var is revier.Target
+	for _, pt := range ps.text.Targets {
+		if pt.Target.Name == was.Name {
+			is = pt.Target
+		}
+	}
+	res.said = rekeyed(sf, was, is)
 	ps.row = min(ps.row, ps.addTargetRow())
 	return res
 }
@@ -597,7 +607,13 @@ func sourceNote(s config.Source) string {
 
 // shape is text over the whole width: the screen is the project's own, so no
 // pane stands beside it.
-func (ps *projectScreen) shape() shape { return shape{at: overSetting(ps.rowAt)} }
+// An open form's rows take the clicks in place of the screen's.
+func (ps *projectScreen) shape() shape {
+	if ps.tform.open {
+		return shape{at: ps.tform.rowAt}
+	}
+	return shape{at: overSetting(ps.rowAt)}
+}
 
 func (ps *projectScreen) header(sf surface) header {
 	file := ""
@@ -622,11 +638,16 @@ func (ps *projectScreen) body(sf surface) bodyText {
 
 // mouse is the wheel and a click on a row. The wheel scrolls the body past the
 // cursor, which stays until the next key. A click puts the cursor on its row,
-// where it is, and a second one runs the row as Enter does.
+// where it is, and a second one runs the row as Enter does. In an open form a
+// click goes to the field.
 func (ps *projectScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	if p.wheel != 0 {
 		ps.wheeled()
 		return outcome{err: sf.err, scroll: p.wheel}, nil
+	}
+	if p.over.kind == hoverFormRow {
+		ps.chosen()
+		return outcome{}, ps.tform.click(p.over.index)
 	}
 	if p.over.kind != hoverSetting {
 		return outcome{err: sf.err}, nil
@@ -699,8 +720,9 @@ func (ps *projectScreen) screen(sf surface) (text string, top, at int) {
 	heading(screenHeading(th, "Targets", w))
 	base := len(projectFields)
 	form := func() {
-		lines, line := ps.tform.lines(th, w)
+		lines, line := ps.tform.lines(th, w, sf.over.at(hoverFormRow))
 		start := strings.Count(b.String(), "\n")
+		ps.tform.top = start
 		top, at = start+line, start+line
 		if ps.placeForm {
 			ps.placeForm = false
@@ -722,6 +744,7 @@ func (ps *projectScreen) screen(sf surface) (text string, top, at int) {
 		marked(base+i, keyCell(keyLabel(pt.Target.Key), keys), names[i], marks[i], targetNotes[i], noteStyles[i], true)
 		if ps.tform.open && ps.formAt == i {
 			form()
+			b.WriteString("\n")
 		}
 	}
 	row(ps.addTargetRow(), keyCell("+", keys), add, addNote, true)
@@ -766,10 +789,10 @@ func (ps *projectScreen) screen(sf surface) (text string, top, at int) {
 	return strings.TrimSuffix(b.String(), "\n"), top, at
 }
 
-// rowAt is the row drawn on a body line. A form, a value being typed and a
-// delete question hold the screen, so no row takes a click while one is up.
+// rowAt is the row drawn on a body line. A value being typed and a delete
+// question hold the screen, so no row takes a click while one is up.
 func (ps *projectScreen) rowAt(line int) (int, bool) {
-	if ps.edit.Focused() || ps.tform.open || ps.dropping {
+	if ps.edit.Focused() || ps.dropping {
 		return 0, false
 	}
 	r, ok := ps.lines[line]

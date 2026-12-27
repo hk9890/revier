@@ -40,18 +40,40 @@ func TestAltCOpensTheConfigScreen(t *testing.T) {
 	}
 }
 
-// The screen takes the pane's width while it is up, and Esc gives the list
-// its own width back: the surface renders as it did before the screen.
+// The screen takes the pane's width while it is up, and Esc or a second alt+c
+// gives the list its own width back: the surface renders as it did before the
+// screen.
 func TestLeavingTheConfigScreenRestoresTheListWidth(t *testing.T) {
-	configRoot(t, "")
-	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, emptyState(t)), 140, 30)
-	before := drawn(m)
+	for _, leave := range []string{"esc", "alt+c"} {
+		configRoot(t, "")
+		_, _, c, projects := world(t, 2)
+		m := resize(refreshed(t, c, projects, emptyState(t)), 140, 30)
+		before := drawn(m)
 
+		m, _ = press(m, "alt+c")
+		m, _ = press(m, leave)
+		if got := drawn(m); got != before {
+			t.Errorf("surface after the config screen and %s =\n%s\nwant\n%s", leave, got, before)
+		}
+	}
+}
+
+// alt+c closes the screen only from its rows: a field and a form keep what is
+// typed, and a delete question takes it as any other key.
+func TestAltCOverAnOpenFieldKeepsTheConfigScreen(t *testing.T) {
+	for name, row := range map[string]int{"field": -1, "form": 3} {
+		m, _ := targetsSurface(t)
+		m, _ = press(onTargetRow(m, row), "enter")
+		m, _ = press(typeInto(clearField(m), "typed"), "alt+c")
+		if !strings.Contains(cursorOn(m), "typed") {
+			t.Errorf("alt+c in an open %s loses its text:\n%s", name, screen(m))
+		}
+	}
+	m, _ := targetsSurface(t)
+	m, _ = press(onTargetRow(m, 1), "alt+d")
 	m, _ = press(m, "alt+c")
-	m, _ = press(m, "esc")
-	if got := drawn(m); got != before {
-		t.Errorf("surface after the config screen =\n%s\nwant\n%s", got, before)
+	if !strings.Contains(barLine(m), "Configuration") || strings.Contains(footer(m), "delete target") {
+		t.Errorf("alt+c over the delete question =\n%s\nwant the question dropped and the screen kept", screen(m))
 	}
 }
 
@@ -231,6 +253,37 @@ func TestTheConfigScreenWrapsALongProblem(t *testing.T) {
 	}
 }
 
+// The lines that continue a problem stand two columns in from its first, so each
+// problem reads as one item.
+func TestTheConfigScreenSetsItsProblemsApart(t *testing.T) {
+	configRoot(t, "[ui]\ntheme = \"dracula\"\nglyphs = \"emoji\"\npanel_position = \"top\"\ntrigger_key = \"alt-foo-bar\"\n")
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 60, 40)
+	m, _ = press(m, "alt+c")
+
+	first := column(lineOf(m, "ui.theme"), "ui.theme")
+	problems := 0
+	for _, l := range lines(m) {
+		if strings.Contains(l, "Appearance") {
+			break
+		}
+		at := len(l) - len(strings.TrimLeft(l, " "))
+		switch {
+		case strings.Contains(l, " ui."):
+			problems++
+			if at != first {
+				t.Errorf("problem %q starts in column %d, want %d", l, at, first)
+			}
+		case problems > 0 && l != "" && at != first+2:
+			t.Errorf("line %q continues a problem in column %d, want %d", l, at, first+2)
+		}
+	}
+	if trigger := `ui.trigger_key: key "alt-foo-bar": unknown modifier "foo"`; problems != 4 || !strings.Contains(screen(m), trigger) {
+		t.Errorf("%d problems, want 4, and the one that fits a line on one line:\n%s", problems, screen(m))
+	}
+	fits(t, m, 60)
+}
+
 // The trigger key is typed and written on Enter. A key that does not parse is
 // named in the footer and nothing is written.
 func TestTheConfigScreenWritesTheTriggerKey(t *testing.T) {
@@ -268,6 +321,54 @@ func TestTheConfigScreenWritesTheTriggerKey(t *testing.T) {
 	}
 }
 
+// A key with no modifier that every program reads is refused as the trigger key,
+// with the field open and nothing written. A key no program reads as text needs
+// no modifier.
+func TestTheTriggerKeyTakesNoPlainKey(t *testing.T) {
+	for typed, refused := range map[string]bool{"x": true, "shift+x": true, "enter": true, "esc": true, "alt+space": false, "super+x": false, "f12": false, "print": false} {
+		root := configRoot(t, "[ui]\ntrigger_key = \"alt-j\"\n")
+		_, _, c, projects := world(t, 1)
+		m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
+		m, _ = press(m, "alt+c")
+		m = configOn(t, m, "Trigger key")
+		m, _ = press(m, "enter")
+		m, _ = press(typeInto(clearField(m), typed), "enter")
+		if written := strings.Contains(fileText(t, config.File(root)), typed); written == refused {
+			t.Errorf("config.toml holds %q: %v, want refused: %v", typed, written, refused)
+		}
+		if said := strings.Contains(footer(m), " "+typed+" needs ctrl, alt or super, else every program loses it"); said != refused {
+			t.Errorf("footer after %q = %q, want refused: %v", typed, footer(m), refused)
+		}
+		if refused && !strings.Contains(cursorOn(m), "Trigger key   "+typed) {
+			t.Errorf("the row after %q = %q, want the field open with what was typed", typed, cursorOn(m))
+		}
+	}
+}
+
+// The desktop holds the old trigger key until revier setup install runs, so a
+// change of it says so until the next press. The same key, however it is
+// spelled, is no change.
+func TestAChangedTriggerKeyNamesTheInstall(t *testing.T) {
+	for _, tc := range []struct {
+		had, typed string
+		says       bool
+	}{{"", "alt-j", true}, {"alt-j", "", true}, {"alt-j", "alt-j", false}, {"alt-j", "alt+j", false}, {"alt-space", "", false}} {
+		configRoot(t, "[ui]\ntrigger_key = \""+tc.had+"\"\n")
+		_, _, c, projects := world(t, 1)
+		m := resize(refreshed(t, c, projects, emptyState(t)), 60, 20)
+		m, _ = press(m, "alt+c")
+		m = configOn(t, m, "Trigger key")
+		m, _ = press(m, "enter")
+		m, _ = press(typeInto(clearField(m), tc.typed), "enter")
+		if f := strings.TrimSpace(footer(m)); (f == setupNote) != tc.says {
+			t.Errorf("footer after %q became %q = %q, want the install named: %v", tc.had, tc.typed, f, tc.says)
+		}
+		if m, _ = press(m, "up"); strings.Contains(footer(m), "setup install") {
+			t.Errorf("footer = %q after the next press, want its keys", footer(m))
+		}
+	}
+}
+
 // An empty trigger key is the default, which the empty field shows.
 func TestAnEmptyTriggerKeyIsTheDefault(t *testing.T) {
 	root := configRoot(t, "[ui]\ntrigger_key = \"alt-j\"\n")
@@ -281,7 +382,7 @@ func TestAnEmptyTriggerKeyIsTheDefault(t *testing.T) {
 	if row := selectedRow(t, m); !strings.Contains(row, "alt+space") {
 		t.Errorf("Trigger key row = %q, want the default key", row)
 	}
-	if f := footer(m); !strings.Contains(f, "enter edit") {
+	if f := footer(m); !strings.Contains(f, setupNote) {
 		t.Errorf("footer = %q, want the field closed with no error", f)
 	}
 	cfg, err := config.Read(root)

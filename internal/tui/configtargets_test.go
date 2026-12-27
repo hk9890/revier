@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/theme"
@@ -630,8 +632,8 @@ func TestANewTargetIsKeptOverAChangedConfig(t *testing.T) {
 	}
 	m, cmd := press(m, "enter")
 	m, _ = deliver(m, cmd)
-	if f := footer(resize(m, 60, 20)); !strings.Contains(f, "Enter tries again") {
-		t.Errorf("footer = %q, want it to say that Enter tries again", f)
+	if f := footer(resize(m, 60, 20)); !strings.Contains(f, "alt+s tries again") {
+		t.Errorf("footer = %q, want it to say that alt+s tries again", f)
 	}
 	m, _ = press(m, "enter")
 	if got := fileText(t, config.File(root)); !strings.HasPrefix(got, now) || !strings.Contains(got, `name = "notes"`) {
@@ -650,8 +652,8 @@ func TestAnEditIsKeptWhenAnotherTargetChanged(t *testing.T) {
 	}
 	m, cmd := press(m, "enter")
 	m, _ = deliver(m, cmd)
-	if f := footer(m); !strings.Contains(f, "Enter tries again") {
-		t.Errorf("footer = %q, want it to say that Enter tries again", f)
+	if f := footer(m); !strings.Contains(f, "alt+s tries again") {
+		t.Errorf("footer = %q, want it to say that alt+s tries again", f)
 	}
 	m, _ = press(m, "enter")
 	if got, want := fileText(t, config.File(root)), notesTarget+strings.Replace(sharedTargets, "ctrl-shift-o", "ctrl-shift-e", 1); got != want {
@@ -796,6 +798,272 @@ func TestTheNotesOfTheTargetsStandInOneColumn(t *testing.T) {
 					t.Errorf("at %d the note of editor starts at %d and that of the add row at %d:\n%s", width, target, add, screen(m))
 				}
 			}
+		}
+	}
+}
+
+// targetScreens opens each of the two screens with a target form, over the same
+// shared targets, with the cursor on the first one.
+func targetScreens(t *testing.T) map[string]func() tui.Model {
+	t.Helper()
+	return map[string]func() tui.Model{
+		"config": func() tui.Model {
+			m, _ := targetsSurface(t)
+			return onTargetRow(m, 0)
+		},
+		"project": func() tui.Model {
+			m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+			m, _ = press(m, "alt+e")
+			return downs(m, 3)
+		},
+	}
+}
+
+// The names of a form's sections stand out from the labels of its fields, in
+// the colour of the screen's headings.
+func TestTheSectionsOfATargetFormAreHeadings(t *testing.T) {
+	inColour(t)
+	th := theme.Default()
+	for name, open := range targetScreens(t) {
+		m, _ := press(open(), "enter")
+		if !strings.Contains(drawn(m), th.Heading.Render("Targets")) {
+			t.Fatalf("%s screen: the Targets heading is not in the heading's style", name)
+		}
+		for _, section := range []string{"runtime", "window", "command"} {
+			if !strings.Contains(drawn(m), th.Heading.Render(section)) {
+				t.Errorf("%s screen: the section %s is not in the style of the headings:\n%s", name, section, drawn(m))
+			}
+		}
+	}
+}
+
+// One blank line stands between a form and the row after it. A form that ends the
+// section has the blank line of the next heading.
+func TestABlankLineEndsATargetForm(t *testing.T) {
+	for name, open := range targetScreens(t) {
+		for row, next := range []string{"editor", "agent in home", "add a target", "Tags"} {
+			m, _ := press(downs(open(), row), "enter")
+			all := lines(m)
+			last := slices.IndexFunc(all, func(l string) bool { return strings.Contains(l, "timeout") })
+			if last < 0 || len(all) < last+3 || all[last+1] != "" || !strings.Contains(all[last+2], next) {
+				t.Errorf("%s screen, form of row %d: want one blank line, then %q:\n%s", name, row, next, screen(m))
+			}
+		}
+	}
+}
+
+// A click on a field of the target form or of the panel form puts the cursor and
+// the typing there, wherever the wheel left the body, and keeps what is typed.
+// The body stays, so the field is still under the pointer.
+func TestAClickOnAFieldOfAFormGoesThere(t *testing.T) {
+	for name, open := range targetScreens(t) {
+		for _, notches := range []int{0, 5} {
+			m, _ := press(downs(resize(open(), 80, 16), 3), "enter")
+			m = typeInto(m, "notes")
+			for range notches {
+				m = wheel(m, 5, tea.MouseWheelDown)
+			}
+			x, y := cellOf(t, m, "match title")
+			m = clickAt(clickAt(m, x, y), x, y)
+			m = typeInto(m, "^n$")
+			if row := lines(m)[y]; !strings.Contains(row, "▌ match title   ^n$") {
+				t.Errorf("%s screen, %d notches: the clicked line = %q, want the cursor and what was typed:\n%s", name, notches, row, screen(m))
+			}
+			m = resize(m, 80, 60)
+			if s := screen(m); !strings.Contains(s, "name          notes") {
+				t.Errorf("%s screen: the name typed before the click is gone:\n%s", name, s)
+			}
+
+			x, y = cellOf(t, m, "add a panel")
+			m, _ = press(clickAt(m, x, y), "enter")
+			x, y = cellOf(t, m, "empty for your shell")
+			m = typeInto(clickAt(m, x, y), "tt")
+			if row := cursorOn(m); !strings.Contains(row, "command       tt") {
+				t.Errorf("%s screen: the panel form's cursor is on %q, want its command:\n%s", name, row, screen(m))
+			}
+		}
+	}
+}
+
+// A panel's command and a note of config.toml's value can hold a newline. Each row
+// of the form is one line still, so a click goes to the row under it.
+func TestARowWithANewlineTakesOneLineOfTheForm(t *testing.T) {
+	const script = `["sh", "-c", "echo a\necho b"]`
+	shared := strings.Replace(strings.Replace(sharedTargets, `command = ["claude"]`, "command = "+script, 1), `launch = ["idea", "{{.Path}}"]`, "launch = "+script, 1)
+	for row, target := range map[string]string{"match class": "editor", "timeout": "agent in home"} {
+		m, _, _ := projectSurfaceOver(t, shared, "path = \"/tmp/demo\"\n[[target]]\nname = \"editor\"\n  [target.window]\n  launch = [\"code\"]\n", hosttest.NewRuntime("rt"))
+		m, _ = press(m, "alt+e")
+		m, _ = press(configOn(t, m, target), "enter")
+		y := 0
+		for i, l := range lines(m) {
+			if strings.Contains(l, row) {
+				y = i // the last one: the window's, under the row with a newline
+			}
+		}
+		top, _ := margins(m)
+		if m = clickAt(m, 10, top+y); !strings.Contains(cursorOn(m), row) {
+			t.Errorf("a click on %q of %s puts the cursor on %q:\n%s", row, target, cursorOn(m), screen(m))
+		}
+	}
+}
+
+// While a form is open its own rows alone take the pointer: a row of the screen,
+// a section's name and the blank line after the form take none, nor does a row of
+// the target form while a panel is open in it.
+func TestTheRestOfTheScreenTakesNoClickUnderAForm(t *testing.T) {
+	inColour(t)
+	for name, open := range targetScreens(t) {
+		m, _ := press(open(), "enter")
+		still := func(m tui.Model, text string, below int) {
+			t.Helper()
+			x, y := cellOf(t, m, text)
+			if got := clickAt(motion(m, x, y+below), x, y+below); drawn(got) != drawn(m) {
+				t.Errorf("%s screen: a click %d lines below %q changes the screen:\n%s", name, below, text, drawn(got))
+			}
+		}
+		still(m, "editor", 0)
+		still(m, "timeout", 1)
+		still(m, "add a panel", 1)
+
+		x, y := cellOf(t, m, "match title")
+		if lit := theme.Default().OnHover(theme.Default().Label).Render("match title   "); !strings.Contains(drawn(motion(m, x, y)), lit) {
+			t.Errorf("%s screen: the field under the pointer is not lit", name)
+		}
+		x, y = cellOf(t, m, "add a panel")
+		m, _ = press(clickAt(m, x, y), "enter")
+		still(m, "match title", 0)
+	}
+}
+
+// alt+s saves the target from every row of its form, those where Enter opens a
+// panel among them, and the footer of these rows says so. One that is refused
+// stays open.
+func TestAltSSavesTheTargetFromAnyRowOfItsForm(t *testing.T) {
+	for name, open := range targetScreens(t) {
+		for row, does := range map[string]string{"panel         shell": "enter edit", "add a panel": "enter add"} {
+			m := downs(open(), 2)
+			m, _ = press(m, "enter")
+			m = typeInto(downs(m, 1), "ctrl-shift-y") // its key
+			m = configOn(t, m, row)
+			if f := footer(resize(m, 80, 24)); !strings.Contains(f, does) || !strings.Contains(f, "alt+s save") || !strings.Contains(f, "esc cancel") || strings.Contains(f, "…") {
+				t.Errorf("%s screen: footer on %q at 80 columns = %q, want every key", name, row, f)
+			}
+			if f := footer(resize(m, 60, 20)); !strings.Contains(f, "alt+s save") || !strings.Contains(f, "esc cancel") {
+				t.Errorf("%s screen: footer on %q at 60 columns = %q, want the save and esc", name, row, f)
+			}
+			m, _ = press(m, "alt+s")
+			if s := screen(m); strings.Contains(s, "match title") || !strings.Contains(cursorOn(m), "ctrl+shift+y") {
+				t.Errorf("%s screen: alt+s on %q did not save the target:\n%s", name, row, s)
+			}
+		}
+
+		m := open()
+		m = downs(m, 3)
+		m, _ = press(m, "enter") // a new target, with no name
+		m = configOn(t, m, "add a panel")
+		m, _ = press(m, "alt+s")
+		if f := footer(m); !strings.HasPrefix(strings.TrimSpace(f), "a target needs a name") || !strings.Contains(screen(m), "match title") {
+			t.Errorf("%s screen: footer = %q, want the refusal and the form still open", name, f)
+		}
+		m, _ = press(m, "enter")
+		m, _ = press(m, "alt+s")
+		if !strings.Contains(footer(m), "enter keep") {
+			t.Errorf("%s screen: alt+s in the panel form = %q, want it still open", name, footer(m))
+		}
+	}
+}
+
+// A target's key is held to the trigger key's rule where it is changed. A file
+// that holds such a key already still saves with another field changed.
+func TestATargetsNewKeyIsNoPlainKey(t *testing.T) {
+	for name, open := range targetScreens(t) {
+		m, _ := press(downs(open(), 1), "enter")
+		m = typeInto(clearField(downs(m, 1)), "x")
+		m, _ = press(resize(m, 60, 20), "enter")
+		if f := footer(m); !strings.Contains(f, "x needs ctrl, alt or super, else every program loses it") || !strings.Contains(cursorOn(m), "key           x") {
+			t.Errorf("%s screen: footer = %q, want x refused and the form open:\n%s", name, f, screen(m))
+		}
+	}
+
+	plain := strings.Replace(sharedTargets, "ctrl-shift-o", "x", 1)
+	own, file, _ := projectSurfaceOver(t, plain, demoProject, hosttest.NewRuntime("rt"))
+	own, _ = press(own, "alt+e")
+	own, _ = press(configOn(t, own, "editor"), "enter")
+	own, _ = press(typeInto(clearField(downs(own, 1)), "x"), "enter")
+	if got := fileText(t, file); strings.Contains(got, "ctrl-o") {
+		t.Errorf("the project file =\n%s\nwant config.toml's key back; footer: %s", got, footer(own))
+	}
+
+	m, root := targetsSurfaceOver(t, strings.Replace(plain, `"x"`, `" x "`, 1))
+	m, _ = press(onTargetRow(m, 1), "enter")
+	m = typeInto(clearField(downs(m, 13)), "code") // the window's command
+	m, _ = press(m, "enter")
+	if got := fileText(t, config.File(root)); !strings.Contains(got, `launch = ["code"]`) || !strings.Contains(got, `key = "x"`) {
+		t.Errorf("config.toml =\n%s\nwant the new command beside the old key; footer: %s", got, footer(m))
+	}
+}
+
+// goneNote is the footer after a write that left a target with no key.
+const goneNote = "run revier setup status to see the desktop's keys"
+
+// A target saved with another key than its form opened with leaves the old one on
+// the desktop, so the footer says what the desktop needs, on both screens: the
+// install for a key that is new, changed or goes to another name, and the status
+// for one that no target has any more, which the install leaves. A save that
+// leaves the key says nothing.
+func TestATargetsChangedKeyNamesTheInstall(t *testing.T) {
+	retyped := func(m tui.Model, row int, text string) tui.Model {
+		m, _ = press(m, "enter")
+		m, _ = press(typeInto(clearField(downs(m, row)), text), "enter")
+		return m
+	}
+	for name, open := range targetScreens(t) {
+		check := func(m tui.Model, what, note string) {
+			t.Helper()
+			f := strings.TrimSpace(footer(m))
+			if said := f == setupNote || f == goneNote; said != (note != "") || said && f != note || strings.Contains(screen(m), "match title") {
+				t.Errorf("%s screen, %s: footer = %q, want the target saved and the note %q", name, what, f, note)
+			}
+		}
+		m := retyped(downs(open(), 1), 13, "code") // the window's command
+		check(m, "another field", "")
+		check(retyped(m, 1, "ctrl-shift-y"), "changed", setupNote)
+
+		for key, note := range map[string]string{"": "", "f9": setupNote} {
+			m, _ := press(downs(open(), 3), "enter") // a new target
+			m = typeInto(downs(typeInto(m, "notes"), 1), key)
+			m = typeInto(downs(m, 12), "notes")  // the window's command
+			m = typeInto(downs(m, 2), "^notes$") // its match class
+			m, _ = press(m, "enter")
+			check(m, "new with the key "+key, note)
+			if key == "" {
+				continue
+			}
+			m = retyped(m, 0, "memo")
+			check(m, "renamed", setupNote)
+			deleted, _ := press(m, "alt+d")
+			deleted, _ = press(deleted, "y")
+			check(deleted, "deleted", goneNote)
+		}
+
+		m, _ = press(downs(open(), 3), "enter")
+		m = typeInto(downs(typeInto(m, "notes"), 1), "f9")
+		m = typeInto(downs(typeInto(downs(m, 12), "notes"), 2), "^notes$")
+		m, _ = press(m, "enter")
+		check(retyped(m, 1, ""), "cleared", goneNote)
+	}
+}
+
+// A target of the project's own that is reset has config.toml's key again: the
+// desktop hears of it only where that is another one.
+func TestAResetTargetNamesTheInstallWhereItsKeyChanges(t *testing.T) {
+	for own, note := range map[string]string{`key = "ctrl-o"`: setupNote, `prefer = "window"`: "↑↓ move · enter edit · esc back · ctrl+c quit"} {
+		m, _, _ := projectSurface(t, strings.Replace(demoProject, `key = "ctrl-o"`, own, 1), hosttest.NewRuntime("rt"))
+		m, _ = press(m, "alt+e")
+		m, _ = press(configOn(t, m, "editor"), "alt+d")
+		m, _ = press(m, "y")
+		if f := strings.TrimSpace(footer(m)); f != note {
+			t.Errorf("footer after the reset of %s = %q, want %q", own, f, note)
 		}
 	}
 }

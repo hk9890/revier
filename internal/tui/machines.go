@@ -32,6 +32,9 @@ import (
 // enough that a host that is down is a message, not a wait.
 const askWait = 15 * time.Second
 
+// machinesKey opens the machines, and goes back from them as Esc does.
+const machinesKey = "alt+r"
+
 // addMachineKey is the machines screen's "new".
 const addMachineKey = "alt+n"
 
@@ -173,6 +176,7 @@ func rowCursor(th theme.Theme, sel, over bool) string {
 type machinesScreen struct {
 	self    string  // what this machine is called on the list
 	last    string  // the machine shown last in this surface's place
+	from    string  // the machine whose surface was left for the list, empty for none, or once leave went back to it
 	version Version // asks a machine for its revier's version
 	root    string  // the configuration root, whose config.toml is read again at each change, so a machine added by hand is listed
 	hosts   list.Model
@@ -239,7 +243,7 @@ func (s *machinesScreen) open() (tea.Cmd, error) {
 	// this one is on the screen already.
 	s.hosts.Select(min(1, len(hosts)))
 	cmd := s.load(hosts, s.last)
-	s.adds, s.noAdd = false, nil
+	s.adds, s.noAdd, s.from = false, nil, ""
 	return cmd, nil
 }
 
@@ -420,8 +424,9 @@ func (s *machinesScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 }
 
 // stepKey is a press on the rows in view: the movement keys walk them, Enter
-// takes one, Esc goes back, from the ssh hosts to the machines, and none of the
-// surface's own keys act under it.
+// takes one, Esc goes back, from the ssh hosts to the machines and from them to
+// where they were opened from (leave), and none of the surface's own keys act
+// under it.
 func (s *machinesScreen) stepKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	var res outcome
 	if by, ok := sf.keys.move(msg, func(int) int { return sf.page }); ok {
@@ -431,12 +436,10 @@ func (s *machinesScreen) stepKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
-	case key.Matches(msg, sf.keys.Back):
-		if s.adds {
-			s.adds = false
-			return res, nil
-		}
-		res.then = shows{here: true}
+	case key.Matches(msg, sf.keys.Back) && s.adds:
+		s.adds = false
+	case key.Matches(msg, sf.keys.Back), msg.String() == machinesKey && !s.adds:
+		res.then = s.leave()
 	case key.Matches(msg, sf.keys.Enter):
 		if s.adds {
 			var cmd tea.Cmd
@@ -448,6 +451,18 @@ func (s *machinesScreen) stepKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		}
 	}
 	return res, nil
+}
+
+// leave is the way out of the list: back to the machine it was opened from,
+// else to this one. It goes back once, so the list that stands again after a
+// machine that did not come up leads here.
+func (s *machinesScreen) leave() shows {
+	from := s.from
+	s.from = ""
+	if from != "" && s.has(from) {
+		return shows{host: from}
+	}
+	return shows{here: true}
 }
 
 // list is the rows in view. It is a pointer because the cursor moves on it.

@@ -89,7 +89,7 @@ var punctChar = func() map[string]string {
 	return out
 }()
 
-var fnKey = regexp.MustCompile(`^f([1-9]|1[0-9]|2[0-4])$`)
+var fnKey = regexp.MustCompile(`^f([1-9]|[12][0-9]|3[0-5])$`)
 
 // ParseChord accepts any of the three spellings and returns the canonical one.
 //
@@ -346,6 +346,21 @@ func (c Chord) Terminal(disambiguates bool) (Chord, bool) {
 func (c Chord) Typed() bool {
 	key, _ := strings.CutPrefix(string(c), "shift+")
 	return key == "plus" || key == "minus" || !strings.Contains(key, "+") && len([]rune(key)) == 1
+}
+
+// TakesPlainKey reports whether a desktop shortcut on the chord would take a key
+// that every program reads: any key held with no modifier but shift, but for the
+// function keys, the media keys and those few that type and move nothing.
+func (c Chord) TakesPlainKey() bool {
+	key, held := c.split()
+	if held["ctrl"] || held["alt"] || held["super"] {
+		return false
+	}
+	switch key {
+	case "menu", "print", "pause", "scroll_lock":
+		return false
+	}
+	return !fnKey.MatchString(key) && !strings.HasPrefix(key, "xf86")
 }
 
 func gnomeKeyName(key string) string {

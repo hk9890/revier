@@ -126,11 +126,89 @@ func TestAltREnterGoesToTheOtherMachineAndBack(t *testing.T) {
 	v.press(tea.KeyPressMsg{Code: tea.KeyDown})
 	v.press(keyEnter)
 	v.send(backMsg{host: "farbox", err: exitStatus(LeftForMachines)})
-	v.press(keyEsc)
+	v.press(keyEnter)
 	v.press(keyAltR)
 	v.press(keyEnter)
 	if got := strings.Join(v.reached, " "); got != "buildbox farbox farbox" {
 		t.Errorf("reached %q, want the machine shown last again", got)
+	}
+}
+
+// leftFor is a visit to buildbox that alt+r there ended: the list of machines
+// is up, with the cursor on this machine.
+func leftFor(t *testing.T) *visitor {
+	t.Helper()
+	v := newVisitor(t)
+	v.press(keyAltR)
+	v.press(keyEnter)
+	v.send(backMsg{host: "buildbox", err: exitStatus(LeftForMachines)})
+	return v
+}
+
+// Esc on the list goes back to the machine the list was opened from, and so does
+// the key that opened it.
+func TestEscOnTheMachinesGoesBackToTheOneTheyWereOpenedFrom(t *testing.T) {
+	for _, k := range []tea.KeyPressMsg{keyEsc, keyAltR} {
+		v := leftFor(t)
+		v.press(k)
+		if got := strings.Join(v.reached, " "); got != "buildbox buildbox" || !v.m.visit.is() {
+			t.Errorf("reached %q after %s, want buildbox shown again", got, k)
+		}
+	}
+}
+
+// A third machine that did not come up, for whatever reason, is no step on the
+// way: Esc on the list that stands again still goes back to the first.
+func TestEscOnTheMachinesSkipsOneThatDidNotComeUp(t *testing.T) {
+	for _, status := range []int{1, FailedThere, NoRevierThere, LeftConnecting, FailedHere} {
+		v := leftFor(t)
+		v.press(tea.KeyPressMsg{Code: tea.KeyDown})
+		v.press(tea.KeyPressMsg{Code: tea.KeyDown})
+		v.press(keyEnter)
+		v.send(backMsg{host: "farbox", err: exitStatus(status)})
+		v.press(keyEsc)
+		if got := strings.Join(v.reached, " "); got != "buildbox farbox buildbox" {
+			t.Errorf("status %d: reached %q, want buildbox shown again", status, got)
+		}
+	}
+}
+
+// Esc goes to this machine's own list where the one the list was opened from is
+// gone, was left for this one, or did not come up when Esc went back to it.
+func TestEscOnTheMachinesGoesHomeWithNoMachineToGoBackTo(t *testing.T) {
+	altD := tea.KeyPressMsg{Code: 'd', Mod: tea.ModAlt}
+	for name, c := range map[string]struct {
+		do      func(*visitor)
+		reached string
+	}{
+		"tried again": {func(v *visitor) {
+			v.press(tea.KeyPressMsg{Code: tea.KeyDown})
+			v.press(keyEnter)
+			v.send(backMsg{host: "buildbox", err: exitStatus(1)})
+		}, "buildbox buildbox"},
+		"opened here":    {func(v *visitor) { v.press(keyEnter); v.press(keyAltR) }, "buildbox"},
+		"taken off":      {func(v *visitor) { v.press(tea.KeyPressMsg{Code: tea.KeyDown}); v.press(altD) }, "buildbox"},
+		"cancelled":      {func(v *visitor) { v.press(keyEsc); v.send(backMsg{host: "buildbox", err: exitStatus(LeftConnecting)}) }, "buildbox buildbox"},
+		"lost":           {func(v *visitor) { v.press(keyEsc); v.send(backMsg{host: "buildbox", err: exitStatus(1)}) }, "buildbox buildbox"},
+		"not begun here": {func(v *visitor) { v.press(keyEsc); v.send(backMsg{host: "buildbox", err: exitStatus(FailedHere)}) }, "buildbox buildbox"},
+		"another visited": {func(v *visitor) {
+			v.press(keyEnter)
+			v.press(keyAltR)
+			v.press(keyEnter)
+			v.send(backMsg{host: "buildbox", err: exitStatus(1)})
+		}, "buildbox buildbox"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			v := leftFor(t)
+			c.do(v)
+			if v.m.screen != v.m.machines {
+				t.Fatal("the list of machines is not up")
+			}
+			v.press(keyEsc)
+			if got := strings.Join(v.reached, " "); got != c.reached || v.m.screen != nil {
+				t.Errorf("reached %q, screen %v; want %q and this machine's own list", got, v.m.screen, c.reached)
+			}
+		})
 	}
 }
 
@@ -496,6 +574,26 @@ func TestAFooterThatWaitsSaysWhereAVisitEnds(t *testing.T) {
 		v.m.shut.running, v.m.shut.walk.cancelled = true, true
 		if f := ansi.Strip(v.m.footer()); !strings.Contains(f, want[1]) {
 			t.Errorf("visit %v: footer over a shutdown = %q, want %q", visit, f, want[1])
+		}
+	}
+}
+
+// The keys of another machine's targets are bound on the desktop that shows it
+// from that desktop's own configuration: a changed key there names no install.
+func TestAChangedKeyOnAnotherDesktopNamesNoInstall(t *testing.T) {
+	for away, want := range map[bool]string{false: setupKeysNote, true: ""} {
+		v := newVisitor(t)
+		if away {
+			v.m = v.m.WithDesktop("box", func() {})
+		}
+		v.press(tea.KeyPressMsg{Code: 'c', Mod: tea.ModAlt})
+		for _, k := range []tea.KeyPressMsg{{Code: tea.KeyDown}, {Code: tea.KeyDown}, keyEnter, {Code: 'u', Mod: tea.ModCtrl}} {
+			v.press(k)
+		}
+		v.m.config.chord.SetValue("f9")
+		v.press(keyEnter)
+		if v.m.said != want {
+			t.Errorf("away %v: note = %q, want %q", away, v.m.said, want)
 		}
 	}
 }

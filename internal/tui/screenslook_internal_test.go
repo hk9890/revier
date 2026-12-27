@@ -94,7 +94,7 @@ func TestASelectedFormRowIsOneBand(t *testing.T) {
 	in := newFieldInput(th)
 	in.SetValue("git pull")
 	in.Focus()
-	line := formLine(th, "", true, "command", &in, "", "a note", 60)
+	line := formLine(th, "", true, false, "command", &in, "", "a note", 60)
 	if w := lipgloss.Width(line); w != 60 {
 		t.Errorf("line = %q is %d wide, want 60", ansi.Strip(line), w)
 	}
@@ -113,9 +113,9 @@ func TestAFocusedFieldIsOnTheBandAndKeepsItsNote(t *testing.T) {
 	th := theme.Default()
 	in := newFieldInput(th)
 	in.SetValue("git pull")
-	blurred := formLine(th, "", true, "command", &in, "", "a note", 60)
+	blurred := formLine(th, "", true, false, "command", &in, "", "a note", 60)
 	in.Focus()
-	focused := formLine(th, "", true, "command", &in, "", "a note", 60)
+	focused := formLine(th, "", true, false, "command", &in, "", "a note", 60)
 	if a, b := strings.Index(ansi.Strip(blurred), "a note"), strings.Index(ansi.Strip(focused), "a note"); a != b {
 		t.Errorf("the note is at %d typed into, at %d not:\n%q\n%q", b, a, ansi.Strip(focused), ansi.Strip(blurred))
 	}
@@ -137,7 +137,7 @@ func TestATargetFormsNotesLineUp(t *testing.T) {
 	f := newTargetForm(th, &revier.Target{Name: "editor", Key: "ctrl+o",
 		Runtime: &revier.Realization{Inside: "home", Panels: []revier.PanelSpec{{Kind: revier.PanelShell, Command: []string{"bash"}}}}})
 	f.move(+1) // off the name, so no field is typed into
-	lines, _ := f.lines(th, 120)
+	lines, _ := f.lines(th, 120, -1)
 	text := ansi.Strip(strings.Join(lines, "\n"))
 	for _, want := range []string{
 		"name          editor  letters",
@@ -155,7 +155,8 @@ func TestATargetFormsNotesLineUp(t *testing.T) {
 // A form's row too long for the line is cut with a mark.
 func TestATargetFormRowTooLongIsMarked(t *testing.T) {
 	th := theme.Default()
-	lines, _ := newTargetForm(th, nil).lines(th, 40)
+	f := newTargetForm(th, nil)
+	lines, _ := f.lines(th, 40, -1)
 	for _, l := range lines {
 		if strings.Contains(ansi.Strip(l), "toggle") && !strings.HasSuffix(strings.TrimRight(ansi.Strip(l), " "), "…") {
 			t.Errorf("row %q is cut with no mark", ansi.Strip(l))
