@@ -221,13 +221,27 @@ func (r *resumeScreen) header(sf surface) header {
 }
 
 // body is the dialog's choices, with the cursor's in view on a short terminal.
+// With no pane beside them, what the session holds goes under them.
 func (r *resumeScreen) body(sf surface) bodyText {
 	var labels []string
 	for _, row := range r.rows() {
 		labels = append(labels, row.label)
 	}
 	text := r.choices.draw(sf, "", labels, r.row, -1)
+	if sf.pane <= 0 && r.session.ID != "" {
+		text = r.withSession(sf, text)
+	}
 	return bodyText{text: text, offset: r.offset(sf, text, r.row), more: true}
+}
+
+// withSession is the choices with the session's title, what it holds and its
+// projects under them, as far as the body has lines: a short terminal cuts the
+// projects first, and never a choice.
+func (r *resumeScreen) withSession(sf surface, choices string) string {
+	th, s, w := sf.theme, r.session, sf.list
+	head := choices + "\n\n" + sessionTitleIn(th, s, w) + "\n" + sayIn(th.Path, sessionCounts(s), w) + "\n"
+	lines := strings.Split(head+sayIn(th.Path, projectNames(s, w-2, max(sf.room-lineCount(head), 1)), w), "\n")
+	return strings.Join(lines[:min(len(lines), max(sf.room, lineCount(choices)+1))], "\n")
 }
 
 // mouse is a click on a choice, which puts the cursor on it, and the second one

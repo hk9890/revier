@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -105,6 +106,41 @@ func namedOrCounted(t *testing.T, text string, holds int) {
 func TestTheStartDialogsPaneCountsTheProjectsItHasNoRoomFor(t *testing.T) {
 	m, _ := startDialog(t, "", 60, 120, 28)
 	namedOrCounted(t, pane(m), 60)
+}
+
+// On a terminal too narrow for the pane, the session's title, what it holds and
+// its projects stand under the choices. Beside a pane they do not stand twice.
+func TestAStartDialogWithNoPaneSaysWhatTheRestoreOpens(t *testing.T) {
+	for _, name := range []string{"", "work"} {
+		m, id := startDialog(t, name, 3, 80, 24)
+		var body []string
+		for _, line := range rows(m) {
+			body = append(body, strings.TrimSpace(line))
+		}
+		want := []string{"Not now", "", cmp.Or(name, id), "3 projects · 3 targets · 0 agents", "project-00, project-01, project-02", ""}
+		if len(body) < 9 || !slices.Equal(body[3:9], want) {
+			t.Errorf("session %q: rows = %q, want them to go on with %q", name, body, want)
+		}
+
+		for _, line := range lines(resize(m, 120, 36)) {
+			if left, _, _ := strings.Cut(line, "│"); strings.Contains(left, "project-00") || strings.Contains(left, "3 projects") {
+				t.Errorf("session %q: line %q left of the pane, want what the session holds in the pane alone", name, left)
+			}
+		}
+	}
+}
+
+// A terminal too short for the projects of the session cuts them, and never a
+// choice, and says of no line that it is below: nothing scrolls to it.
+func TestAShortStartDialogCutsTheProjectsAndNoChoice(t *testing.T) {
+	m, _ := startDialog(t, "", 60, 60, 20)
+	namedOrCounted(t, strings.TrimSuffix(screen(m), footer(m)), 60)
+	for h := 10; h <= 20; h++ {
+		m = resize(m, 60, h)
+		if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Restore this session") || !strings.Contains(body, "Not now") || saysMore(m) {
+			t.Errorf("height %d: rows = %q, want every choice and no mark for text below", h, body)
+		}
+	}
 }
 
 // The start dialog's line over the rule fits the list's column at 120

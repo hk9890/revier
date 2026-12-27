@@ -10,6 +10,7 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/session"
+	"github.com/hk9890/revier/internal/theme"
 )
 
 // The restore confirm stands before a restore while anything is open here, or
@@ -191,13 +192,18 @@ func (r *restoreConfirm) text(sf surface) string {
 	text := r.choices.draw(sf, "", []string{"Restore", "Cancel"}, r.row, -1) + "\n\n" +
 		sayIn(th.Meta, "Nothing closes: the projects open now that the session does not hold stay open.", w)
 	if name, _ := r.name(sf); sf.pane <= 0 && name != sessionTitle(r.session()) {
-		style := th.ProjectName
-		if r.session().Name == "" {
-			style = th.Path
-		}
-		text += "\n\n" + sayIn(style, sessionTitle(r.session()), w)
+		text += "\n\n" + sessionTitleIn(th, r.session(), w)
 	}
 	return text
+}
+
+// sessionTitleIn is the session's title whole on the lines of a body, a name in
+// the style of names and an ID in its own.
+func sessionTitleIn(th theme.Theme, s session.Session, w int) string {
+	if s.Name == "" {
+		return sayIn(th.Path, sessionTitle(s), w)
+	}
+	return sayIn(th.ProjectName, sessionTitle(s), w)
 }
 
 // mouse is a click on a choice, which puts the cursor on it, and the second one
