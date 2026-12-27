@@ -298,7 +298,7 @@ func (r statusResult) fit(th theme.Theme, room int) string {
 		if used+w > room {
 			break
 		}
-		b.WriteString(th.Help.Render(sep))
+		b.WriteString(r.style(th, "").Render(sep))
 		b.WriteString(r.style(th, s.Level).Render(s.Text))
 		used += w
 	}

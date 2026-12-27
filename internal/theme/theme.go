@@ -60,7 +60,7 @@ type Theme struct {
 	Expiring    lipgloss.Style // a cache in its last 5 minutes: red as an agent that needs you, but not bold, so it does not read as one
 	Warning     lipgloss.Style // a status its command says is near a limit, a cache in its last 20 minutes, the mark of a warning line in the logs, what a save could not record, and a remote machine's revier version that differs from this machine's
 	Border      lipgloss.Style // pane separators, and the part of the curtain's progress bar still to do
-	Help        lipgloss.Style // every key hint: the legend, a button's key, a target key; also a status segment its command gives no level, the separator between two segments, the build version, and the curtain's button once the walk is cancelled
+	Help        lipgloss.Style // every key hint: the legend, a button's key, a target key; also a status segment its command gives no level, the separator between two segments of a status that is not stale, the build version, and the curtain's button once the walk is cancelled
 	Stale       lipgloss.Style // a status whose command failed since it last answered: a step under a key hint, and faint where the terminal does not show that step
 	Frame       lipgloss.Style // the block the whole surface is rendered in
 	Outside     lipgloss.Style // the name of a project the tag filter hides, on a row that shows because an agent there waits for the user, or because the surface wrote it, starts on it or ended a restore on it

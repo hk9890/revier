@@ -128,10 +128,13 @@ func TestStatusFitColoursByLevel(t *testing.T) {
 			t.Errorf("fit = %q, want it to hold %q", fresh, want)
 		}
 	}
+	if want := th.Help.Render(segmentSeparator); !strings.Contains(fresh, want) {
+		t.Errorf("fit = %q, want its separator %q as faint as a key hint", fresh, want)
+	}
 	stale := statusResult{segments: segs, stale: true}.fit(th, 100)
-	for _, s := range segs {
-		if !strings.Contains(stale, th.Stale.Render(s.Text)) {
-			t.Errorf("stale fit = %q, want %q drawn stale", stale, s.Text)
+	for _, text := range append(texts(segs), segmentSeparator) {
+		if !strings.Contains(stale, th.Stale.Render(text)) {
+			t.Errorf("stale fit = %q, want %q drawn stale", stale, text)
 		}
 	}
 }
