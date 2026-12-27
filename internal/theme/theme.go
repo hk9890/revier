@@ -37,6 +37,13 @@ type Theme struct {
 	// number that needs nothing.
 	Spinner []string
 
+	// Ground and Text are the terminal's own background and text colour while
+	// the TUI has it, and nil to leave them: a light flavour cannot be read on
+	// the dark ground most terminals have. In gives them to latte, for a
+	// terminal that shows its colours; a theme no terminal was asked for has
+	// none.
+	Ground, Text color.Color
+
 	Header      lipgloss.Style // the name a dialog gives itself, the session the start dialog's pane offers, and the label of the setting the cursor is on
 	Heading     lipgloss.Style // a section title in the detail pane and on a screen, and the name over the fields of a target form's runtime, window or command
 	Count       lipgloss.Style // a count that says nothing is wrong (a zero, an agent count's digits beside its state's glyph), and the quiet marks: a target's kind and its tree, the target a tab opens inside after its name on the project and config screens, a checkout's folder, how long ago an agent spoke, what a session holds on its row, and the box of a tag value not chosen on the filter screen

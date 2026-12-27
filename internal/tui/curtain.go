@@ -197,6 +197,7 @@ func (m curtainModel) View() tea.View {
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	v.ReportFocus = true
+	v.BackgroundColor, v.ForegroundColor = m.th.Ground, m.th.Text
 	return v
 }
 

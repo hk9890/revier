@@ -102,14 +102,15 @@ func (m *Model) layout() {
 }
 
 // View is the surface and the terminal modes it runs in: the alternate
-// screen, the pointer reports of mouseMode, and focus reports, which are how
-// the surface learns that nobody is at it, and how the hidden popup learns it
-// was raised.
+// screen, the pointer reports of mouseMode, the colours of a light theme, and
+// focus reports, which are how the surface learns that nobody is at it, and how
+// the hidden popup learns it was raised.
 func (m Model) View() tea.View {
 	v := tea.NewView(m.draw())
 	v.AltScreen = true
 	v.MouseMode = m.mouseMode()
 	v.ReportFocus = true
+	v.BackgroundColor, v.ForegroundColor = m.theme.Ground, m.theme.Text
 	return v
 }
 

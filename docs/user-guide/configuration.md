@@ -431,7 +431,7 @@ Only in `config.toml`.
 
 | Key | Default | Values |
 |---|---|---|
-| `theme` | `catppuccin-mocha` | `catppuccin-mocha`, `catppuccin-macchiato`, `catppuccin-frappe`, `catppuccin-latte` |
+| `theme` | `catppuccin-mocha` | `catppuccin-mocha`, `catppuccin-macchiato`, `catppuccin-frappe`, `catppuccin-latte`. catppuccin-latte sets the terminal's background to its own light one while revier runs; the other three need a dark terminal. |
 | `glyphs` | `nerd` | `nerd` (needs a Nerd Font), `unicode`, `ascii` |
 | `trigger_key` | `alt-space` | The desktop key that opens the popup, in the [key](#keys) form. An empty string is the default. |
 | `panel_position` | `right` | Where the GNOME [top-bar button](integrations/gnome.md#the-top-bar-button) sits: `right`, before the indicators of the system menu; `center-before-clock`; `center-after-clock`; `left`, after the workspace indicator. The button moves at its next refresh, with no restart. |
