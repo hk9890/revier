@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -40,6 +41,70 @@ func TestTheStartDialogOffersTheRestoreAfterAFullShutdown(t *testing.T) {
 			t.Errorf("rows lack %q:\n%s", want, body)
 		}
 	}
+}
+
+// startDialog is the start dialog on a terminal of that size, over a session of
+// that name that holds that many projects, and the session's ID.
+func startDialog(t *testing.T, name string, holds, w, h int) (tui.Model, string) {
+	t.Helper()
+	_, _, c, projects := world(t, 2)
+	root := t.TempDir()
+	var held []session.Project
+	for i := range holds {
+		held = append(held, homeOf(fmt.Sprintf("project-%02d", i)))
+	}
+	s := saved(t, root, name, 10, held...)
+	shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), s.ID)
+	return resize(refreshed(t, c, projects, root), w, h), s.ID
+}
+
+// The pane of the start dialog ends with the projects of the session it
+// offers, and has the session's ID once: as the title of a session with no
+// name, and in a row of its own under a name.
+func TestTheStartDialogsPaneNamesTheProjectsAndTheIDOnce(t *testing.T) {
+	for _, tc := range []struct{ name, title, row string }{
+		{"", "2026-09-15T18-10-00", ""},
+		{"work", "work", "ID       2026-09-15T18-10-00"},
+	} {
+		m, id := startDialog(t, tc.name, 5, 120, 36)
+		p := pane(m)
+		if got, _, _ := strings.Cut(p, "\n"); got != tc.title {
+			t.Errorf("session %q: pane title = %q, want %q", tc.name, got, tc.title)
+		}
+		if strings.Count(p, id) != 1 || !strings.Contains(p, tc.row) {
+			t.Errorf("session %q: pane = %q, want the ID once and the row %q", tc.name, p, tc.row)
+		}
+		names := "project-00, project-01, project-02, project-03, project-04"
+		if _, under, ok := strings.Cut(p, "Projects ─"); !ok || !strings.HasSuffix(strings.Join(strings.Fields(under), " "), names) {
+			t.Errorf("session %q: pane = %q, want it to end with the projects %q", tc.name, p, names)
+		}
+	}
+}
+
+// namedOrCounted fails unless the text names every project of the session or
+// counts it in its last line, and cuts at least one.
+func namedOrCounted(t *testing.T, text string, holds int) {
+	t.Helper()
+	text = strings.TrimSpace(text)
+	last := text[strings.LastIndex(text, "\n")+1:]
+	at := strings.LastIndex(last, "… ")
+	var left int
+	if at < 0 {
+		t.Fatalf("last line = %q, want it to end with the count of the rest", last)
+	}
+	if _, err := fmt.Sscanf(last[at:], "… %d more", &left); err != nil || !strings.HasSuffix(last, " more") {
+		t.Fatalf("last line = %q, want it to end with the count of the rest", last)
+	}
+	if named := strings.Count(text, "project-"); left == 0 || named+left != holds {
+		t.Errorf("%d projects named and %d counted of %d:\n%s", named, left, holds, text)
+	}
+}
+
+// A session with more projects than the pane has room for ends the pane with
+// the count of the rest, cut at a name.
+func TestTheStartDialogsPaneCountsTheProjectsItHasNoRoomFor(t *testing.T) {
+	m, _ := startDialog(t, "", 60, 120, 28)
+	namedOrCounted(t, pane(m), 60)
 }
 
 // The start dialog's line over the rule fits the list's column at 120
@@ -510,8 +575,8 @@ func TestAnAgentQueryHoldsTheStartDialogBack(t *testing.T) {
 }
 
 // A start dialog up for one shutdown is put up again for a later one, so it
-// offers the session the shutdown on record saved, its id and what it holds
-// each on a label row, as the sessions screen's pane writes them.
+// offers the session the shutdown on record saved: its id, what it holds, and
+// its projects.
 func TestTheStartDialogFollowsALaterShutdown(t *testing.T) {
 	m, _, root, _ := shutDownWorld(t)
 	later := saved(t, root, "", 20, session.Project{Name: "project-01", Targets: []session.Target{{Name: "home"}}})
@@ -520,7 +585,7 @@ func TestTheStartDialogFollowsALaterShutdown(t *testing.T) {
 	if m = survey(m); !strings.Contains(lines(m)[2], "revier was shut down at 2026-09-16 09:15.") {
 		t.Errorf("subtitle = %q, want the later shutdown", lines(m)[2])
 	}
-	if p := pane(m); !strings.Contains(p, "ID       "+later.ID) || !strings.Contains(p, "Holds    1 project · 1 target · 0 agents") {
+	if p := pane(m); !strings.HasPrefix(p, later.ID+"\n") || !strings.Contains(p, "Holds    1 project · 1 target · 0 agents") || !strings.Contains(p, "project-01") {
 		t.Errorf("pane = %q, want the session the later shutdown saved", p)
 	}
 }

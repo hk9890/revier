@@ -398,7 +398,7 @@ After a remembered full shutdown, the next start of the TUI, or of the popup,
 opens on a dialog that says when revier was shut down. When `revier shutdown`
 shut everything down while the popup was hidden, the next raise shows it. The
 pane, titled with the session's name, or its ID when it has none, shows what
-the saved session holds.
+the saved session holds, and names its projects.
 A TUI left open while `revier shutdown` runs elsewhere shows the dialog at its
 next refresh, on the project list with no query. A raise of the popup while a
 pause runs shows the pause; the next raise after it shows the dialog.

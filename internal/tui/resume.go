@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -268,8 +269,8 @@ func (r *resumeScreen) when(sf surface) string {
 	return long
 }
 
-// detail is the pane: the session the dialog offers, and what each
-// choice does.
+// detail is the pane: the session the dialog offers, what each choice does,
+// and the projects the session holds.
 func (r *resumeScreen) detail(sf surface) string {
 	th, s, w := sf.theme, r.session, sf.pane
 	var b strings.Builder
@@ -291,9 +292,13 @@ func (r *resumeScreen) detail(sf surface) string {
 	if s.ID != "" {
 		// Label rows, as the sessions screen's pane writes them: in one
 		// sentence the counts wrapped and left a word alone on a line.
-		for _, row := range [][2]string{{"ID", s.ID}, {"Holds", sessionCounts(s)}} {
-			b.WriteString(hang(th.Label.Render(pad(row[0], detailLabelWidth)), row[1], w, th.Path) + "\n")
+		row := func(label, value string) {
+			b.WriteString(hang(th.Label.Render(pad(label, detailLabelWidth)), value, w, th.Path) + "\n")
 		}
+		if s.Name != "" {
+			row("ID", s.ID)
+		}
+		row("Holds", sessionCounts(s))
 		if r.unclean {
 			say(th.Meta, "\nIt holds what revier last saw open, and some of that is not open now.")
 		}
@@ -308,5 +313,25 @@ func (r *resumeScreen) detail(sf surface) string {
 		closes, again = "hides the popup", "raise"
 	}
 	say(th.Meta, "Not now "+closes+" and changes nothing: the next "+again+" shows this dialog again. Esc does the same.")
+	if s.ID != "" {
+		b.WriteString(heading(th, "Projects", w))
+		say(th.Path, projectNames(s, w, planRoom(sf, b.String(), "")))
+	}
 	return b.String()
+}
+
+// projectNames is the names of the session's projects in its order, in lines of
+// w cells. Those that room lines do not hold are cut at a name, and the last
+// line ends with their count; room zero is no bound.
+func projectNames(s session.Session, w, room int) string {
+	var names []string
+	for _, p := range s.Projects {
+		names = append(names, string(p.Name))
+	}
+	lines := wrapAfter(strings.Join(names, ", "), ", ", w)
+	for kept := len(names) - 1; room > 0 && len(lines) > room && kept >= 0; kept-- {
+		rest := fmt.Sprintf("… %d more", len(names)-kept)
+		lines = wrapAfter(strings.Join(append(names[:kept:kept], rest), ", "), ", ", w)
+	}
+	return strings.Join(lines, "\n")
 }
