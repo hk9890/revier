@@ -204,3 +204,41 @@ func TestNoUndoIsPrintedForAKeyForceWasNotGivenFor(t *testing.T) {
 		t.Errorf("an undo is offered for a key nothing was taken from:\n%s", out)
 	}
 }
+
+// A shortcut that no target wants is named as the desktop names it, and is no key
+// of the count: "2 of 2 installed" after one key and one removal misleads.
+func TestAnInstallSaysWhatItRemovesAndWhatItKeeps(t *testing.T) {
+	p := core.KeyPlan{Steps: []core.KeyStep{
+		{Chord: "alt+space", Target: "popup", Action: core.KeyOK},
+		{Chord: "f9", Action: core.KeyRemove, HeldBy: "revier: notes"},
+	}}
+	if out := plan(p, "install", true, false); !strings.Contains(out, "> f9         revier: notes  would be removed") || !strings.Contains(out, "keys: 1 of 1 would be installed") {
+		t.Errorf("dry run:\n%s", out)
+	}
+	p.Steps[1].Done = true
+	if out := plan(p, "install", false, false); !strings.Contains(out, "> f9         revier: notes  removed") || !strings.Contains(out, "keys: 1 of 1 installed") {
+		t.Errorf("run:\n%s", out)
+	}
+	p.Steps[1] = core.KeyStep{Chord: "f9", Action: core.KeyKeep, HeldBy: "revier: notes", Kept: "project demo did not load whole"}
+	if out := plan(p, "install", false, true); !strings.Contains(out, "- f9         revier: notes  kept: project demo did not load whole") || !strings.Contains(out, "keys: 1 of 1 installed") {
+		t.Errorf("kept:\n%s", out)
+	}
+}
+
+// The line of a key that changed says what becomes of the old one: it still runs
+// revier while the new one is held.
+func TestAChangedKeySaysWhatBecomesOfTheOldOne(t *testing.T) {
+	p := core.KeyPlan{Steps: []core.KeyStep{{
+		Chord: "f11", Target: "editor", Action: core.KeyTakeOver, Own: core.KeyCreate, HeldBy: "firefox", Old: []core.Chord{"f9"},
+	}}}
+	if out := plan(p, "install", false, false); !strings.Contains(out, "skipped: firefox holds it, f9 kept") {
+		t.Errorf("held:\n%s", out)
+	}
+	if out := plan(p, "install", true, true); !strings.Contains(out, "would be created, firefox switched off, f9 removed") {
+		t.Errorf("dry run:\n%s", out)
+	}
+	p.Steps[0].Action, p.Steps[0].Done = core.KeyCreate, true
+	if out := plan(p, "install", false, false); !strings.Contains(out, "created, f9 removed") {
+		t.Errorf("run:\n%s", out)
+	}
+}

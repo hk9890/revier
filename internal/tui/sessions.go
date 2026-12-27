@@ -154,6 +154,10 @@ type sessionOutcome struct {
 	gaps  core.SessionGaps // what the save could not record
 }
 
+// gapRows is the lines of a pane that has room for what a save left out, below
+// the session's own.
+const gapRows = 14
+
 // savedMsg is a save's answer.
 type savedMsg struct {
 	stored session.Session
@@ -261,7 +265,8 @@ func (m Model) openSessions() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// saved takes a save's answer, and the footer says the session it made. A
+// saved takes a save's answer, and the footer says the session it made, and that
+// the save has gaps where no pane says it. A
 // start dialog goes once the save is made, one held back and one that Esc went
 // back to while the save ran: it would offer an older session than the one just
 // saved, which a start does not.
@@ -277,6 +282,9 @@ func (m Model) saved(msg savedMsg) (tea.Model, tea.Cmd) {
 			m.dropOffer(m.sessions)
 		}
 		m.said = "saved as session " + sessionTitle(msg.stored)
+		if shown := m.screen == m.sessions && m.paneWidth() > 0 && m.detail.Height() >= gapRows; !shown && len(msg.gaps.Notes(0)) > 0 {
+			m.said = "saved, but not every conversation: " + sessionTitle(msg.stored)
+		}
 		return m, m.ended()
 	}
 	// A quit that waited for the save is taken back: the session is not
@@ -1068,8 +1076,9 @@ func restoreSteps(sf surface, s session.Session, steps core.Restored, w int, sur
 	var b strings.Builder
 	var project revier.ProjectName
 	// fine is whether every step of the project so far keeps or opens what it
-	// names, kept whether every one keeps it, and must what of it must be read.
-	fine, kept, targets := true, true, 0
+	// names, kept whether every one keeps it, unknown whether a host did not
+	// answer for one, and must what of it must be read.
+	fine, kept, unknown, targets := true, true, false, 0
 	var must []string
 	end := func() {
 		if project == "" {
@@ -1082,11 +1091,15 @@ func restoreSteps(sf surface, s session.Session, steps core.Restored, w int, sur
 			if kept {
 				op = keepOp(th, tense("keep", "kept"))
 			}
-			p.folded = foldedRow(th, op, project, core.Count(targets, "target"), folded, w)
+			holds := core.Count(targets, "target")
+			if unknown {
+				holds = "unknown"
+			}
+			p.folded = foldedRow(th, op, project, holds, folded, w)
 		}
 		blocks = append(blocks, p)
 		b.Reset()
-		fine, kept, targets, must = true, true, 0, nil
+		fine, kept, unknown, targets, must = true, true, false, 0, nil
 	}
 	for _, r := range steps {
 		if r.Project != project {
@@ -1108,6 +1121,7 @@ func restoreSteps(sf surface, s session.Session, steps core.Restored, w int, sur
 		if surveyed {
 			tv, _ = targetView(sf.views, r.Project, r.Target)
 		}
+		unknown = unknown || tv.Unknown != ""
 		// down is the state of what does not run: unknown where the host did
 		// not answer the survey, and none with no survey to say it.
 		down := ""

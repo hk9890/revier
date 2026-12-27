@@ -129,7 +129,7 @@ func helpSections(sf surface) []helpSection {
 			{key: k.Delete.Help().Key + " / alt+d", desc: "delete its project file, closing what runs of it in the terminal first; its windows stay"},
 		}},
 		{title: "Agent list", entries: []helpEntry{
-			{key: switchKey(sf.popup, sf.ui), desc: "switch between the projects and the agents of every project"},
+			switchHelp(sf),
 			{key: "enter", desc: "go to the agent's tab"},
 			{key: k.Close.Help().Key, desc: "close the agent, with its whole tab when \"revier agent new\" opened that tab, else its panel alone; asks first when it works or waits for an answer"},
 			{key: k.Pause.Help().Key, desc: "pause the agent, after a confirm; the pause button in the pane does the same"},
@@ -226,7 +226,21 @@ func helpSections(sf surface) []helpSection {
 	if targets := targetHelpEntries(sf); len(targets) > 0 {
 		sections = append(sections, helpSection{title: "Target keys", entries: targets})
 	}
+	// The keys of the desktop the person sits at are in that one's configuration.
+	if sf.here != thisMachine {
+		return sections
+	}
 	return append(sections, helpSection{title: "Desktop", entries: desktopHelpEntries(sf)})
+}
+
+// switchHelp is the switch between the two lists, by its button where the key is
+// not known (switchKey).
+func switchHelp(sf surface) helpEntry {
+	const switches = "switch between the projects and the agents of every project"
+	if k := switchKey(sf.popup, sf.here, sf.ui); k != "" {
+		return helpEntry{key: k, desc: switches}
+	}
+	return helpEntry{key: "click", desc: "on the first button of the top line, " + switches + "; the key that opens revier on your desktop does the same"}
 }
 
 // barBack is what Esc does first on the surface: a later page of a narrow

@@ -132,7 +132,7 @@ Do one of these:
   `revier setup install`.
 
 `revier setup uninstall` removes only what revier wrote. Run `revier setup
-install` again after you change a key in a project or in `config.toml`.
+install` again after you change or delete a key in a project or in `config.toml`.
 Log out and in after the first install to see the
 [top-bar button](integrations/gnome.md#the-top-bar-button).
 

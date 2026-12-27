@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/pkg/revier"
@@ -464,5 +467,32 @@ func TestSetupUninstallNeedsNoTriggerKey(t *testing.T) {
 	}
 	if out, err := runSetup(t, a, "uninstall"); err != nil || len(w.Bindings) != 0 {
 		t.Errorf("err = %v, bindings = %+v, want revier's own gone:\n%s", err, w.Bindings, out)
+	}
+}
+
+// A shared target that config.toml's rules refuse is in no project, and neither
+// is any target while the directory of the project files is not there, so its key
+// can be the one of a shortcut that no target seems to want.
+func TestSetupInstallKeepsAShortcutWhileTargetsAreNotRead(t *testing.T) {
+	const target = "[[target]]\nname = \"%s\"\nkey = \"f9\"\n[target.window]\nlaunch = [\"notes\"]\n[target.window.match]\nclass = \"^notes$\"\n"
+	for _, tc := range []struct {
+		name, kept string
+		noProjects bool
+	}{{name: "notes"}, {name: "", kept: "config.toml did not load whole"}, {name: "notes", noProjects: true, kept: "projects is not there"}} {
+		a, w := keysApp(t, hosttest.Custom("F9", `sh -lc "revier go notes --picker"`, "revier-notes"))
+		cfg, _ := termApp(t, fmt.Sprintf(target, tc.name), "")
+		a.cfg, a.cfgRoot = cfg.cfg, t.TempDir()
+		if !tc.noProjects {
+			if err := os.Mkdir(config.ProjectsDir(a.cfgRoot), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out, err := runSetup(t, a, "install")
+		if err != nil {
+			t.Fatalf("install: %v\n%s", err, out)
+		}
+		if len(w.Held("F9")) == 0 != (tc.kept == "") || tc.kept != "" && !strings.Contains(out, tc.kept+", so a target can still want it") {
+			t.Errorf("%+v: bindings = %+v:\n%s", tc, w.Bindings, out)
+		}
 	}
 }

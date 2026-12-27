@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 )
 
@@ -127,11 +129,13 @@ func (p partResults) print(w io.Writer, part string) {
 // carries it out.
 func (r setupRun) applyKeys(ctx context.Context) (core.KeyPlan, error) {
 	a := r.a
-	planFor := a.core.PlanInstallKeys
+	var plan core.KeyPlan
+	var err error
 	if r.sub == "uninstall" {
-		planFor = a.core.PlanUninstallKeys
+		plan, err = a.core.PlanUninstallKeys(ctx, a.projects, r.trigger)
+	} else {
+		plan, err = a.core.PlanInstallKeys(ctx, a.projects, r.trigger, a.unread())
 	}
-	plan, err := planFor(ctx, a.projects, r.trigger)
 	if err != nil || r.dryRun {
 		return plan, err
 	}
@@ -147,6 +151,21 @@ func (r setupRun) applyKeys(ctx context.Context) (core.KeyPlan, error) {
 		}
 	}
 	return plan, nil
+}
+
+// unread says what was not read that can hold a desktop key and shows in no
+// project: config.toml with a shared target it refused, or the project files
+// where their directory is not there, as before a link to it is made. It is empty
+// where all was read.
+func (a *app) unread() string {
+	if len(config.Usable(a.cfg.Targets)) < len(a.cfg.Targets) {
+		return "config.toml did not load whole"
+	}
+	dir := config.ProjectsDir(a.cfgRoot)
+	if _, err := os.Stat(dir); err != nil {
+		return config.ContractHome(dir) + " is not there"
+	}
+	return ""
 }
 
 // applyTerm is applyKeys for the terminal's keys. It returns the plan as it

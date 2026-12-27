@@ -1003,14 +1003,10 @@ func TestATargetsNewKeyIsNoPlainKey(t *testing.T) {
 	}
 }
 
-// goneNote is the footer after a write that left a target with no key.
-const goneNote = "run revier setup status to see the desktop's keys"
-
 // A target saved with another key than its form opened with leaves the old one on
-// the desktop, so the footer says what the desktop needs, on both screens: the
-// install for a key that is new, changed or goes to another name, and the status
-// for one that no target has any more, which the install leaves. A save that
-// leaves the key says nothing.
+// the desktop, so the footer names the install on both screens, for a key that is
+// new, changed, cleared or goes to another name, and for a target that is
+// deleted. A save that leaves the key says nothing.
 func TestATargetsChangedKeyNamesTheInstall(t *testing.T) {
 	retyped := func(m tui.Model, row int, text string) tui.Model {
 		m, _ = press(m, "enter")
@@ -1021,7 +1017,7 @@ func TestATargetsChangedKeyNamesTheInstall(t *testing.T) {
 		check := func(m tui.Model, what, note string) {
 			t.Helper()
 			f := strings.TrimSpace(footer(m))
-			if said := f == setupNote || f == goneNote; said != (note != "") || said && f != note || strings.Contains(screen(m), "match title") {
+			if (f == setupNote) != (note != "") || strings.Contains(f, "revier setup") && f != note || strings.Contains(screen(m), "match title") {
 				t.Errorf("%s screen, %s: footer = %q, want the target saved and the note %q", name, what, f, note)
 			}
 		}
@@ -1043,14 +1039,14 @@ func TestATargetsChangedKeyNamesTheInstall(t *testing.T) {
 			check(m, "renamed", setupNote)
 			deleted, _ := press(m, "alt+d")
 			deleted, _ = press(deleted, "y")
-			check(deleted, "deleted", goneNote)
+			check(deleted, "deleted", setupNote)
 		}
 
 		m, _ = press(downs(open(), 3), "enter")
 		m = typeInto(downs(typeInto(m, "notes"), 1), "f9")
 		m = typeInto(downs(typeInto(downs(m, 12), "notes"), 2), "^notes$")
 		m, _ = press(m, "enter")
-		check(retyped(m, 1, ""), "cleared", goneNote)
+		check(retyped(m, 1, ""), "cleared", setupNote)
 	}
 }
 
