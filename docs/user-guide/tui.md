@@ -77,7 +77,7 @@ Under it the pane shows the project's status, path, git URL and
   name the program reports, else the panel's command, else its title; its
   state, chosen among its records as for an agent (see
   [Agents](agents.md#what-revier-sees)); and that state's
-  message. A program counts in no agent count. The section is left out when
+  message, whole. A program counts in no agent count. The section is left out when
   no such panel is open.
 
 When the pane holds more than the terminal shows, its last line says

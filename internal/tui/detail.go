@@ -292,8 +292,9 @@ func (m *Model) agentScreen(key listedKey, w, rows int) string {
 // facts is the pane's first part: what this project is, then what is up,
 // then what the agents are doing.
 //
-// A path and an activity line wrap: they are the fields worth reading whole,
-// and a cut takes exactly the end that says which checkout or which step.
+// A path, an activity line and a program's message wrap: they are the fields
+// worth reading whole, and a cut takes exactly the end that says which checkout,
+// which step or what is asked.
 func (m *Model) facts(v revier.ProjectView, w int) string {
 	th := *m.theme
 	var b strings.Builder
@@ -468,7 +469,8 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 			names[i] = programName(p)
 			messages = max(messages, lipgloss.Width(programMessage(p)))
 		}
-		// A message can be longer than any row: the names leave it half.
+		// A message can be longer than any row and wraps: the names leave it
+		// half.
 		free := gridRest(0, w)
 		column := columnOf(names, free-min(messages, free/2))
 		for _, p := range v.Programs {
@@ -479,13 +481,14 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 }
 
 // programRow is one row of the pane's Programs, on the pane's grid: the
-// program, its state in the record's own word, and the record's message on
-// one line.
+// program, its state in the record's own word, and the record's message. The
+// message wraps under its own column: that of a blocked program is a question,
+// and a cut takes its end.
 func programRow(th theme.Theme, p revier.ProgramView, column nameColumn, w int) string {
 	status, _ := p.Status.Status()
 	lead := strings.Repeat(" ", detailLeadWidth)
 	head := gridHead(lead, programName(p), th.ProjectName, column, statusStyle(th, status).Render(statusGlyph(th, status)+" "+p.Status.State), lipgloss.NewStyle())
-	return clipTo(head+th.Path.Render(ellipsis(programMessage(p), gridRest(column.width, w))), w)
+	return hang(clipTo(head, w), programMessage(p), w, th.Path)
 }
 
 // programName is the record's app, else what the panel runs, and "program"

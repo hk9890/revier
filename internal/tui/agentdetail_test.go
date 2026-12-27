@@ -421,13 +421,6 @@ func TestTheWheelOverTheFactsBesideTheMirrorScrollsThePane(t *testing.T) {
 	}
 }
 
-// mirrorRows is the rows of a numbered screen the pane shows, and whether it
-// has the mirror's heading.
-func mirrorRows(m tui.Model) (rows int, heading bool) {
-	body := pane(m)
-	return strings.Count(body, "row "), strings.Contains(body, "Screen ─")
-}
-
 // The last rows of an agent's terminal are its input box: a pane with fewer
 // than 8 rows left under the facts leaves the mirror out, heading and reads
 // too, and the wheel over it moves no mirror. One row more brings it back.
