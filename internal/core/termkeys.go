@@ -12,7 +12,8 @@ import (
 
 // The terminal's keys are revier's second key store, beside the desktop's.
 // revier owns its key file in the terminal's configuration whole, so there is
-// nothing to take over and no --force: a key config.toml declares is written.
+// nothing to take over and no --force: a key config.toml declares is written,
+// unless one of its rules refuses it or the desktop takes it first.
 // What this file decides is which keys those are, which one the desktop would
 // take first, and what is in the way.
 
