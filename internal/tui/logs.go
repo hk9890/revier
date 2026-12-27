@@ -46,6 +46,15 @@ const (
 	minLogProject = 8
 )
 
+// logErrShare and leastLogErrShare are what the message and the project leave
+// the error of a row, the least one where a whole project column takes the
+// rest, and leastLogMsg is what the message is cut to for it.
+const (
+	logErrShare      = 24
+	leastLogErrShare = 12
+	leastLogMsg      = 14
+)
+
 // logPathFields are the fields whose value is a path or a URL: the reading
 // view wraps them after their slashes, as the pane wraps a path.
 var logPathFields = map[string]bool{"path": true, "git_url": true, "file": true, "dir": true}
@@ -76,9 +85,11 @@ func newLogItem(l logging.Line) logItem {
 func (i logItem) FilterValue() string { return i.line.Msg }
 
 // logDelegate draws a line as its time, its message, its project and the
-// first line of its error, each column as wide as the widest on the screen.
-// A row too narrow for them cuts the message and the project to share the
-// room, as columns, and leaves out the error.
+// first line of its error, each column as wide as the widest of the log. The
+// error is what the screen is opened for, so a row too narrow for them cuts
+// the message and then the project to leave it a share. A row with no room for
+// that share cuts the message and the project to share the room, as columns,
+// and leaves out the error.
 // A mark in front of the message carries the level: an ERROR's is the glyph and
 // the colour of an error, a WARN's a dot in a warning's, so the two differ where
 // a terminal draws no colour.
@@ -90,6 +101,7 @@ type logDelegate struct {
 	timeWidth int
 	msgWidth  int
 	projWidth int
+	hasErr    bool // a line of the log has an error
 }
 
 func (d logDelegate) Height() int                         { return 1 }
@@ -130,11 +142,22 @@ func (d logDelegate) Render(w io.Writer, m list.Model, index int, item list.Item
 }
 
 // columns are the widths of the message and the project column in the room
-// after the time and the mark, each with its gap of two. The project keeps
-// its width while the message has its own, then is cut down to
-// minLogProject, then the message is cut; where the message would be cut
-// below the project's least, the project is left out.
+// after the time and the mark, each with its gap of two. For the share of an
+// error the message is cut first, down to leastLogMsg, and then the project,
+// down to minLogProject. With no error, or no room for its least share beside
+// both at their least, the project keeps its width while the message has its
+// own, then is cut down to minLogProject, then the message is cut; where the
+// message would be cut below the project's least, the project is left out.
 func (d logDelegate) columns(room int) (msg, proj int) {
+	least, free := min(d.msgWidth, leastLogMsg), room-2
+	if d.projWidth > 0 {
+		free -= 2
+	}
+	if d.hasErr && free >= least+min(d.projWidth, minLogProject)+leastLogErrShare {
+		free -= min(max(free-least-d.projWidth, leastLogErrShare), logErrShare)
+		msg = min(d.msgWidth, max(free-d.projWidth, least))
+		return msg, min(d.projWidth, free-msg)
+	}
 	msg = min(d.msgWidth, room-2)
 	if d.projWidth == 0 {
 		return msg, 0
@@ -241,7 +264,9 @@ func (sc *logsScreen) open(sf surface, now, at time.Time) {
 	d := logDelegate{theme: sf.theme, today: now}
 	cur, pid := -1, os.Getpid()
 	for i, l := range lines {
-		items = append(items, newLogItem(l))
+		it := newLogItem(l)
+		items = append(items, it)
+		d.hasErr = d.hasErr || it.err != ""
 		d.timeWidth = max(d.timeWidth, lipgloss.Width(logTime(l.Time, now)))
 		d.msgWidth = max(d.msgWidth, lipgloss.Width(firstLine(l.Msg)))
 		d.projWidth = max(d.projWidth, lipgloss.Width(firstLine(l.Project)))

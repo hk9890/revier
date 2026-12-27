@@ -224,7 +224,7 @@ func TestTheRulesWorkingTotalSpins(t *testing.T) {
 // column of marks alone says nothing.
 func TestTheLogsErrorColumnGoesWhereItHasNoRoom(t *testing.T) {
 	th := theme.Default()
-	d := logDelegate{theme: th, timeWidth: 8, msgWidth: 12}
+	d := logDelegate{theme: th, timeWidth: 8, msgWidth: 12, hasErr: true}
 	l := plainList(d)
 	l.SetSize(30, 5)
 	var b strings.Builder
@@ -238,7 +238,7 @@ func TestTheLogsErrorColumnGoesWhereItHasNoRoom(t *testing.T) {
 // columns, and ends in no mark where it cut only blanks: a lone mark at the
 // edge read as text cut away.
 func TestANarrowLogRowKeepsItsMessageAndProject(t *testing.T) {
-	d := logDelegate{theme: theme.Default(), timeWidth: 8, msgWidth: 28, projWidth: 20}
+	d := logDelegate{theme: theme.Default(), timeWidth: 8, msgWidth: 28, projWidth: 20, hasErr: true}
 	l := plainList(d)
 	l.SetSize(38, 5)
 	render := func(line logging.Line) string {
