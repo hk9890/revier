@@ -665,3 +665,48 @@ func TestARowMarksAnErrorOfMoreLines(t *testing.T) {
 		}
 	}
 }
+
+// The columns of the log are as wide as the widest value of any day, so one
+// long message of yesterday took the room of the error on every row. The error
+// is what the screen is opened for: it keeps a share, in one column.
+func TestALongMessageLeavesEveryErrorItsShare(t *testing.T) {
+	const long = "raise: the window host never listed the new window"
+	reasons := []string{`toml: line 2 (last key "path"): expected a value`, `target "diff" runs no command at all here`}
+	for _, tc := range []struct{ width, height, share int }{{60, 20, 12}, {79, 24, 23}, {80, 24, 24}, {140, 40, 40}} {
+		_, _, c, projects := world(t, 1)
+		root := emptyState(t)
+		m, hand := clocked(resize(refreshed(t, c, projects, root), tc.width, tc.height))
+		yesterday := hand.AddDate(0, 0, -1)
+		writeLog(t, root, yesterday, logLine(t, yesterday, "WARN", long, os.Getpid(), nil))
+		writeLog(t, root, *hand,
+			logLine(t, *hand, "WARN", "config problem", os.Getpid(), map[string]any{"project": "broken-file", "err": reasons[0]}),
+			logLine(t, *hand, "WARN", "command", os.Getpid(), map[string]any{"project": "a-project-of-20-cells", "err": reasons[1]}),
+		)
+		m, _ = press(m, "alt+l")
+
+		// Newest first, and of one moment the last written.
+		at := column(rows(m)[1], reasons[0][:tc.share-1])
+		if at < 0 || column(rows(m)[0], reasons[1][:tc.share-1]) != at {
+			t.Errorf("at %d columns:\n%s\nwant %d cells of each error, in one column", tc.width, screen(m), tc.share)
+		}
+		// The message with neither project nor error has the row to itself.
+		if row := rows(m)[2]; !strings.Contains(row, long[:min(len(long), tc.width-25)]) {
+			t.Errorf("row = %q, want the message to take the empty columns", row)
+		}
+	}
+}
+
+// The error keeps no more than the widest one needs, and nothing in a log of
+// none: a message is not cut beside blanks.
+func TestAShortErrorOrNoneLeavesTheMessageItsRoom(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	root := emptyState(t)
+	m, hand := clocked(resize(refreshed(t, c, projects, root), 60, 20))
+	for _, errText := range []string{"", "EOF"} {
+		writeLog(t, root, *hand, logLine(t, *hand, "WARN", "status command took too long", os.Getpid(), map[string]any{"project": "shop", "err": errText}))
+		opened, _ := press(m, "alt+l")
+		if row := rows(opened)[0]; !strings.HasSuffix(strings.TrimSpace(row), strings.TrimSpace("status command took too long  shop  "+errText)) {
+			t.Errorf("row = %q, want the message and the error %q whole", row, errText)
+		}
+	}
+}

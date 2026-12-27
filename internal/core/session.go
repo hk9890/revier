@@ -391,6 +391,10 @@ func (c *Core) sessionOf(r Report, asks bool,
 	recorded := map[string]bool{}
 	var agents []agentPanel
 	for _, v := range r.Views {
+		addressed := make(map[string]revier.TargetName, len(v.Agents))
+		for _, a := range v.Agents {
+			addressed[panelKey(a.Ref, a.Panel)] = a.Target
+		}
 		var targets, tabs []session.Target
 		for _, tv := range v.Targets {
 			// A target with no live ref was not open, and a window is its
@@ -447,6 +451,7 @@ func (c *Core) sessionOf(r Report, asks bool,
 					agents = append(agents, agentPanel{
 						project: len(s.Projects), target: len(targets) - 1,
 						ref: inst.Ref, panel: panel, probe: probe,
+						addressed: addressed[panelKey(inst.Ref, panel.ID)],
 					})
 				}
 			}
@@ -461,7 +466,7 @@ func (c *Core) sessionOf(r Report, asks bool,
 	gaps.Failed = failed
 	for i, a := range agents {
 		if named[i].ID == "" {
-			gaps.Unnamed++
+			gaps.Unnamed = append(gaps.Unnamed, Address(s.Projects[a.project].Name, a.addressed, a.panel.ID))
 		}
 		t := &s.Projects[a.project].Targets[a.target]
 		t.Agents = append(t.Agents, session.Agent{
@@ -500,13 +505,13 @@ func recordedAsTab(v revier.ProjectView, inst revier.Instance, panel revier.Pane
 	return key(tv.Ref) == key(inst.Ref) && id == panel.ID
 }
 
-// SessionGaps is what a save found open and could not record. Unnamed is the
-// agents recorded without a conversation. Failed holds why a probe could not
+// SessionGaps is what a save found open and could not record. Unnamed
+// addresses the agents recorded without a conversation. Failed holds why a probe could not
 // answer at all - claude not on PATH - so those agents are not mistaken for
 // the ones no listing could match. InTab addresses the agents that run in a
 // tab target, which a restore opens without their conversation.
 type SessionGaps struct {
-	Unnamed int
+	Unnamed []string
 	Failed  []error
 	InTab   []string
 }
@@ -518,6 +523,7 @@ type agentPanel struct {
 	ref             revier.TargetRef
 	panel           revier.Panel
 	probe           revier.AgentProbe
+	addressed       revier.TargetName // the target of the agent's address
 }
 
 // conversations asks each resumable probe once, for every panel it claimed

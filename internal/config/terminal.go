@@ -2,8 +2,11 @@ package config
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/plain"
 )
 
 // Terminal is the [terminal] table: the keys the terminal holds for revier,
@@ -25,9 +28,9 @@ const (
 	DefaultCloseKey = "ctrl+shift+q"
 )
 
-// TermKeys is the terminal keys config.toml declares and no rule refused:
-// the shell's, the default agent's, the close key, then each named agent's,
-// in file order.
+// TermKeys is the terminal keys config.toml declares, each one a rule refused
+// with its reason: the shell's, the default agent's, the close key, then each
+// named agent's, in file order.
 func (c *Config) TermKeys() []core.TermKey { return c.termKeys }
 
 // Outside is what a terminal key does outside a workspace: core.OutsideTab,
@@ -57,8 +60,8 @@ func (c *Config) OutsideKey(agent string) core.OutsideKey {
 	return k
 }
 
-// validateTerminal takes the terminal keys into termKeys and is why each one
-// left out was refused: a chord that does not parse, or one an earlier key
+// validateTerminal takes the terminal keys into termKeys and is why each
+// refused one was refused: a chord that does not parse, or one an earlier key
 // holds already. A value of outside that is none of the choices is the
 // default, and a problem. refused is validateAgents' answer for c.Agents: a
 // refused table's key is no key, and its refusal says so already.
@@ -76,15 +79,15 @@ func (c *Config) validateTerminal(refused []error) []error {
 			return
 		}
 		chord, err := core.ParseTermChord(raw)
+		if prev, ok := held[chord]; err == nil && ok {
+			err = fmt.Errorf("key %q is held by %s already", chord, prev)
+		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", what, err))
-			return
+			chord, k.Refused = core.Chord(plain.Line(raw)), withoutKey(err.Error())
+		} else {
+			held[chord] = what
 		}
-		if prev, ok := held[chord]; ok {
-			errs = append(errs, fmt.Errorf("%s: key %q is held by %s already", what, chord, prev))
-			return
-		}
-		held[chord] = what
 		k.Chord, k.Label = chord, what
 		c.termKeys = append(c.termKeys, k)
 	}
@@ -106,4 +109,18 @@ func (c *Config) validateTerminal(refused []error) []error {
 		take(fmt.Sprintf("agent %q key", name), key, core.TermKey{Agent: name})
 	}
 	return errs
+}
+
+// withoutKey is the refusal of a key without its opening, which names the key:
+// a row prints the key beside it.
+func withoutKey(refusal string) string {
+	rest, ok := strings.CutPrefix(refusal, "key ")
+	key, err := strconv.QuotedPrefix(rest)
+	if !ok || err != nil {
+		return refusal
+	}
+	if why, ok := strings.CutPrefix(rest[len(key):], ": "); ok {
+		return why
+	}
+	return "it" + rest[len(key):]
 }

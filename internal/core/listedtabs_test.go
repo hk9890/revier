@@ -421,6 +421,26 @@ func TestShellNewOpensTheShellOfAListedTab(t *testing.T) {
 	samePanels(t, "tab", rt.Tabs[len(rt.Tabs)-1].Real.Panels, []revier.PanelSpec{{Kind: revier.PanelShell, Dir: "/p"}})
 }
 
+// An agent with no conversation id is named by its one address, which in a
+// listed tab is the tab's: `revier agent` refuses the workspace's there.
+func TestASaveNamesAnUnnamedAgentOfAListedTabByItsAddress(t *testing.T) {
+	rt := hosttest.NewRuntime("hc")
+	rt.Add("session:revier", "kitty",
+		marked(revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "taskmgr-ui"}, "t1", "tickets"),
+		marked(agent("2", "", ""), "t2", "agent"),
+	)
+	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
+	p := prepared(t, listedTabsProject("agent"))
+
+	_, gaps := c.Session(t.Context(), survey(t, c, []core.Project{p}))
+	if !slices.Equal(gaps.Unnamed, []string{"revier:agent:2"}) {
+		t.Fatalf("Unnamed = %v, want the tab's address", gaps.Unnamed)
+	}
+	if a, err := c.Agent(t.Context(), p, "agent:2"); err != nil || a.Panel.ID != "2" {
+		t.Errorf("Agent = %+v, %v; want the agent the address names", a, err)
+	}
+}
+
 // savedListedTabs is the session a save records for the workspace that lists
 // its tabs, open with tickets, the agent tab on the conversation main, and an
 // agent tab `revier agent new` added on the conversation by-hand.
@@ -487,7 +507,7 @@ func TestSaveThenRestoreResumesTheAgentOfAListedTab(t *testing.T) {
 	if got := s.Projects[0].Targets[0].Agents; !slices.Equal(got, want) {
 		t.Errorf("agents = %+v, want %+v", got, want)
 	}
-	if len(gaps.InTab) != 0 || gaps.Unnamed != 0 {
+	if len(gaps.InTab) != 0 || len(gaps.Unnamed) != 0 {
 		t.Errorf("gaps = %+v, want none", gaps)
 	}
 

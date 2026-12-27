@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/hk9890/revier/internal/core"
@@ -857,6 +858,93 @@ func TestShutdownClosesOnItsOwnBudgetAfterASlowSave(t *testing.T) {
 	if closed, _, failed := out.Counts(); closed != 3 || failed != 0 {
 		t.Errorf("counts = %d closed, %d failed; want every step closed past the caller's deadline", closed, failed)
 	}
+}
+
+// slowRuntime takes takes over each close and lists at once. A close whose
+// context ends first fails with it.
+type slowRuntime struct {
+	*hosttest.FakeRuntime
+	takes time.Duration
+}
+
+func (r slowRuntime) Close(ctx context.Context, ref revier.TargetRef) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(r.takes):
+		return r.FakeRuntime.Close(ctx, ref)
+	}
+}
+
+// manyWorkspaces is a runtime of n projects, one workspace open in each.
+func manyWorkspaces(t *testing.T, n int) (*core.Core, *hosttest.FakeRuntime, []core.Project) {
+	t.Helper()
+	rt := hosttest.NewRuntime("rt")
+	projects := make([]core.Project, n)
+	for i := range projects {
+		p := agentProject()
+		p.Name = revier.ProjectName(fmt.Sprintf("project-%02d", i))
+		p.Targets = p.Targets[:1]
+		p.Targets[0].Runtime.Name = "session:" + string(p.Name)
+		p.Targets[0].Runtime.Match = revier.Match{Title: "^session:" + string(p.Name) + "$"}
+		rt.Add("session:"+string(p.Name), "kitty", shellPanel(fmt.Sprint(i)))
+		projects[i] = prepared(t, p)
+	}
+	return &core.Core{Runtime: rt, View: rt}, rt, projects
+}
+
+// Each close that succeeds gives the next one the whole budget, so a runtime
+// that is slow and works closes any number of workspaces.
+func TestManySlowClosesOutlastOneCloseBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, rt, projects := manyWorkspaces(t, 50)
+		c.Runtime = slowRuntime{FakeRuntime: rt, takes: 1800 * time.Millisecond}
+
+		out, err := c.Shutdown(t.Context(), c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll), 0, reading(projects))
+		if err != nil {
+			t.Fatalf("Shutdown: %v", err)
+		}
+		if closed, open, failed := out.Counts(); closed != 50 || open != 0 || failed != 0 {
+			t.Errorf("counts = %d closed, %d open, %d failed; want all 50 closed", closed, open, failed)
+		}
+	})
+}
+
+// A close that fails gives the next one no new budget: with a runtime that
+// stops answering after its first close, the walk ends CloseBudget after it.
+func TestClosesThatFailShareOneCloseBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, rt, projects := manyWorkspaces(t, 5)
+		c.Runtime = hangsAfterOneClose{FakeRuntime: rt, closed: &atomic.Bool{}}
+		plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll)
+
+		start := time.Now()
+		out, err := c.Shutdown(t.Context(), plan, 0, reading(projects))
+		if err != nil {
+			t.Fatalf("Shutdown: %v", err)
+		}
+		if closed, open, failed := out.Counts(); closed != 1 || open != 0 || failed != 4 {
+			t.Errorf("counts = %d closed, %d open, %d failed; want the first closed and the rest failed", closed, open, failed)
+		}
+		if took := time.Since(start); took != core.CloseBudget {
+			t.Errorf("the closes took %v, want %v after the one that succeeded", took, core.CloseBudget)
+		}
+	})
+}
+
+// hangsAfterOneClose is a runtime that closes one instance at once and then
+// answers no other close.
+type hangsAfterOneClose struct {
+	*hosttest.FakeRuntime
+	closed *atomic.Bool
+}
+
+func (r hangsAfterOneClose) Close(ctx context.Context, ref revier.TargetRef) error {
+	if r.closed.Swap(true) {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	return r.FakeRuntime.Close(ctx, ref)
 }
 
 // The save runs on a budget of its own too. A caller's bound spent on the two

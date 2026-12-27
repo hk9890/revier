@@ -120,7 +120,7 @@ func TestASaveRecordsHomeAndNotTheOpenEditorWindow(t *testing.T) {
 	if !slices.Equal(names, []revier.TargetName{"home"}) {
 		t.Errorf("targets = %v, want home alone and not the editor", names)
 	}
-	if notes := gaps.Notes(); len(notes) != 0 {
+	if notes := gaps.Notes(0); len(notes) != 0 {
 		t.Errorf("gaps = %q, want none: a window left out is no gap", notes)
 	}
 }
@@ -148,8 +148,8 @@ func TestSessionRecordsEveryAgentInOrder(t *testing.T) {
 	if got := s.Projects[0].Targets[0].Agents; !slices.Equal(got, want) {
 		t.Errorf("agents = %+v, want %+v", got, want)
 	}
-	if gaps.Unnamed != 1 {
-		t.Errorf("Unnamed = %d, want the one with no conversation", gaps.Unnamed)
+	if !slices.Equal(gaps.Unnamed, []string{"revier:home:3"}) {
+		t.Errorf("Unnamed = %v, want the address of the one with no conversation", gaps.Unnamed)
 	}
 }
 
@@ -236,8 +236,8 @@ func TestSessionRecordsNoConversationWithoutAResumableProbe(t *testing.T) {
 	if got := s.Projects[0].Targets[0].Agents; !slices.Equal(got, noConversation) {
 		t.Errorf("agents = %+v, want the agent with no conversation from a probe that cannot name one", got)
 	}
-	if gaps.Unnamed != 1 {
-		t.Errorf("Unnamed = %d, want the one agent", gaps.Unnamed)
+	if !slices.Equal(gaps.Unnamed, []string{"revier:home:1"}) {
+		t.Errorf("Unnamed = %v, want the address of the one agent", gaps.Unnamed)
 	}
 
 	failing := resumable()
@@ -248,8 +248,8 @@ func TestSessionRecordsNoConversationWithoutAResumableProbe(t *testing.T) {
 	if got := s.Projects[0].Targets[0].Agents; !slices.Equal(got, noConversation) {
 		t.Errorf("agents = %+v, want the agent with no conversation when the probe failed", got)
 	}
-	if gaps.Unnamed != 1 {
-		t.Errorf("Unnamed = %d, want the one agent", gaps.Unnamed)
+	if !slices.Equal(gaps.Unnamed, []string{"revier:home:1"}) {
+		t.Errorf("Unnamed = %v, want the address of the one agent", gaps.Unnamed)
 	}
 	// The failure is said, with the probe's name, so an agent a broken probe
 	// could not name is not taken for one no listing matched.
@@ -282,8 +282,8 @@ func TestSessionAsksEachProbeOnceForTheWholeSave(t *testing.T) {
 	if probe.Calls != 1 {
 		t.Errorf("Sessions was called %d times, want once for the whole save", probe.Calls)
 	}
-	if gaps.Unnamed != 1 {
-		t.Errorf("Unnamed = %d, want the one agent with no id", gaps.Unnamed)
+	if !slices.Equal(gaps.Unnamed, []string{"other:home:3"}) {
+		t.Errorf("Unnamed = %v, want the address of the one agent with no id", gaps.Unnamed)
 	}
 	if len(s.Projects) != 2 {
 		t.Fatalf("projects = %+v, want both", s.Projects)

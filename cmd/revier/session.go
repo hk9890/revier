@@ -103,7 +103,7 @@ func cmdSessionSave(ctx context.Context, a *app, args []string) error {
 	if conversations > 0 {
 		_, _ = fmt.Fprintf(a.out, "  %s recorded\n", core.Count(conversations, "agent conversation"))
 	}
-	for _, note := range gaps.Notes() {
+	for _, note := range gaps.Notes(0) {
 		_, _ = fmt.Fprintf(a.out, "  %s\n", note)
 	}
 	_, _ = fmt.Fprintf(a.out, "  %s\n", path)

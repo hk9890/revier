@@ -299,6 +299,27 @@ key = "ctrl+alt+r"
 	}
 }
 
+// A named agent's key that config.toml's rules refuse is one problem: the key
+// is never written, so what it would do outside a workspace is none.
+func TestDoctorReportsARefusedTerminalKeyOnce(t *testing.T) {
+	configRoot(t, `
+[terminal]
+agent_key = ""
+outside = "agent"
+[[agent]]
+name = "review"
+command = ["review", "{{.Name}}"]
+key = "ctrl+quotedbl"
+`, map[string]string{"sound.toml": sound})
+	var out strings.Builder
+	if err := doctor(t, &out); !errors.As(err, new(problemsFound)) {
+		t.Fatalf("err = %v, want the silent non-zero end", err)
+	}
+	if n := strings.Count(out.String(), `agent "review"`); n != 1 {
+		t.Errorf("%d lines name the agent, want one:\n%s", n, out.String())
+	}
+}
+
 // An unknown name in [hosts] stops every command that lists or opens, so
 // doctor reports it, in any position: after a host that works and after
 // none too, where host selection never reaches it.
