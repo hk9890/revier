@@ -198,7 +198,7 @@ func TestRestoreOnTheStartDialogClearsTheShutdownAndRestores(t *testing.T) {
 	}
 }
 
-// Restore on the start dialog asks first while anything is open: Esc goes
+// Restore on the start dialog asks first while a workspace is open: Esc goes
 // back to the dialog with the shutdown still on record and nothing opened,
 // and Restore on the confirm restores.
 func TestRestoreOnTheStartDialogAsksWhileAProjectIsOpen(t *testing.T) {

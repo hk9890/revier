@@ -13,10 +13,10 @@ import (
 	"github.com/hk9890/revier/internal/theme"
 )
 
-// The restore confirm stands before a restore while anything is open here, or
+// The restore confirm stands before a restore while a workspace is open here, or
 // can be, as the runtime did not answer: Enter on a session, a double click on one,
 // and the start dialog's "Restore this session" ask first then, and restore at
-// once while nothing is open. A restore closes nothing, so the confirm says so,
+// once while none is. A restore closes nothing, so the confirm says so,
 // and the pane shows the restore plan of the sessions screen.
 
 // restoreConfirm is the confirm while it is up: the cursor, and the screen it
@@ -35,7 +35,7 @@ type restoreConfirm struct {
 const restoreCancelRow = 1
 
 // restoreHere restores the session under the sessions screen's cursor at
-// once when the last survey of this machine found nothing open, and else
+// once when the last survey of this machine found no workspace open, and else
 // asks first. What is open is not known before the first survey, nor
 // while the runtime does not answer, so it asks then too.
 func (m Model) restoreHere(back screen) (tea.Model, tea.Cmd) {
@@ -74,14 +74,15 @@ func (m Model) runRestore(from screen) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// openNow counts the projects with anything open at the last survey, and
-// those of which the runtime could not tell.
+// openNow counts the projects with a workspace or another target of the runtime
+// open at the last survey, and those of which the runtime could not tell. A
+// window is none of either: no restore opens or closes one (decisions/0214).
 func openNow(c *core.Core, r core.Report) (open, unknown int) {
 	for _, v := range r.Views {
 		switch {
-		case v.Held():
+		case c.RuntimeHolds(v):
 			open++
-		case c.RuntimeUnknown(v):
+		case c.RuntimeUnsaid(v):
 			unknown++
 		}
 	}
