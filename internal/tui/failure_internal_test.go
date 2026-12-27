@@ -19,7 +19,7 @@ import (
 // left on failed, names the return and the project: the restore did not fail.
 func TestAFailedReturnHomeIsNotAFailedRestore(t *testing.T) {
 	var sc sessionsScreen
-	err := sc.restored(restoredMsg{id: "work", current: "alpha", back: errors.New("could not return to alpha: boom")})
+	err := sc.restored(restoredMsg{id: "work", current: "alpha", back: errors.New("could not return to alpha: project \"alpha\": boom")})
 	if text, key := short(err, true); text != "return home failed: alpha: boom" || key != logsKey {
 		t.Errorf("footer = %q and key %q, want the return, the project and %q", text, key, logsKey)
 	}

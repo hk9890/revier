@@ -1410,16 +1410,15 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.reloadAssisted()
 	case actedMsg:
-		// The timer's next survey shows the result. Starting one here would
-		// add a second survey-tick chain that never ends. An activation wrote
-		// where it landed through the ledger, so the surface takes state in.
+		// The next survey shows the result. An activation wrote where it landed
+		// through the ledger, so the surface takes state in.
 		// One that ended well says nothing of another press's failure, which
 		// stays until the next key.
 		if msg.err != nil {
 			m.err = msg.err
 		}
+		m.goes = slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool { return g.id == msg.id })
 		m.takeState()
-		m.goEnded(msg.id, msg.err == nil)
 		// A press that brought a target or an agent to the front is done
 		// with the popup: it leaves the screen, and with it the refresh. A
 		// failure stays on the screen to be read, and a raise, a press, a click
@@ -1437,6 +1436,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case m.raisedAt > msg.errands:
 				return m, m.raiseAgain()
 			}
+		}
+		// What opened reads as stopped until a survey has seen it. The popup
+		// asks for none: it is on its way off the screen, and a survey between
+		// its hide and its raise would take the desktop for what hid it.
+		if msg.err == nil && !m.popup {
+			return m, m.surveyNow()
 		}
 		return m, nil
 	case backMsg:
@@ -2089,36 +2094,6 @@ func (m Model) openingHome(project revier.ProjectName) bool {
 	return ok && slices.ContainsFunc(p.Targets, func(t revier.Target) bool {
 		return slices.Contains(opening, t.Name) && (t.Name == home.Name || t.Runtime != nil && t.Runtime.Inside == home.Name)
 	})
-}
-
-// goEnded takes the go id out. What one that ended well opened is up at once, by
-// the ref it left in state: until the next survey the row would read as stopped,
-// as if the open had failed.
-func (m *Model) goEnded(id int, well bool) {
-	at := slices.IndexFunc(m.goes, func(g going) bool { return g.id == id })
-	if at < 0 {
-		return
-	}
-	ended := m.goes[at]
-	m.goes = slices.Delete(slices.Clone(m.goes), at, at+1)
-	ref := m.bound[ended.project][ended.target]
-	if !well || ref.IsZero() {
-		return
-	}
-	m.report.Views = slices.Clone(m.report.Views)
-	for i, v := range m.report.Views {
-		if v.Project.Name != ended.project {
-			continue
-		}
-		targets := slices.Clone(v.Targets)
-		for j := range targets {
-			if targets[j].Name == ended.target && targets[j].Ref.IsZero() {
-				targets[j].Ref = ref
-			}
-		}
-		m.report.Views[i].Targets = targets
-	}
-	m.show()
 }
 
 // shownGoes is the goes that have run long enough to show.

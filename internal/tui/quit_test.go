@@ -270,6 +270,9 @@ func TestACloneThatEndsUnderAWaitingQuitOpensNothing(t *testing.T) {
 	if !strings.Contains(footer(m), "then quitting") {
 		t.Fatalf("footer = %q, want the quit waiting for the save", footer(m))
 	}
+	if _, cmd := update(m, tui.Saved()); !quits(cmd) {
+		t.Error("the end of the save did not quit while the clone runs")
+	}
 	if _, opens := m.Cloned(m.Projects()[0], nil); opens != nil {
 		t.Error("the clone's end opened something under a quit")
 	}

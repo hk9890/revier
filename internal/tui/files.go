@@ -584,8 +584,8 @@ type cloneFail struct {
 // A clone that succeeds opens the home target of the project as it is now:
 // the file may have changed or gone while git ran. It opens nothing while a
 // shutdown, a close or a restore runs, which would close it again or count
-// it wrong, nor while a quit waits, nor when the project is gone or no longer opens here, nor when
-// del cancelled it after git was done; the footer says the clone is done,
+// it wrong, nor while a quit waits, nor when the project is gone or no longer
+// opens here, nor when del cancelled it after git was done; the footer says the clone is done,
 // and Enter opens it.
 func (m Model) cloned(msg clonedMsg) (tea.Model, tea.Cmd) {
 	m.cloning = ""
