@@ -385,7 +385,8 @@ func TestEscLeavesTheFilterAsItWas(t *testing.T) {
 }
 
 // The save key applies the filter and writes it as [filter] default, from
-// the choices and from the expression typed.
+// the choices and from the expression typed. The footer says so until the next
+// press, and nothing of a filter that is only applied or was not written.
 func TestTheSaveKeyWritesTheDefaultFilter(t *testing.T) {
 	m, root := taggedWorld(t, "")
 	m = filterScreen(m)
@@ -395,12 +396,34 @@ func TestTheSaveKeyWritesTheDefaultFilter(t *testing.T) {
 	if got := fileText(t, config.File(root)); !strings.Contains(got, "[filter]\ndefault = \"lang=go\"") {
 		t.Errorf("config.toml =\n%s\nwant the default filter", got)
 	}
+	if f := footer(m); strings.TrimSpace(f) != "saved as the default filter" {
+		t.Errorf("footer = %q, want the save said", f)
+	}
 	if listedName(m, "beta") || !listedName(m, "alpha") {
 		t.Errorf("the saved filter is not applied:\n%s", screen(m))
 	}
 	press(typeInto(filterText(m), "lang=rust"), "alt+s")
 	if got := fileText(t, config.File(root)); !strings.Contains(got, "default = \"lang=rust\"") {
 		t.Errorf("config.toml =\n%s\nwant the typed default filter", got)
+	}
+	m, _ = press(filterScreen(m), "alt+s")
+	if got := fileText(t, config.File(root)); !strings.Contains(got, "default = \"\"") {
+		t.Errorf("config.toml =\n%s\nwant no default filter", got)
+	}
+	if f := footer(m); strings.TrimSpace(f) != "saved: no default filter" {
+		t.Errorf("footer = %q, want the save of no filter said", f)
+	}
+	if m, _ = press(m, "down"); strings.Contains(footer(m), "saved") {
+		t.Errorf("footer = %q after the next press, want its keys", footer(m))
+	}
+	if m, _ = press(filterScreen(m), "enter"); strings.Contains(footer(m), "saved") {
+		t.Errorf("footer = %q after Enter, want no save said", footer(m))
+	}
+	if err := os.WriteFile(config.File(root), []byte("[filter\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ = press(filterScreen(m), "alt+s"); strings.Contains(footer(m), "saved") || !strings.Contains(screen(m), "Filter the projects by their tags") {
+		t.Errorf("a save that failed is said to be done, or closes the screen:\n%s", screen(m))
 	}
 }
 

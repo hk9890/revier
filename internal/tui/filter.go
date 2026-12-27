@@ -652,6 +652,10 @@ func (c filterChosen) apply(m *Model) tea.Cmd {
 		if m.err = m.config.set("filter", "default", c.text); m.err != nil {
 			return nil
 		}
+		m.said = "saved as the default filter"
+		if c.filter.Empty() {
+			m.said = "saved: no default filter"
+		}
 	}
 	if c.filter.String() != m.tagFilter.String() {
 		m.kept, m.raisedOn = nil, ""
