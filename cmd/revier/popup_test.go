@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -48,9 +49,10 @@ func TestThePopupHasNoSocketWithoutARuntimeDirectory(t *testing.T) {
 // surface's command alone, and the marker names the project resolved at the
 // keypress: once the popup is up, the focused window is the popup itself.
 // With none resolved the marker is still set, empty, since being set is what
-// makes the surface the popup.
+// makes the surface the popup. A line in the colour it is given marks its edge,
+// with the focus and without.
 func TestPopupArgvMarksTheSurfaceWithItsProject(t *testing.T) {
-	argv := popupArgv("/usr/bin/revier", "demo", "", "")
+	argv := popupArgv("/usr/bin/revier", "demo", "", "", "#45475a")
 	want := []string{"kitty", "--class", core.PopupClass, "--title", "revier",
 		"-o", "remember_window_size=no",
 		"-o", "hide_window_decorations=yes",
@@ -59,12 +61,33 @@ func TestPopupArgvMarksTheSurfaceWithItsProject(t *testing.T) {
 		"-o", "map=kitty_mod+v paste_from_clipboard",
 		"-o", "map=ctrl+c copy_and_clear_or_interrupt",
 		"-o", "map=ctrl+v paste_from_clipboard",
+		"-o", "draw_window_borders_for_single_window=yes",
+		"-o", "window_border_width=1px",
+		"-o", "window_margin_width=0",
+		"-o", "single_window_margin_width=-1",
+		"-o", "active_border_color=#45475a",
+		"-o", "inactive_border_color=#45475a",
 		"-e", "env", core.PopupEnv + "=demo", "/usr/bin/revier"}
 	if !slices.Equal(argv, want) {
 		t.Errorf("argv = %q, want %q", argv, want)
 	}
-	if argv := popupArgv("/usr/bin/revier", "", "", ""); !slices.Contains(argv, core.PopupEnv+"=") {
+	if argv := popupArgv("/usr/bin/revier", "", "", "", "#45475a"); !slices.Contains(argv, core.PopupEnv+"=") {
 		t.Errorf("argv with no project = %q, want the marker set and empty", argv)
+	}
+}
+
+// The popup's edge has the border colour of the theme config.toml names, as
+// kitty reads a colour.
+func TestThePopupsEdgeHasTheThemesBorderColour(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("REVIER_CONFIG_HOME", root)
+	for text, want := range map[string]string{"": "#45475a", "[ui]\ntheme = \"catppuccin-latte\"\n": "#bcc0cc"} {
+		if err := os.WriteFile(filepath.Join(root, "config.toml"), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := popupBorder(); got != want {
+			t.Errorf("popupBorder with config %q = %q, want %q", text, got, want)
+		}
 	}
 }
 
@@ -74,7 +97,7 @@ func TestPopupArgvMarksTheSurfaceWithItsProject(t *testing.T) {
 // remote control on a socket it names could be open to every user. The
 // options are before -e: what follows -e is the surface's command.
 func TestPopupArgvPutsThePopupOnASocketFile(t *testing.T) {
-	argv := popupArgv("/usr/bin/revier", "demo", "", "unix:/run/user/1000/kitty-{kitty_pid}")
+	argv := popupArgv("/usr/bin/revier", "demo", "", "unix:/run/user/1000/kitty-{kitty_pid}", "#45475a")
 	i := slices.Index(argv, "--listen-on")
 	if i < 0 || argv[i+1] != "unix:/run/user/1000/kitty-{kitty_pid}" || i > slices.Index(argv, "-e") {
 		t.Errorf("argv = %q, want --listen-on with the socket file, before -e", argv)
@@ -82,7 +105,7 @@ func TestPopupArgvPutsThePopupOnASocketFile(t *testing.T) {
 	if j := slices.Index(argv, "allow_remote_control=socket-only"); j < 0 || j > slices.Index(argv, "-e") {
 		t.Errorf("argv = %q, want remote control on for the socket file, before -e", argv)
 	}
-	if argv := popupArgv("/usr/bin/revier", "demo", "", ""); slices.Contains(argv, "allow_remote_control=socket-only") {
+	if argv := popupArgv("/usr/bin/revier", "demo", "", "", "#45475a"); slices.Contains(argv, "allow_remote_control=socket-only") {
 		t.Errorf("argv with no socket file = %q, want remote control left to kitty.conf", argv)
 	}
 }
@@ -90,7 +113,7 @@ func TestPopupArgvPutsThePopupOnASocketFile(t *testing.T) {
 // A pick of an agent goes to the surface in a variable of its own, beside
 // the project's, on the surface's command alone.
 func TestPopupArgvCarriesTheAgentPicked(t *testing.T) {
-	argv := popupArgv("/usr/bin/revier", "demo", "demo:home:245", "")
+	argv := popupArgv("/usr/bin/revier", "demo", "demo:home:245", "", "#45475a")
 	tail := argv[slices.Index(argv, "-e")+1:]
 	want := []string{"env", core.PopupEnv + "=demo", core.PopupAgentEnv + "=demo:home:245", "/usr/bin/revier"}
 	if !slices.Equal(tail, want) {

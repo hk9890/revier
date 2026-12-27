@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -13,7 +12,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -205,26 +203,8 @@ func farWindowOf(t *testing.T, ref revier.TargetRef, panel revier.PanelID) (keys
 	return in, shown, done
 }
 
-// lockedBuffer is a buffer a process writes and a test reads at once.
-type lockedBuffer struct {
-	mu sync.Mutex
-	b  bytes.Buffer
-}
-
-func (l *lockedBuffer) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.b.Write(p)
-}
-
-func (l *lockedBuffer) String() string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.b.String()
-}
-
 // A window of another machine outlives its line: it says that the line is lost
-// and why, drops what is typed meanwhile, and shows the same program again once
+// and why, and that Enter tries now, drops what is typed meanwhile, and shows the same program again once
 // the machine answers. It ends with its terminal alone.
 func TestAWindowOfAnotherMachineOutlivesItsLine(t *testing.T) {
 	_, down := farMachine(t)
@@ -256,7 +236,8 @@ func TestAWindowOfAnotherMachineOutlivesItsLine(t *testing.T) {
 		t.Fatalf("pkill: %v: %s", err, out)
 	}
 	testenv.Eventually(t, "the window says that box does not answer", func() bool {
-		return strings.Contains(shown.String(), "The connection to box is lost") && strings.Contains(shown.String(), "no answer on port 22")
+		return strings.Contains(shown.String(), "The connection to box is lost") && strings.Contains(shown.String(), "no answer on port 22") &&
+			strings.Contains(shown.String(), "Enter tries now")
 	})
 	if _, err := io.WriteString(keys, "dropped\x03\x04"); err != nil {
 		t.Fatal(err)

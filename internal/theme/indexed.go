@@ -16,10 +16,15 @@ import (
 // the greys. Some are chosen apart, as termenv's do not say what they mean: the
 // red of what needs the user (attentionRed), latte's yellow in 16 colours, the
 // band under the pointer (hoverBand), and the selected row's in the dark
-// flavours in 256 colours and in latte in 16 (cursorBand).
+// flavours in 256 colours and in latte in 16 (cursorBand). Latte, the light
+// flavour, sets the terminal's own colours too (Ground), except in 16 colours,
+// which are the terminal's own palette.
 func (t Theme) In(p colorprofile.Profile) Theme {
 	in := fromFlavor(t.Name, flavors[t.Name], t.Glyphs, p)
 	in.Spinner = t.Spinner
+	if t.Name == "catppuccin-latte" && (p == colorprofile.TrueColor || p == colorprofile.ANSI256) {
+		in.Ground, in.Text = lipgloss.Color(flavors[t.Name].Base().Hex), lipgloss.Color(flavors[t.Name].Text().Hex)
+	}
 	return in
 }
 

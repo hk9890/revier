@@ -170,6 +170,7 @@ const quitWait = time.Second
 // program that holds the terminal itself and has not quit after a second
 // wait is killed.
 func runSurface(m tea.Model, opts ...tea.ProgramOption) error {
+	defer tui.ExpandTabs()()
 	p := tea.NewProgram(m, append(opts, tea.WithoutSignalHandler())...)
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGINT)

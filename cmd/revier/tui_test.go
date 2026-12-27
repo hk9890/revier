@@ -14,10 +14,13 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
+	"golang.org/x/sys/unix"
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -153,6 +156,96 @@ func TestNoColorWithAnyValueDrawsNoColour(t *testing.T) {
 	}
 	if opts := colourOf(func(string) string { return "" }); opts != nil {
 		t.Errorf("colourOf(no NO_COLOR) = %v, want no option", opts)
+	}
+}
+
+// tabsOf is what the terminal does with a tab.
+func tabsOf(t *testing.T, tty *os.File) uint32 {
+	t.Helper()
+	modes, err := unix.IoctlGetTermios(int(tty.Fd()), unix.TCGETS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return modes.Oflag & unix.TABDLY
+}
+
+// looks is a command that reads what the terminal it holds does with a tab.
+type looks struct {
+	t    *testing.T
+	tty  *os.File
+	tabs *uint32
+}
+
+func (looks) SetStdin(io.Reader)  {}
+func (looks) SetStdout(io.Writer) {}
+func (looks) SetStderr(io.Writer) {}
+func (c looks) Run() error {
+	*c.tabs = tabsOf(c.t, c.tty)
+	return nil
+}
+
+// moving is a surface of a line over a row with an icon and a name. It runs
+// first, whose message is true, changes the line and recolours the name, then
+// quits.
+type moving struct {
+	first tea.Cmd
+	on    bool
+}
+
+func (m moving) Init() tea.Cmd { return m.first }
+
+func (m moving) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg {
+	case true:
+		return m, tea.Tick(50*time.Millisecond, func(time.Time) tea.Msg { return false })
+	case false:
+		m.on = true
+		return m, tea.Tick(50*time.Millisecond, func(time.Time) tea.Msg { return tea.QuitMsg{} })
+	}
+	return m, nil
+}
+
+func (m moving) View() tea.View {
+	mark := lipgloss.NewStyle().Bold(m.on)
+	v := tea.NewView(mark.Render("over it") + "\n      " + lipgloss.NewStyle().Faint(true).Render("\uf07b ") + mark.Render("name"))
+	v.AltScreen = true
+	return v
+}
+
+// The surface moves the cursor with no tab character. kitty draws an icon two
+// cells wide only where a space follows it, and a tab over that space takes the
+// space's place: the icon then shrinks to one cell. A command that holds the
+// terminal has the terminal's own tabs, and so has the shell at the end.
+func TestTheSurfaceMovesTheCursorWithNoTab(t *testing.T) {
+	master, tty, err := openTerminal()
+	if err != nil {
+		t.Skip("no terminal here:", err)
+	}
+	defer func() { _ = master.Close() }()
+	if err := unix.IoctlSetWinsize(int(tty.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Col: 100, Row: 5}); err != nil {
+		t.Fatal(err)
+	}
+	var out lockedBuffer
+	go func() { _, _ = io.Copy(&out, master) }()
+	stdin, stdout := os.Stdin, os.Stdout
+	os.Stdin, os.Stdout = tty, tty
+	held := uint32(unix.TABDLY)
+	first := tui.Exec(looks{t: t, tty: tty, tabs: &held}, func(error) tea.Msg { return true })
+	err = runSurface(moving{first: first}, tea.WithColorProfile(colorprofile.TrueColor))
+	os.Stdin, os.Stdout = stdin, stdout
+	if err != nil {
+		t.Errorf("runSurface = %v", err)
+	}
+	if after := tabsOf(t, tty); held != unix.TAB0 || after != unix.TAB0 {
+		t.Errorf("tabs under a command %#o, and at the end %#o; want the terminal's own", held, after)
+	}
+	// The program can still read tty, so it stays open.
+	if _, err := tty.WriteString("the end"); err != nil {
+		t.Fatal(err)
+	}
+	testenv.Eventually(t, "all the surface drew", func() bool { return strings.Contains(out.String(), "the end") })
+	if got := out.String(); !strings.Contains(got, "\x1b[1mname") || strings.Contains(got, "\t") {
+		t.Errorf("the surface drew %q, want the name recoloured and no tab", got)
 	}
 }
 

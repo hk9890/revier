@@ -28,7 +28,7 @@ func curtainOn(t *testing.T, main bool) (curtainModel, *curtain.Server) {
 		t.Fatal(err)
 	}
 	t.Cleanup(c.Close)
-	return sized(NewCurtain(c, main, theme.Default()).(curtainModel), 160, 40), s
+	return sized(NewCurtain(c, main, theme.Default(), func() {}).(curtainModel), 160, 40), s
 }
 
 // shown is the curtain after it took st as the surface sent it.
@@ -281,17 +281,20 @@ func TestASecondaryCurtainShowsTheBarAlone(t *testing.T) {
 	}
 }
 
-// The curtain quits as soon as its socket ends.
-func TestTheCurtainQuitsWhenTheSocketEnds(t *testing.T) {
+// The curtain says that its socket ended, and keeps its picture.
+func TestTheCurtainSaysThatTheSocketEnded(t *testing.T) {
 	m, s := curtainOn(t, true)
+	gone := false
+	m.gone = func() { gone = true }
 	m = shown(t, m, s, halfway)
+	before := m.View().Content
 	s.Close()
-	_, cmd := m.Update(m.waitState()())
-	if cmd == nil {
-		t.Fatal("the socket's end returned no command")
+	next, cmd := m.Update(m.waitState()())
+	if !gone || cmd != nil {
+		t.Errorf("at the socket's end: gone %v, command %v; want it said and the program not quit", gone, cmd != nil)
 	}
-	if _, ok := cmd().(tea.QuitMsg); !ok {
-		t.Error("the socket's end did not quit the curtain")
+	if next.View().Content != before {
+		t.Error("the socket's end changed the picture")
 	}
 }
 

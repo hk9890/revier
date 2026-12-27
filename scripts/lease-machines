@@ -390,11 +390,11 @@ the_popup() {
 	key $me alt+space; within 8 "$me: the key opens the popup" yes $me popup_up
 	within 5 "$me: on this machine, named" yes $me "popup_says '^ *$me  alt'"
 	key $me alt+r; within 3 "$me: alt+r lists the machines" yes $me "popup_says '$me *this machine'"
-	key $me enter; within 6 "$me: Enter shows $o in the popup" yes $me "popup_says '$o  alt'"
+	key $me enter; within 6 "$me: Enter shows $o in the popup" yes $me "popup_says '$o   *\(agents\|projects\) '"
 	within 6 "$me: with what runs there first" yes $me "popup_text | sed -n 5,6p | grep -q beta && echo yes"
 	key $me esc; within 3 "$me: Esc hides the popup" no $me popup_up
 	key $me alt+space; within 3 "$me: the key brings it back" yes $me popup_up
-	within 3 "$me: on $o still" yes $me "popup_says '$o  alt'"
+	within 3 "$me: on $o still" yes $me "popup_says '$o   *\(agents\|projects\) '"
 	key $me alt+space; within 3 "$me: the second press switches the list there" yes $me "popup_says 'projects'"
 	key $me alt+space; sleep 1
 	typed $me alpha; within 3 "$me: a query filters there" yes $me "popup_says '1/'"
@@ -402,7 +402,7 @@ the_popup() {
 	within 10 "$me: Enter opens the project of $o here" "$o: alpha" $me front
 	is "$me: and the popup is gone" "$(at $me popup_up)" no
 	nothing_shows $o "$me"; nothing_runs $me "$me"
-	key $me alt+space; within 3 "$me: the next press shows $o again" yes $me "popup_says '$o  alt'"
+	key $me alt+space; within 3 "$me: the next press shows $o again" yes $me "popup_says '$o   *\(agents\|projects\) '"
 	key $me alt+r; within 3 "$me: alt+r there lists the machines here" yes $me "popup_says '$me *this machine'"
 	key $me enter; within 3 "$me: Enter is this machine again" yes $me "popup_says '^ *$me  alt'"
 	typed $me alpha; sleep .5; key $me enter
@@ -486,7 +486,7 @@ the_keys_beside_an_own_project() {
 the_popup_over_a_lost_line() {
 	local me=$1 o=$2
 	key $me alt+space; within 8 "the popup is up" yes $me popup_up; sleep 1
-	key $me alt+r; sleep .5; key $me enter; within 6 "on $o" yes $me "popup_says '$o  alt'"
+	key $me alt+r; sleep .5; key $me enter; within 6 "on $o" yes $me "popup_says '$o   *\(agents\|projects\) '"
 	cut_line $o $me
 	typed $me alpha; key $me enter; key $me alt+space
 	within 25 "the list of machines says why" yes $me "popup_text | grep '$o ' | grep -q 'does not answer' && echo yes"
@@ -498,14 +498,14 @@ the_popup_over_a_lost_line() {
 	key $me alt+space; within 3 "the popup is up on this machine" yes $me "popup_says '^ *$me  alt'"
 	key $me alt+r; sleep .5; key $me enter; sleep 8
 	mend_line $o; at $me "$editor" >/dev/null
-	key $me alt+space; within 8 "the next press tries the machine again first" yes $me "popup_says '$o  alt'"
+	key $me alt+space; within 8 "the next press tries the machine again first" yes $me "popup_says '$o   *\(agents\|projects\) '"
 
 	at $me "revier popup -p beta" >/dev/null
 	within 5 "a pick of a project here ends the visit" yes $me "popup_says '^ *$me  alt'"
-	key $me alt+r; sleep .5; key $me enter; within 6 "and the machine is one key away" yes $me "popup_says '$o  alt'"
+	key $me alt+r; sleep .5; key $me enter; within 6 "and the machine is one key away" yes $me "popup_says '$o   *\(agents\|projects\) '"
 	key $me esc; within 3 "hidden on $o" no $me popup_up
 	cut_line $o $me; sleep 22; mend_line $o
-	key $me alt+space; within 8 "a line lost behind the hidden popup is made again at the press" yes $me "popup_says '$o  alt'"
+	key $me alt+space; within 8 "a line lost behind the hidden popup is made again at the press" yes $me "popup_says '$o   *\(agents\|projects\) '"
 
 }
 

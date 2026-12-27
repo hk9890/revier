@@ -447,6 +447,35 @@ func TestTheSelectedRowReadsAsWellAsTheOthers(t *testing.T) {
 	}
 }
 
+// A path under the pointer, and a key hint, which has its colour, reads no worse
+// than before the pointer came: it has no less contrast with the band than with
+// the background. In 256 colours latte's falls short of it, as on the selected
+// row. In 16 colours and in none the ground stays, and so does the text's colour.
+func TestTheRowUnderThePointerReadsAsWellAsTheOthers(t *testing.T) {
+	for _, name := range Themes() {
+		th, err := Lookup(name, DefaultGlyphs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range []colorprofile.Profile{colorprofile.TrueColor, colorprofile.ANSI256} {
+			if name == "catppuccin-latte" && p == colorprofile.ANSI256 {
+				continue
+			}
+			in := th.In(p)
+			path := in.OnHover(in.Path)
+			on, off := contrast(path.GetForeground(), path.GetBackground()), contrast(in.Path.GetForeground(), lipgloss.Color(flavors[name].Base().Hex))
+			if on < off {
+				t.Errorf("%s in %v: a path has a contrast of %.2f under the pointer and %.2f without it", name, p, on, off)
+			}
+		}
+		for _, p := range []colorprofile.Profile{colorprofile.ANSI, colorprofile.ASCII} {
+			if in := th.In(p); !sameColor(in.OnHover(in.Path).GetForeground(), in.Path.GetForeground()) {
+				t.Errorf("%s in %v: the pointer changes the colour of a path", name, p)
+			}
+		}
+	}
+}
+
 // On latte's light ground a coloured text reads no worse than a path, the
 // weakest grey text there is.
 func TestLattesColoursReadAsWellAsAPath(t *testing.T) {

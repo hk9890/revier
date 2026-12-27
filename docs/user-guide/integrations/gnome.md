@@ -49,6 +49,9 @@ the monitor it opens on:
 The rules also keep the popup over every other window and out of Alt+Tab, and
 hide it when another window takes the focus or the overview opens.
 
+A thin line in the theme's border colour marks its edge, with kitty 0.51.1 or
+later.
+
 - The width is in logical pixels: the monitor's width divided by its scale.
 - The extension sizes the window before it draws it on GNOME 49 or later
   under Wayland. On an older GNOME, and under X11, the popup opens and then

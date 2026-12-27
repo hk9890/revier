@@ -37,6 +37,13 @@ type Theme struct {
 	// number that needs nothing.
 	Spinner []string
 
+	// Ground and Text are the terminal's own background and text colour while
+	// the TUI has it, and nil to leave them: a light flavour cannot be read on
+	// the dark ground most terminals have. In gives them to latte, for a
+	// terminal that shows its colours; a theme no terminal was asked for has
+	// none.
+	Ground, Text color.Color
+
 	Header      lipgloss.Style // the name a dialog gives itself, the session the start dialog's pane offers, and the label of the setting the cursor is on
 	Heading     lipgloss.Style // a section title in the detail pane and on a screen, and the name over the fields of a target form's runtime, window or command
 	Count       lipgloss.Style // a count that says nothing is wrong (a zero, an agent count's digits beside its state's glyph), and the quiet marks: a target's kind and its tree, the target a tab opens inside after its name on the project and config screens, a checkout's folder, how long ago an agent spoke, what a session holds on its row, and the box of a tag value not chosen on the filter screen
@@ -59,21 +66,22 @@ type Theme struct {
 	Attention   lipgloss.Style // an agent or a program blocked on the user or stopped on an error, errors, a step of a walk that failed, a status its command says is critical, why a default filter being typed does not parse, the count of agents a close would end, a question that deletes something, a quit held back as it would cancel a clone, and a close that left projects open
 	Expiring    lipgloss.Style // a cache in its last 5 minutes: red as an agent that needs you, but not bold, so it does not read as one
 	Warning     lipgloss.Style // a status its command says is near a limit, a cache in its last 20 minutes, the mark of a warning line in the logs, what a save could not record, and a remote machine's revier version that differs from this machine's
-	Border      lipgloss.Style // pane separators, and the part of the curtain's progress bar still to do
+	Border      lipgloss.Style // pane separators, the part of the curtain's progress bar still to do, and the line at the popup's edge
 	Help        lipgloss.Style // every key hint: the legend, a button's key, a target key; also a status segment its command gives no level, the separator between two segments of a status that is not stale, the build version, and the curtain's button once the walk is cancelled
 	Stale       lipgloss.Style // a status whose command failed since it last answered: a step under a key hint, and faint where the terminal does not show that step
 	Frame       lipgloss.Style // the block the whole surface is rendered in
 	Outside     lipgloss.Style // the name of a project the tag filter hides, on a row that shows because an agent there waits for the user, or because the surface wrote it, starts on it or ended a restore on it
 
-	// lifts are the dim greys as the selected row draws them, a step or two
-	// up its ladder: on the band they would be the hardest text on the
-	// screen to read, and the selected row is the one being read. The dim
-	// name's lift stays under the text colour, except in latte, so a stopped
-	// project's name still differs from an open one's there.
+	// lifts are the dim greys as the selected row and the band under the
+	// pointer draw them, a step or two up their ladder: on a band they would be
+	// the hardest text on the screen to read, and the row with the band is the
+	// one being read. The dim name's lift stays under the text colour, except
+	// in latte, so a stopped project's name still differs from an open one's
+	// there.
 	lifts []lift
 }
 
-// lift is one dim grey and the one the selected row draws it in.
+// lift is one dim grey and the one a band draws it in.
 type lift struct{ from, to color.Color }
 
 // Glyphs is the marker set. Every glyph is one cell wide, whatever the set.
@@ -483,13 +491,17 @@ func (t Theme) OnSelection(s lipgloss.Style) lipgloss.Style {
 	if t.Cursor.GetReverse() {
 		return s.UnsetForeground().Reverse(true)
 	}
+	return t.lifted(s).Background(t.Cursor.GetBackground())
+}
+
+// lifted is a style with its dim grey as a band draws it (lifts).
+func (t Theme) lifted(s lipgloss.Style) lipgloss.Style {
 	for _, l := range t.lifts {
 		if sameColor(s.GetForeground(), l.from) {
-			s = s.Foreground(l.to)
-			break
+			return s.Foreground(l.to)
 		}
 	}
-	return s.Background(t.Cursor.GetBackground())
+	return s
 }
 
 // sameColor compares two colours by value: the same palette colour can come
@@ -504,7 +516,11 @@ func sameColor(a, b color.Color) bool {
 // pointer is on. It is a step below the selection: while the pointer moves, two
 // rows can be lit at once - the one the keys act on and the one the pointer is
 // over - and which of them Enter means has to be readable at a glance. A key
-// press puts the pointer out until it moves again.
+// press puts the pointer out until it moves again. A dim grey is drawn lifted on
+// the band (lifts); an underline is no band, and the text on it keeps its colour.
 func (t Theme) OnHover(s lipgloss.Style) lipgloss.Style {
+	if _, none := t.Hover.GetBackground().(lipgloss.NoColor); !none {
+		s = t.lifted(s)
+	}
 	return s.Inherit(t.Hover)
 }

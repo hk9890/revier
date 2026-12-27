@@ -174,7 +174,7 @@ func (w farWindow) watch(connected <-chan os.Signal, done <-chan error) (held bo
 // machine that just answered another command, end the wait at once. It returns
 // an error once the window has no terminal left.
 func (w farWindow) await(why error, refused bool, wait time.Duration) error {
-	next := "connecting again"
+	next := "connecting again, Enter tries now"
 	if refused {
 		next = "press Enter to try again"
 	}

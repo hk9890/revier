@@ -33,6 +33,8 @@ type holding struct{ tea.ExecCommand }
 func (h holding) Run() error {
 	holders.Add(1)
 	defer holders.Add(-1)
+	surfaces := swapTabs(ownTabs.Load())
+	defer swapTabs(surfaces)
 	return h.ExecCommand.Run()
 }
 
