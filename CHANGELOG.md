@@ -22,14 +22,16 @@ host key, and four faults of the TUI.
   changed key, a revoked key, and a file of revoked host keys that ssh cannot read.
   Read what ssh says before you accept a key.
 - Where your ssh configuration has a quiet `LogLevel`, revier now still says why the
-  connection to a machine failed. It could show only the exit status.
+  connection to a machine failed. It could show only the exit status. A failure at a
+  jump host can still have no reason.
 - **In the agent list, when you type the whole name of a project, the cursor goes to
   an agent of that project.** With the projects `web` and `web-admin`, a search for
   `web` could put the cursor on an agent of `web-admin`, and Enter then opened the
   wrong project.
 - **A restore that you cancel also says what it skipped, with the reason, and which
-  targets did not open.** alt+l has the reason for those. It named only how many
-  targets it did not reach.
+  targets did not open.** It names the first ones and counts the rest, and alt+l has
+  the reason why a target did not open. It said only how many targets it did not
+  reach.
 - The footer offers `del` on a target only where `del` closes that target. It also
   offered it on a stopped or an invalid target of an open project, where `del` only
   said that nothing is open.
@@ -38,6 +40,8 @@ host key, and four faults of the TUI.
   adds the project, and only Enter then refused it. A folder that is there already,
   but has no git remote `origin` that revier can use, is still refused only after
   Enter, where a shared target in `config.toml` needs the git URL.
+- When a folder is refused because of such a target, the screen also says that a
+  change of `config.toml` can make Enter work. It named only the field.
 
 ## v0.48.0
 
