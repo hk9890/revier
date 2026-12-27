@@ -80,6 +80,22 @@ func TestTheReasonOfAFailureIsCutToTheFooter(t *testing.T) {
 	}
 }
 
+// Where the whole reason fits beside the key alone, the hint gives up its words and
+// the reason stays whole.
+func TestTheHintGivesWayToAReasonThatFitsWithoutItsWords(t *testing.T) {
+	for width, want := range map[int]string{
+		80: "open failed: docs-site: hc does not answer (alt+l for details)",
+		60: "open failed: docs-site: hc does not answer (alt+l)",
+		50: "open failed: docs-site: hc … (alt+l for details)",
+	} {
+		m := onTerminal(t, nil, t.TempDir(), width, 20)
+		m.err = fail("open", "docs-site", &core.ListError{Host: "hc", Err: errors.New("hc hello: no answer in 8s")})
+		if got := strings.TrimSpace(ansi.Strip(m.footer())); got != want {
+			t.Errorf("at %d: footer = %q, want %q", width, got, want)
+		}
+	}
+}
+
 // The footer is one line also for an error with a line break.
 func TestAnErrorInTheFooterIsOneLine(t *testing.T) {
 	if got, _ := short(errors.New("no such file\nor directory"), false); got != "no such file; or directory" {
