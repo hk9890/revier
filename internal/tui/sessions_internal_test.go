@@ -199,6 +199,7 @@ func TestASaveWithGapsSaysSoWhereNoPaneDoes(t *testing.T) {
 		"narrow, no gap":       {80, 24, core.SessionGaps{}, false, whole},
 		"wide":                 {140, 40, unnamed, false, whole},
 		"wide, screen left":    {140, 40, unnamed, true, gaps},
+		"wide and short":       {140, 12, unnamed, false, gaps},
 	} {
 		m := onTerminal(t, nil, t.TempDir(), tc.width, tc.height)
 		if !tc.left {

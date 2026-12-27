@@ -1,9 +1,11 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -136,9 +138,9 @@ func bindingLabel(target string) string { return "revier: " + target }
 // disagreement and carries on; that is the difference between a report and a
 // change.
 //
-// sharedWhole says that no shared target of config.toml was refused: a refused
-// one reaches no project, so its key is in none of them.
-func (c *Core) PlanInstallKeys(ctx context.Context, projects []Project, trigger Chord, sharedWhole bool) (KeyPlan, error) {
+// unread names what no project here shows was not read, such as config.toml with
+// a shared target it refused, and is empty where all was.
+func (c *Core) PlanInstallKeys(ctx context.Context, projects []Project, trigger Chord, unread string) (KeyPlan, error) {
 	report, bindings, err := c.keyState(ctx, projects, trigger)
 	if err != nil {
 		return KeyPlan{}, err
@@ -153,43 +155,48 @@ func (c *Core) PlanInstallKeys(ctx context.Context, projects []Project, trigger 
 		plan.Steps = append(plan.Steps, installStep(row, held[row.Chord]))
 	}
 	entryPerStep(plan.Steps, bindings)
-	plan.Steps = append(plan.Steps, unwantedSteps(plan.Steps, bindings, notLoaded(projects, sharedWhole))...)
+	plan.Steps = dropUnwanted(plan.Steps, bindings, cmp.Or(unread, notLoaded(projects)))
 	return plan, nil
 }
 
-// unwantedSteps removes each shortcut an earlier install wrote on a chord that
-// no install step is for, unless one of them moves its entry. Where broken names
-// what did not load, the shortcut can be the one of a key in there, and stays.
+// dropUnwanted adds to an install the removal of each shortcut an earlier one
+// wrote on a chord that no step is for, unless a step moves its entry. Where
+// broken names what did not load, the shortcut can be the one of a key in there,
+// and stays. The old key of a target goes with the step that writes its new one,
+// so a step that is held or fails leaves the target the key it had.
 //
 // It is stricter than owned: an entry a user made, or one of revier's that they
 // gave another command, is theirs, though it can hold a chord revier may rewrite.
-func unwantedSteps(install []KeyStep, bindings []revier.Binding, broken string) []KeyStep {
+func dropUnwanted(steps []KeyStep, bindings []revier.Binding, broken string) []KeyStep {
 	wanted, written := map[Chord]bool{}, map[string]bool{}
-	for _, s := range install {
+	for _, s := range steps {
 		wanted[s.Chord], written[s.Write.ID] = true, true
 	}
 	var out []KeyStep
 	for _, b := range bindings {
 		ch := storedChord(b)
-		installed := b.Source == revier.BindingCustom && strings.HasPrefix(b.ID, bindingIDPrefix) && ownedCommand(b.Command)
+		installed := b.Source == revier.BindingCustom && strings.HasPrefix(b.ID, bindingIDPrefix) && (ownedCommand(b.Command) || oldCommand.MatchString(b.Command))
 		if !installed || ch == "" || wanted[ch] || written[b.ID] {
 			continue
 		}
 		step := KeyStep{Chord: ch, HeldBy: b.Label, Action: KeyRemove, Drop: []revier.Binding{b}}
 		if broken != "" {
 			step.Action, step.Drop, step.Kept = KeyKeep, nil, broken
+		} else if i := slices.IndexFunc(steps, func(s KeyStep) bool { return s.Action.Writes() && s.Write.Command == b.Command }); i >= 0 {
+			steps[i].Drop = append(steps[i].Drop, b)
+			continue
 		}
 		out = append(out, step)
 	}
-	return out
+	return append(steps, out...)
 }
 
-// notLoaded names the first part of the configuration whose keys are not known,
-// empty where all of it loaded.
-func notLoaded(projects []Project, sharedWhole bool) string {
-	if !sharedWhole {
-		return "config.toml"
-	}
+// oldCommand is a command that revier wrote for a desktop key up to v0.5.0.
+var oldCommand = regexp.MustCompile(`^sh -lc "revier-(popup|go [A-Za-z0-9][A-Za-z0-9._-]*)"$`)
+
+// notLoaded names the first project whose keys are not all known, empty where all
+// of them loaded.
+func notLoaded(projects []Project) string {
 	for _, p := range projects {
 		if p.Invalid != nil {
 			return "project " + string(p.Name)
@@ -529,8 +536,9 @@ func (c *Core) ApplyKeys(ctx context.Context, plan KeyPlan, force bool) KeyPlan 
 }
 
 // applyStep does one chord: what is in the way stops firing, then revier's own
-// shortcut is written. The order matters - a desktop that already refuses two
-// shortcuts on one chord would refuse the write otherwise.
+// shortcut is written, then the key its target had goes. The order matters - a
+// desktop that already refuses two shortcuts on one chord would refuse the write
+// otherwise, and a write that fails leaves the target the key it had.
 func applyStep(ctx context.Context, w revier.KeyWriter, s KeyStep) error {
 	var off []revier.Binding
 	for _, b := range s.Evict {
@@ -539,16 +547,15 @@ func applyStep(ctx context.Context, w revier.KeyWriter, s KeyStep) error {
 		}
 		off = append(off, b)
 	}
+	if s.Action != KeyRemove {
+		if err := w.Bind(ctx, s.Write); err != nil {
+			return stranded(err, off)
+		}
+	}
 	for _, b := range s.Drop {
 		if err := w.Remove(ctx, b); err != nil {
 			return fmt.Errorf("remove %s: %w", b.Label, err)
 		}
-	}
-	if s.Action == KeyRemove {
-		return nil
-	}
-	if err := w.Bind(ctx, s.Write); err != nil {
-		return stranded(err, off)
 	}
 	return nil
 }

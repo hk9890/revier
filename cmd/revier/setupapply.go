@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
@@ -133,8 +134,7 @@ func (r setupRun) applyKeys(ctx context.Context) (core.KeyPlan, error) {
 	if r.sub == "uninstall" {
 		plan, err = a.core.PlanUninstallKeys(ctx, a.projects, r.trigger)
 	} else {
-		sharedWhole := len(config.Usable(a.cfg.Targets)) == len(a.cfg.Targets)
-		plan, err = a.core.PlanInstallKeys(ctx, a.projects, r.trigger, sharedWhole)
+		plan, err = a.core.PlanInstallKeys(ctx, a.projects, r.trigger, a.unread())
 	}
 	if err != nil || r.dryRun {
 		return plan, err
@@ -151,6 +151,19 @@ func (r setupRun) applyKeys(ctx context.Context) (core.KeyPlan, error) {
 		}
 	}
 	return plan, nil
+}
+
+// unread names what can hold a desktop key and shows in no project: config.toml
+// with a shared target it refused, or the project files where their directory is
+// not there, as before a link to it is made. It is empty where all was read.
+func (a *app) unread() string {
+	if len(config.Usable(a.cfg.Targets)) < len(a.cfg.Targets) {
+		return "config.toml"
+	}
+	if _, err := os.Stat(config.ProjectsDir(a.cfgRoot)); err != nil {
+		return "the projects directory"
+	}
+	return ""
 }
 
 // applyTerm is applyKeys for the terminal's keys. It returns the plan as it

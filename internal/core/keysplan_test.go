@@ -14,7 +14,7 @@ import (
 func planInstall(t *testing.T, w *hosttest.FakeKeyWriter, projects ...core.Project) (*core.Core, core.KeyPlan) {
 	t.Helper()
 	c := &core.Core{KeyBinder: w}
-	plan, err := c.PlanInstallKeys(context.Background(), projects, "alt+space", true)
+	plan, err := c.PlanInstallKeys(context.Background(), projects, "alt+space", "")
 	if err != nil {
 		t.Fatalf("PlanInstallKeys: %v", err)
 	}
@@ -382,7 +382,7 @@ func TestUninstallDoesNotRestoreWhatItNeverWrote(t *testing.T) {
 func TestAPlanRefusesAConfigurationDisagreement(t *testing.T) {
 	other := editorWanting(t, "setup", "ctrl-shift-e")
 	c := &core.Core{KeyBinder: theShellTool()}
-	_, err := c.PlanInstallKeys(context.Background(), []core.Project{keyProject(t, "revier"), other}, "alt+space", true)
+	_, err := c.PlanInstallKeys(context.Background(), []core.Project{keyProject(t, "revier"), other}, "alt+space", "")
 	if !errors.Is(err, core.ErrKeyConflict) {
 		t.Fatalf("err = %v, want ErrKeyConflict", err)
 	}
@@ -403,7 +403,7 @@ func TestARefusalNamesEverySpellingOnce(t *testing.T) {
 		"editor wants ctrl+shift+e and editor wants ctrl+shift+o.":                            {editorWanting(t, "setup", "ctrl-shift-e"), editorWanting(t, "revier", "ctrl-shift-o")},
 		"editor wants ctrl+shift+e, editor wants ctrl+shift+o and editor wants ctrl+shift+w.": {editorWanting(t, "setup", "ctrl-shift-e"), editorWanting(t, "revier", "ctrl-shift-o"), editorWanting(t, "notes", "ctrl-shift-w")},
 	} {
-		_, err := c.PlanInstallKeys(context.Background(), projects, "alt+space", true)
+		_, err := c.PlanInstallKeys(context.Background(), projects, "alt+space", "")
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("error = %v, want it to say %q", err, want)
 		}
@@ -453,7 +453,7 @@ func TestAFailedWriteNamesWhatItAlreadySwitchedOff(t *testing.T) {
 // a plan that quietly did nothing.
 func TestADesktopThatCannotBeWrittenIsReported(t *testing.T) {
 	c := &core.Core{KeyBinder: hosttest.NewKeys("gnome")}
-	plan, err := c.PlanInstallKeys(context.Background(), []core.Project{keyProject(t, "revier")}, "alt+space", true)
+	plan, err := c.PlanInstallKeys(context.Background(), []core.Project{keyProject(t, "revier")}, "alt+space", "")
 	if err != nil {
 		t.Fatalf("PlanInstallKeys: %v", err)
 	}
@@ -721,7 +721,7 @@ func TestAMovedTriggerKeyRewritesTheOldEntry(t *testing.T) {
 	w := hosttest.NewKeyWriter("gnome", legacyPopupKey())
 	c := &core.Core{KeyBinder: w}
 
-	plan, err := c.PlanInstallKeys(context.Background(), nil, "ctrl+alt+p", true)
+	plan, err := c.PlanInstallKeys(context.Background(), nil, "ctrl+alt+p", "")
 	if err != nil {
 		t.Fatalf("PlanInstallKeys: %v", err)
 	}
@@ -785,6 +785,7 @@ func TestInstallRemovesTheShortcutsNoTargetWants(t *testing.T) {
 		goKey("F10", "notes", "custom1"),
 		hosttest.Custom("F11", "firefox", "revier-web"),
 		hosttest.Custom("F12", "firefox", "custom2"),
+		hosttest.Custom("F8", `sh -lc "revier-go notes"`, "revier-notes-2"),
 	)
 	c, plan := planInstall(t, w, keyProject(t, "revier"))
 	if s := step(t, plan, "f9"); s.Action != core.KeyRemove || s.HeldBy != "revier-notes" {
@@ -799,6 +800,9 @@ func TestInstallRemovesTheShortcutsNoTargetWants(t *testing.T) {
 	}
 	if held := w.Held("F9"); len(held) != 1 || held[0].ID != "custom0" {
 		t.Errorf("f9 is held by %+v, want the user's own shortcut alone", held)
+	}
+	if held := w.Held("F8"); len(held) != 0 {
+		t.Errorf("f8 is held by %+v, want what v0.5.0 wrote removed", held)
 	}
 	for _, chord := range []string{"F10", "F11", "F12"} {
 		if len(w.Held(chord)) != 1 {
@@ -817,17 +821,17 @@ func TestInstallRemovesNoShortcutWhileAKeyIsNotKnown(t *testing.T) {
 	refused.Refuse(0, errors.New("target editor: refused"))
 
 	for what, tc := range map[string]struct {
-		projects    []core.Project
-		sharedWhole bool
-		kept        string
+		projects []core.Project
+		unread   string
+		kept     string
 	}{
-		"a project file that does not load": {[]core.Project{keyProject(t, "revier"), broken}, true, "project demo"},
-		"a refused target":                  {[]core.Project{keyProject(t, "revier"), refused}, true, "project demo"},
-		"a refused shared target":           {[]core.Project{keyProject(t, "revier")}, false, "config.toml"},
+		"a project file that does not load": {[]core.Project{keyProject(t, "revier"), broken}, "", "project demo"},
+		"a refused target":                  {[]core.Project{keyProject(t, "revier"), refused}, "", "project demo"},
+		"a refused shared target":           {[]core.Project{keyProject(t, "revier")}, "config.toml", "config.toml"},
 	} {
 		w := hosttest.NewKeyWriter("gnome", goKey("F9", "notes", "revier-notes"))
 		c := &core.Core{KeyBinder: w}
-		plan, err := c.PlanInstallKeys(t.Context(), tc.projects, "alt+space", tc.sharedWhole)
+		plan, err := c.PlanInstallKeys(t.Context(), tc.projects, "alt+space", tc.unread)
 		if err != nil {
 			t.Fatalf("%s: PlanInstallKeys: %v", what, err)
 		}
@@ -880,21 +884,32 @@ func TestAKeyMovedToAnotherTargetTakesOneInstall(t *testing.T) {
 	}
 }
 
-// Without --force a target's new key that something else holds is not written,
-// and the target keeps the one it had.
-func TestATargetKeepsItsOldKeyWhileItsNewOneIsHeld(t *testing.T) {
-	w := hosttest.NewKeyWriter("gnome",
-		goKey("F9", "editor", "revier-editor"),
-		hosttest.Custom("<Shift><Control>o", sessionEditor, "to-editor-window"),
-	)
-	c, plan := planInstall(t, w, keyProject(t, "revier"))
-	c.ApplyKeys(t.Context(), plan, false)
-	if len(w.Held("F9")) != 1 {
-		t.Errorf("the editor has no key left: %+v", w.Bindings)
-	}
-	_, plan = planInstall(t, w, keyProject(t, "revier"))
-	c.ApplyKeys(t.Context(), plan, true)
-	if held := w.Held("F9"); len(held) != 0 {
-		t.Errorf("f9 is held by %+v after --force, want nothing", held)
+// A target's new key that something else holds is not written without --force,
+// and a write can fail: the target keeps the key it had until the new one is
+// there, also in an entry that an earlier move left under another target's name.
+func TestATargetKeepsItsOldKeyUntilItsNewOneIsWritten(t *testing.T) {
+	for _, id := range []string{"revier-editor", "revier-notes"} {
+		w := hosttest.NewKeyWriter("gnome",
+			goKey("F9", "editor", id),
+			hosttest.Custom("<Shift><Control>o", sessionEditor, "to-editor-window"),
+		)
+		c, plan := planInstall(t, w, editorWanting(t, "revier", "ctrl-shift-o"))
+		c.ApplyKeys(t.Context(), plan, false)
+		if len(w.Held("F9")) != 1 {
+			t.Errorf("%s: the editor has no key left: %+v", id, w.Bindings)
+		}
+
+		_, plan = planInstall(t, w, editorWanting(t, "revier", "ctrl-shift-o"))
+		w.FailAt = len(w.Calls) + 2 // what holds the key is switched off, and the write fails
+		plan.Steps = []core.KeyStep{step(t, plan, "ctrl+shift+o")}
+		if s := c.ApplyKeys(t.Context(), plan, true).Steps[0]; s.Err == "" || len(w.Held("F9")) != 1 {
+			t.Errorf("%s: step %+v, bindings %+v, want it failed and f9 kept", id, s, w.Bindings)
+		}
+
+		_, plan = planInstall(t, w, editorWanting(t, "revier", "ctrl-shift-o"))
+		c.ApplyKeys(t.Context(), plan, true)
+		if held := w.Held("F9"); len(held) != 0 || len(w.Held("<Shift><Control>o")) == 0 {
+			t.Errorf("%s: bindings = %+v after --force, want the new key alone", id, w.Bindings)
+		}
 	}
 }

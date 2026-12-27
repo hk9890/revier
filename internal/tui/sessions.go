@@ -154,6 +154,10 @@ type sessionOutcome struct {
 	gaps  core.SessionGaps // what the save could not record
 }
 
+// gapRows is the lines of a pane that has room for what a save left out, below
+// the session's own.
+const gapRows = 14
+
 // savedMsg is a save's answer.
 type savedMsg struct {
 	stored session.Session
@@ -278,7 +282,7 @@ func (m Model) saved(msg savedMsg) (tea.Model, tea.Cmd) {
 			m.dropOffer(m.sessions)
 		}
 		m.said = "saved as session " + sessionTitle(msg.stored)
-		if shown := m.screen == m.sessions && m.paneWidth() > 0; !shown && len(msg.gaps.Notes(0)) > 0 {
+		if shown := m.screen == m.sessions && m.paneWidth() > 0 && m.detail.Height() >= gapRows; !shown && len(msg.gaps.Notes(0)) > 0 {
 			m.said = "saved, but not every conversation: " + sessionTitle(msg.stored)
 		}
 		return m, m.ended()
