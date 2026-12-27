@@ -58,6 +58,7 @@ const curtainFrame = 100 * time.Millisecond
 // curtainModel is one curtain.
 type curtainModel struct {
 	client     *curtain.Client
+	gone       func() // says that the socket ended
 	main       bool
 	th         theme.Theme
 	state      curtain.State
@@ -79,9 +80,11 @@ type curtainStateMsg struct {
 type curtainTickMsg struct{}
 
 // NewCurtain is the curtain of one monitor, on the socket client reached.
-// main is the primary monitor's curtain, which lists the steps.
-func NewCurtain(client *curtain.Client, main bool, th theme.Theme) tea.Model {
-	return curtainModel{client: client, main: main, th: th}
+// main is the primary monitor's curtain, which lists the steps. gone runs once
+// the socket ended. The curtain does not quit then: it keeps its last picture
+// until its process ends.
+func NewCurtain(client *curtain.Client, main bool, th theme.Theme, gone func()) tea.Model {
+	return curtainModel{client: client, main: main, th: th, gone: gone}
 }
 
 func (m curtainModel) Init() tea.Cmd {
@@ -102,7 +105,7 @@ func curtainTick() tea.Cmd {
 }
 
 // send tells the surface what the user pressed. A send that fails means the
-// socket ended, and its end quits the curtain.
+// socket ended, and its end is the curtain's.
 func (m curtainModel) send(cmd curtain.Command) tea.Cmd {
 	client := m.client
 	return func() tea.Msg {
@@ -119,7 +122,8 @@ func (m curtainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.th = m.th.In(msg.Profile)
 	case curtainStateMsg:
 		if !msg.ok {
-			return m, tea.Quit
+			m.gone()
+			return m, nil
 		}
 		before := m.shape()
 		m.state = plainState(msg.state)

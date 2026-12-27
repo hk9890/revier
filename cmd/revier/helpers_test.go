@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -36,6 +37,24 @@ func TestMain(m *testing.M) {
 	// Nor does a command ask the user's kitty which window is another machine's.
 	awayFinder = func() revier.AwayFinder { return nil }
 	os.Exit(testenv.Run(m))
+}
+
+// lockedBuffer is a buffer a process writes and a test reads at once.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
 }
 
 // stderrOf runs f and returns what it wrote on stderr, and its error.

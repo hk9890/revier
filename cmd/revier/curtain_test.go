@@ -1,11 +1,17 @@
 package main
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/curtain"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -52,5 +58,47 @@ func TestACurtainWithNoSocketFails(t *testing.T) {
 	}
 	if err := cmdCurtain(nil); err == nil {
 		t.Error("cmdCurtain with no --socket returned no error")
+	}
+}
+
+// A curtain whose socket ended keeps its last picture until its window closes:
+// it neither leaves the alternate screen nor shows the cursor, which would stand
+// on an empty screen until then.
+func TestACurtainKeepsItsPictureWhenTheSocketEnds(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", testenv.SocketDir(t))
+	server, err := curtain.Listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(server.Close)
+	client, err := curtain.Dial(server.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(client.Close)
+	life, end := context.WithCancel(context.Background())
+	t.Cleanup(end)
+	var out lockedBuffer
+	ended := make(chan error, 1)
+	go func() {
+		ended <- runCurtain(client, true, tea.WithContext(life), tea.WithInput(nil), tea.WithOutput(&out), tea.WithWindowSize(100, 30))
+	}()
+	server.Send(curtain.State{Mode: "restore", End: &curtain.End{OK: true, Title: "Restore done"}})
+	testenv.Eventually(t, "the end of the restore on the curtain", func() bool { return strings.Contains(out.String(), "Restore done") })
+
+	server.Close()
+
+	select {
+	case err := <-ended:
+		if err != nil {
+			t.Errorf("runCurtain = %v, want a clean end", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the curtain outlives its socket")
+	}
+	for does, sequence := range map[string]string{"shows the cursor": "\x1b[?25h", "leaves the alternate screen": "\x1b[?1049l"} {
+		if strings.Contains(out.String(), sequence) {
+			t.Errorf("the curtain %s at the end of its socket", does)
+		}
 	}
 }

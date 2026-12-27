@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/curtain"
@@ -34,7 +36,25 @@ func cmdCurtain(args []string) error {
 		return err
 	}
 	defer client.Close()
-	return runSurface(tui.NewCurtain(client, *isMain, configuredTheme()), colourOf(os.Getenv)...)
+	return runCurtain(client, *isMain, colourOf(os.Getenv)...)
+}
+
+// runCurtain draws the curtain until its socket ends. It returns then with the
+// program still up, and the end of the process ends that: a program that quits
+// leaves the alternate screen and shows the cursor, and the window would show
+// that empty screen until it closes. The last picture stays in its place.
+func runCurtain(client *curtain.Client, isMain bool, opts ...tea.ProgramOption) error {
+	gone := make(chan struct{})
+	ended := make(chan error, 1)
+	go func() {
+		ended <- runSurface(tui.NewCurtain(client, isMain, configuredTheme(), func() { close(gone) }), opts...)
+	}()
+	select {
+	case <-gone:
+		return nil
+	case err := <-ended:
+		return err
+	}
 }
 
 // configuredTheme is the theme config.toml names. A configuration that does not

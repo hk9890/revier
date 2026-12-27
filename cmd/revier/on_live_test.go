@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -13,7 +12,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -203,24 +201,6 @@ func farWindowOf(t *testing.T, ref revier.TargetRef, panel revier.PanelID) (keys
 	go func() { done <- c.Wait() }()
 	t.Cleanup(func() { _ = c.Process.Kill() })
 	return in, shown, done
-}
-
-// lockedBuffer is a buffer a process writes and a test reads at once.
-type lockedBuffer struct {
-	mu sync.Mutex
-	b  bytes.Buffer
-}
-
-func (l *lockedBuffer) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.b.Write(p)
-}
-
-func (l *lockedBuffer) String() string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.b.String()
 }
 
 // A window of another machine outlives its line: it says that the line is lost
