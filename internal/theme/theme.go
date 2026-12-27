@@ -46,7 +46,7 @@ type Theme struct {
 	Hover       lipgloss.Style // the row, the button or the query field without the focus under the pointer: a band, or an underline in 16 colours and in none
 	ProjectName lipgloss.Style // a project or target name, an agent's harness in a close plan, an agent's name in a pause plan, a program that reports its state, a session's name, a log line's message, what a key does in a hint, the filter button's label, the agent pane's copy buttons' glyph, a tag value on the filter screen, and the tag a search there finds, and a tag expression that does not parse
 	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a target that opens, the status of a project whose clone runs or whose workspace opens, a step that changes nothing or is only planned, a step a walk runs, waits for or skipped, the line that counts the projects a cut plan leaves out and what they hold, a text field's placeholder and suggestion, the word none in place of a value that is not set on a settings row and in a form, the words in place of a description a tag has none of on the config screen, the hint where a list is empty, why a session was saved, a note the footer shows in place of its keys, the note of a clone that runs in front of them, why a pause plan skips an agent, the word of the pause button of an agent it cannot ask, the pause choice of a confirm that asks no agent, a tag value on the filter screen that no project has under the other choices, with its count, the name of this machine on the bar, and the state of its own row among the machines
-	Path        lipgloss.Style // a project path, the note of a settings row, what a program reports it does, an agent's harness in a pause plan, a closed project's hollow mark, the spinner in the place of a project's mark while revier is at work on it, a session's ID, what the session the start dialog offers holds, an agent's address, model, mention and conversation id in the agent pane, the steps of a plan under a confirm too narrow for the pane, and the dot between two key hints, or a hint and a count or a note
+	Path        lipgloss.Style // a project path, the note of a settings row, what a program reports it does, an agent's harness in a pause plan, a closed project's hollow mark, the spinner in the place of a project's mark while revier is at work on it, a session's ID, what the session the start dialog offers holds, an agent's address, model, mention, conversation id and Cache line in the agent pane while its cache has more than 20 minutes left or is cold, the steps of a plan under a confirm too narrow for the pane, and the dot between two key hints, or a hint and a count or a note
 	PathMissing lipgloss.Style // a path whose directory does not exist, a project file that does not load (its row note and its reason in the pane), a target the configuration refuses (its state in the pane, its reason on the project and config screens), a step that left something as it was, why a close step's agents could not be read, and the line that says a folder is not there
 	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does, the targets a new project gets, what tags.md says a tag means, the message a pause types, the line of the pane, the body or the curtain that says more is below, and a step's name and the count of steps on the curtain
 	Label       lipgloss.Style // the label column in front of a value (Status, Path, a setting's name), a tag key on the filter screen, its also label, and the open key over its values, and the mark of the row a section keeps
@@ -60,7 +60,7 @@ type Theme struct {
 	Expiring    lipgloss.Style // a cache in its last 5 minutes: red as an agent that needs you, but not bold, so it does not read as one
 	Warning     lipgloss.Style // a status its command says is near a limit, a cache in its last 20 minutes, the mark of a warning line in the logs, what a save could not record, and a remote machine's revier version that differs from this machine's
 	Border      lipgloss.Style // pane separators, and the part of the curtain's progress bar still to do
-	Help        lipgloss.Style // every key hint: the legend, a button's key, a target key; also a status segment its command gives no level, the separator between two segments, the build version, and the curtain's button once the walk is cancelled
+	Help        lipgloss.Style // every key hint: the legend, a button's key, a target key; also a status segment its command gives no level, the separator between two segments of a status that is not stale, the build version, and the curtain's button once the walk is cancelled
 	Stale       lipgloss.Style // a status whose command failed since it last answered: a step under a key hint, and faint where the terminal does not show that step
 	Frame       lipgloss.Style // the block the whole surface is rendered in
 	Outside     lipgloss.Style // the name of a project the tag filter hides, on a row that shows because an agent there waits for the user, or because the surface wrote it, starts on it or ended a restore on it
@@ -144,8 +144,9 @@ type Glyphs struct {
 	// on the clipboard. Every set draws it.
 	Copy string
 
-	// More stands in front of "more" on the last line of the pane, or of
-	// the body's scrolled text, while it holds more below than it shows.
+	// More stands in front of "more" on the last line of the pane, of the
+	// body's scrolled text, or of an agent's terminal scrolled up, while it
+	// holds more below than it shows.
 	// Every set draws it.
 	More string
 }

@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/core"
@@ -118,7 +119,7 @@ func (m Model) mirrored() (listedKey, revier.AgentView, bool) {
 	return listedKey{project: v.Project.Name, agent: keyOf(a)}, a, true
 }
 
-// mirroring is mirrored for a pane that had a row for the mirror when it was
+// mirroring is mirrored for a pane that had room for the mirror when it was
 // last drawn. A pane with none shows no mirror: nothing is read for it, and
 // the wheel over it scrolls the pane. Nothing is read either for an agent the
 // project pane has not settled on (chooseAgent).
@@ -242,7 +243,8 @@ func (mi *mirror) screenLines() []string {
 // agent key names, or the part the user scrolled to. A mirror that holds
 // another agent's screen has not been asked for this one yet and says it is
 // reading, so an agent is never drawn over the screen of the one the cursor
-// left.
+// left. Scrolled up it follows nothing, and its last line says that more is
+// below.
 //
 // The room and the width are kept: a read and a wheel that come before the
 // next draw bound the scroll by what is on the screen.
@@ -273,6 +275,13 @@ func (mi *mirror) view(th theme.Theme, key listedKey, w, rows int) string {
 	shown := lines[max(end-rows, 0):end]
 	if mi.masked {
 		shown = masked(shown)
+	}
+	if end < len(lines) && rows > 1 {
+		more := th.Glyphs.More + " more"
+		if mi.masked {
+			more = strings.Repeat(buttonCell, lipgloss.Width(more))
+		}
+		shown = append(slices.Clone(shown[:rows-1]), th.Meta.Render(more))
 	}
 	return strings.Join(shown, "\n")
 }

@@ -69,17 +69,22 @@ Under it the pane shows the project's status, path, git URL and
   without the project. What the agent does wraps to as many lines as it
   needs. The second line is left out when it would be empty, but stays under an
   agent that has a name, so that its row does not grow when its tokens come.
-  Under the list is the terminal of the selected agent, as it is now.
+  Under the list is the terminal of the selected agent, as it is now. A pane
+  with fewer than 8 lines left for it leaves it out: the agent list
+  (alt+space) shows it down to one line.
 - **Programs**: each panel that runs a program which is no agent and
   reports its state with OSC 7501, such as `terraform  blocked  apply?`: the
   name the program reports, else the panel's command, else its title; its
   state, chosen among its records as for an agent (see
   [Agents](agents.md#what-revier-sees)); and that state's
-  message. A program counts in no agent count. The section is left out when
+  message, whole. A program counts in no agent count. The section is left out when
   no such panel is open.
 
 When the pane holds more than the terminal shows, its last line says
-`↓ more`; scroll the pane to read the rest.
+`↓ more`; scroll the pane to read the rest. The agent's terminal says so too
+while you are scrolled up in it, and follows the agent again once you scroll
+back to its end. After a scroll of the pane past the cursor's row, the next key
+brings that row back into view; Enter and del do only that.
 
 The tags take one line. When they do not fit, the line ends in how many more
 there are, or a tag too long for the line ends in …: click it to show every
@@ -176,7 +181,7 @@ scrolls the pane, an agent's terminal, or the project or config screen; there
 the cursor stays on its row, and the next key brings that row back into view.
 A drag copies the text of a box to the
 clipboard (OSC 52, works over ssh), without the TUI's own rules, the pane's
-border, the copy buttons and the empty lines at its top and bottom. An agent's terminal is copied as it shows,
+border, the copy buttons, the `↓ more` of an agent's terminal and the empty lines at its top and bottom. An agent's terminal is copied as it shows,
 borders and rules included. Use shift+drag for the terminal's own
 selection.
 
@@ -285,7 +290,8 @@ answered or you set one with `/model`. A switch with `/model` while the
 agent is at rest shows at once, any other change with the agent's next answer.
 For a Claude Code agent, the Message row gives the name as a prompt writes it,
 such as `@"release notes"`: type it in another Claude Code session to send this agent
-a message. The Session row is the id `claude --resume` takes. A click on the
+a message. The Session row is the id `claude --resume` takes. The Cache row
+says in words what the right end of the agent's row says in short. A click on the
 copy icon after the address, the message or the session puts it on the
 clipboard. Under them, the pane's Actions line has a
 pause and a close button: a click does what alt+p or alt+q does. The pause

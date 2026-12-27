@@ -104,7 +104,9 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			m.mirror.scroll(-turned * mirrorNotch)
 			return m, nil
 		}
+		at := m.detail.YOffset()
 		m.detail, _ = m.detail.Update(msg)
+		m.detailRead = m.detailRead || m.detail.YOffset() != at
 		return m, nil
 	}
 	switch {

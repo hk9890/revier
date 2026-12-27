@@ -253,6 +253,18 @@ func TestACopyOfTheMirrorKeepsTheAgentsRulesAndBorders(t *testing.T) {
 	}
 }
 
+// The line that says more is below a mirror scrolled up is the surface's, and
+// no text of the agent: a copy leaves it out.
+func TestACopyOfAScrolledMirrorLeavesItsMarkOut(t *testing.T) {
+	m, _, _ := listedWorld(t, 160, 30, listed{project: "alpha", status: revier.StatusWorking, on: "one", screen: strings.Join(numbered("row", 80), "\n")})
+	m = wheel(m, paneBorder(t, m)+4, tea.MouseWheelUp)
+	x, y := cellOf(t, m, "row 74")
+	m = dragged(m, x, y, x+30, y+2)
+	if got := m.Selected(); got != "row 74\nrow 75" {
+		t.Errorf("copied %q, want the agent's two lines alone", got)
+	}
+}
+
 // A box whose edge falls inside a wide character takes the character whole, in
 // what it highlights and in what it copies, and moves nothing beside it.
 func TestABoxTakesAWideCharacterWhole(t *testing.T) {

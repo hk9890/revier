@@ -49,6 +49,7 @@ func (m Model) step(by int) (tea.Model, tea.Cmd) {
 // start on every Tab.
 func (m Model) focusOn(f focus) Model {
 	m.focus = f
+	m.detailRead = false
 	m.input.Blur()
 	m.ainput.Blur()
 	if in := m.field(); in != nil {
@@ -99,6 +100,7 @@ func (m *Model) query(f focus, q string) {
 func (m *Model) forgetPane() {
 	m.tcursor = 0
 	m.pane.restartBound()
+	m.detailRead = false
 	m.pclick = paneClick{} // a click on the last project's row is not half of a double click on this one's
 	m.tagsOpen = false
 	m.query(focusAgents, "")

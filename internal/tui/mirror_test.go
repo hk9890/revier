@@ -81,12 +81,35 @@ func TestTheRaiseReadsThePanelOnceItsSurveyAnswers(t *testing.T) {
 	}
 }
 
+// The agent list's pane with no row left for the terminal reads it no more, and
+// reads it again once it has one.
+func TestTheAgentPaneWithNoRowForTheMirrorReadsNothing(t *testing.T) {
+	m, _, _ := listedWorld(t, 160, 30,
+		listed{project: "alpha", status: revier.StatusWorking, on: "one", screen: "first screen"})
+	m = resize(m, 160, 14)
+	if body := pane(m); strings.Contains(body, "Screen") {
+		t.Fatalf("the pane has a row for the mirror:\n%s", body)
+	}
+	asked := m.MirrorAsked()
+	m = m.MirrorTicked().MirrorTicked()
+	if got := m.MirrorAsked(); got != asked {
+		t.Errorf("reads asked for = %d with no row for the mirror, want %d", got, asked)
+	}
+	m = resize(m, 160, 30)
+	if got := m.MirrorAsked(); got != asked+1 {
+		t.Errorf("reads asked for = %d once the mirror has its rows back, want %d", got, asked+1)
+	}
+}
+
 // A wheel up over a screen with nothing above the pane has no line to hold: the
 // mirror goes on to follow the end.
 func TestAWheelWithNothingAboveThePaneLeavesTheMirrorFollowing(t *testing.T) {
 	m, rt, _ := listedWorld(t, 160, 30,
 		listed{project: "alpha", status: revier.StatusWorking, on: "one", screen: "only line"})
 	m = wheel(m, paneBorder(t, m)+4, tea.MouseWheelUp)
+	if body := pane(m); strings.Contains(body, "↓ more") || !strings.Contains(body, "only line") {
+		t.Errorf("pane marks more under a screen it shows whole:\n%s", body)
+	}
 	rt.Screens["1"] = strings.Join(numbered("row", 80), "\n")
 	m = m.Mirrored()
 	if body := pane(m); !strings.Contains(body, "row 79") {
@@ -106,14 +129,21 @@ func TestTheWheelScrollsTheMirrorOverTheScreen(t *testing.T) {
 	m = wheel(m, paneBorder(t, m)+4, tea.MouseWheelUp)
 	scrolled := func(when string) {
 		t.Helper()
-		if body := pane(m); strings.Contains(body, "row 77") || !strings.Contains(body, "row 76") {
-			t.Errorf("pane is not scrolled up by a notch %s:\n%s", when, body)
+		if body := pane(m); strings.Contains(body, "row 76") || !strings.HasSuffix(body, "row 75\n↓ more") {
+			t.Errorf("pane is not scrolled up by a notch, with more marked in its last line, %s:\n%s", when, body)
 		}
 	}
 	scrolled("at the wheel")
 	rt.Screens["1"] = strings.Join(screen, "\n")
 	m = m.Mirrored()
 	scrolled("once more is written")
+
+	for range 5 {
+		m = wheel(m, paneBorder(t, m)+4, tea.MouseWheelDown)
+	}
+	if body := pane(m); strings.Contains(body, "↓ more") || !strings.HasSuffix(body, "row 88\nrow 89") {
+		t.Errorf("pane scrolled back to the end does not show it whole:\n%s", body)
+	}
 }
 
 // A panel whose first read fails leaves the mirror a note, and the head stands.

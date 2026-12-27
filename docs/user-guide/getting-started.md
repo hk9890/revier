@@ -149,7 +149,7 @@ Claude Code asks for permission to write it. Do not answer. Press the trigger
 key, or run `revier` in a terminal.
 
 The project with an agent that needs you is at the top, and the pane shows
-the agent's terminal. For the list of all agents, press the trigger key
+the agent's terminal where the window has the height for it. For the list of all agents, press the trigger key
 again in the popup. In a terminal, click `agents` in the top line, or press
 Alt+Space where neither the desktop nor the trigger key holds it. Select the agent and press Enter. revier raises
 its tab and window.

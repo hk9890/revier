@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"charm.land/lipgloss/v2"
+
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/ledger"
@@ -35,6 +37,39 @@ func TestAnUnknownAgentNamesTheLogsKey(t *testing.T) {
 	}
 	if got, _ := agentFacts(theme.Default(), it, time.Now(), 80, -1); !strings.Contains(got, logsKey) {
 		t.Errorf("facts = %q, want the logs key", got)
+	}
+}
+
+// The Cache line says in words what the row says in two short columns: the
+// same characters, in the colour the row gives the minutes. An agent whose
+// cache nothing says has no such line.
+func TestTheAgentPaneSaysWhatTheRowsCacheMinutesAre(t *testing.T) {
+	th, now := theme.Default(), time.Now()
+	for _, tc := range []struct {
+		said  revier.AgentDetail
+		value string
+		style lipgloss.Style
+	}{
+		{revier.AgentDetail{Context: 91_000, CacheUntil: now.Add(56 * time.Minute)}, "cold in 56m · 91k tokens", th.Path},
+		{revier.AgentDetail{Context: 91_000, CacheUntil: now.Add(12 * time.Minute)}, "cold in 12m · 91k tokens", th.Warning},
+		{revier.AgentDetail{Context: 91_000, CacheUntil: now.Add(3 * time.Minute)}, "cold in 3m · 91k tokens", th.Expiring},
+		{revier.AgentDetail{Context: 91_000, CacheUntil: now.Add(-time.Minute)}, "cold · 91k tokens", th.Path},
+		{revier.AgentDetail{CacheUntil: now.Add(3 * time.Minute)}, "cold in 3m", th.Expiring},
+		{revier.AgentDetail{Context: 91_000}, "", th.Path},
+		{revier.AgentDetail{}, "", th.Path},
+	} {
+		tc.said.At = now.Add(-time.Minute)
+		it := newAgentItem(revier.AgentView{}, revier.Project{Name: "demo"}, tc.said, now)
+		facts, _ := agentFacts(th, it, now, 80, -1)
+		if tc.value == "" {
+			if strings.Contains(facts, "Cache") {
+				t.Errorf("facts = %q, want no Cache line for an agent that reports no cache", facts)
+			}
+			continue
+		}
+		if want := th.Label.Render("Cache    ") + tc.style.Render(tc.value) + "\n"; !strings.HasSuffix(facts, want) {
+			t.Errorf("facts = %q, want them to end in %q", facts, want)
+		}
 	}
 }
 

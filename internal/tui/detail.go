@@ -32,6 +32,10 @@ const (
 	minMirrorWidth = 100
 )
 
+// minMirrorRows is the least of an agent's screen the project pane shows: its
+// last rows are the agent's input box, and fewer show nothing but that.
+const minMirrorRows = 8
+
 // widePaneWidth is the pane width at which the pane lays the mirror beside
 // the facts: the least that holds the facts and a mirror minMirrorWidth wide.
 const widePaneWidth = paneChrome + maxFactsWidth + gridGap + minMirrorWidth
@@ -93,8 +97,8 @@ func newDetail(th theme.Theme) viewport.Model {
 // every message, because the cursor moves on a keypress and the content
 // changes on a survey. The wheel scrolls the pane; a survey keeps that
 // scroll, and a different project starts at its top. The pane's own cursor
-// is kept on a row that exists, and on the screen, and in a section that
-// exists: an agent that exits takes its section with it, and the cursor goes
+// is kept on a row that exists, and on the screen (followCursor), and in a
+// section that exists: an agent that exits takes its section with it, and the cursor goes
 // back to the list, where Tab would have taken it.
 func (m *Model) syncDetail() {
 	if !slices.Contains(m.sections(), m.focus) {
@@ -184,9 +188,11 @@ func (m *Model) textBelow(lines []string) bool {
 	return false
 }
 
-// followCursor keeps the row of the pane's cursor on the screen.
+// followCursor keeps the row of the pane's cursor on the screen, until the
+// wheel scrolls the pane past it to what stands under the last row.
 func (m *Model) followCursor() {
 	switch {
+	case m.detailRead:
 	case m.focus == focusTargets && m.tcursor < len(m.tlines):
 		m.followPane(m.tlines[m.tcursor])
 	case m.focus == focusAgents && m.acursor < len(m.alines):
@@ -194,6 +200,18 @@ func (m *Model) followCursor() {
 		m.followPane(m.alines[m.acursor].end - 1)
 		m.followPane(m.alines[m.acursor].start)
 	}
+}
+
+// rowAway reports the row of the pane's cursor out of view, where the wheel left
+// it. Enter and del run nothing there: a press on one shows it.
+func (m Model) rowAway() bool {
+	if !m.detailRead || m.screen != nil || m.agents.shown {
+		return false
+	}
+	at := m.detail.YOffset()
+	m.detailRead = false
+	m.followCursor()
+	return m.detail.YOffset() != at
 }
 
 // paneView is the pane as drawn, with the line that says more is below it
@@ -220,7 +238,8 @@ func (m *Model) followPane(line int) {
 // are doing, then the screen of the agent under the pane's cursor, mirrored
 // as the agent list's pane mirrors it.
 //
-// A narrow pane stacks them, and the mirror takes the rows the others leave.
+// A narrow pane stacks them, and the mirror takes the rows the others leave,
+// where they are enough for it (agentScreen).
 // A wide pane puts the mirror beside the rest, so it has the whole height;
 // widePaneWidth is the least pane that gives it minMirrorWidth there.
 func (m *Model) detailContent(v revier.ProjectView) string {
@@ -241,11 +260,16 @@ func (m *Model) detailContent(v revier.ProjectView) string {
 		return facts
 	}
 	// The mirror starts level with the name: its heading's blank line is a
-	// separator from a section above it, and there is none here.
+	// separator from a section above it, and there is none here. Beside facts
+	// taller than the pane it ends over the line that says so.
+	rows := m.detail.Height() + 1
+	if strings.Count(facts, "\n") > m.detail.Height() {
+		rows--
+	}
 	return lipgloss.JoinHorizontal(lipgloss.Top,
 		lipgloss.NewStyle().Width(maxFactsWidth).Render(facts),
 		strings.Repeat(" ", gridGap),
-		strings.TrimPrefix(m.agentScreen(key, w-gridGap-maxFactsWidth, m.detail.Height()+1), "\n"))
+		strings.TrimPrefix(m.agentScreen(key, w-gridGap-maxFactsWidth, rows), "\n"))
 }
 
 // besideFacts reports the wide layout of the project pane: the mirror beside
@@ -266,10 +290,14 @@ func (m Model) factsWidth() int {
 // agentScreen is the project pane's part below the facts: the mirror of the
 // agent under the pane's cursor, under its heading. The agent's name and
 // state are on its row above and are not repeated. rows counts the heading,
-// and a pane with no row for the mirror under it shows neither.
+// and a pane with fewer than minMirrorRows under it shows neither.
 func (m *Model) agentScreen(key listedKey, w, rows int) string {
-	body := m.mirror.view(*m.theme, key, w, rows-2) // the heading and the blank line before it
-	if rows-2 < 1 {
+	room := rows - 2 // the heading and the blank line before it
+	if room < minMirrorRows {
+		room = 0
+	}
+	body := m.mirror.view(*m.theme, key, w, room)
+	if room == 0 {
 		return ""
 	}
 	return heading(*m.theme, "Screen", w) + body
@@ -278,8 +306,9 @@ func (m *Model) agentScreen(key listedKey, w, rows int) string {
 // facts is the pane's first part: what this project is, then what is up,
 // then what the agents are doing.
 //
-// A path and an activity line wrap: they are the fields worth reading whole,
-// and a cut takes exactly the end that says which checkout or which step.
+// A path, an activity line and a program's message wrap: they are the fields
+// worth reading whole, and a cut takes exactly the end that says which checkout,
+// which step or what is asked.
 func (m *Model) facts(v revier.ProjectView, w int) string {
 	th := *m.theme
 	var b strings.Builder
@@ -454,7 +483,8 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 			names[i] = programName(p)
 			messages = max(messages, lipgloss.Width(programMessage(p)))
 		}
-		// A message can be longer than any row: the names leave it half.
+		// A message can be longer than any row and wraps: the names leave it
+		// half.
 		free := gridRest(0, w)
 		column := columnOf(names, free-min(messages, free/2))
 		for _, p := range v.Programs {
@@ -465,13 +495,14 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 }
 
 // programRow is one row of the pane's Programs, on the pane's grid: the
-// program, its state in the record's own word, and the record's message on
-// one line.
+// program, its state in the record's own word, and the record's message. The
+// message wraps under its own column: that of a blocked program is a question,
+// and a cut takes its end.
 func programRow(th theme.Theme, p revier.ProgramView, column nameColumn, w int) string {
 	status, _ := p.Status.Status()
 	lead := strings.Repeat(" ", detailLeadWidth)
 	head := gridHead(lead, programName(p), th.ProjectName, column, statusStyle(th, status).Render(statusGlyph(th, status)+" "+p.Status.State), lipgloss.NewStyle())
-	return clipTo(head+th.Path.Render(ellipsis(programMessage(p), gridRest(column.width, w))), w)
+	return hang(clipTo(head, w), programMessage(p), w, th.Path)
 }
 
 // programName is the record's app, else what the panel runs, and "program"
@@ -706,7 +737,8 @@ const (
 )
 
 // nameLine is the pane's first line: the name button, and the project's
-// project-line status at the right edge where the button leaves room for it.
+// project-line status at the right edge where the button leaves room for it
+// (nameButtonText).
 func (m Model) nameLine(name revier.ProjectName, w int) string {
 	button := m.nameButton(name, w)
 	room := w - lipgloss.Width(button) - gridGap
