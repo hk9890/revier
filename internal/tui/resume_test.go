@@ -143,6 +143,41 @@ func TestAShortStartDialogCutsTheProjectsAndNoChoice(t *testing.T) {
 	}
 }
 
+// A pane too short for one line of the projects has no heading for them either.
+func TestAShortPaneOfTheStartDialogHasNoHeadingOverNothing(t *testing.T) {
+	m, _ := startDialog(t, "work", 12, 120, 40)
+	counted := 0
+	for h := 12; h <= 24; h++ {
+		p := strings.TrimSpace(pane(resize(m, 120, h)))
+		if _, under, ok := strings.Cut(p, "Projects ─"); ok && !strings.Contains(under, "\n") {
+			t.Errorf("height %d: pane = %q, want no heading with nothing under it", h, p)
+		}
+		if strings.HasSuffix(p, " more") {
+			counted++
+		}
+	}
+	if counted == 0 {
+		t.Error("no height counts the projects it cuts, want one between none and all")
+	}
+}
+
+// A project name as wide as the line is cut, and the names after it start their
+// line with a name.
+func TestAProjectNameAsWideAsTheLineStrandsNoComma(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	root := t.TempDir()
+	for w := 30; w <= 44; w++ {
+		s := saved(t, root, "", 10, homeOf(strings.Repeat("x", w-6)), homeOf(strings.Repeat("y", w-4)), homeOf(strings.Repeat("z", w-2)), homeOf("beta"))
+		shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), s.ID)
+		m := resize(refreshed(t, c, projects, root), w, 24)
+		for _, line := range rows(m) {
+			if text := strings.TrimPrefix(line, " "); strings.HasPrefix(strings.TrimSpace(text), ",") || strings.HasSuffix(text, "beta") && !strings.HasPrefix(strings.TrimSpace(text), "beta") {
+				t.Errorf("width %d: line %q, want it to start with a name", w, line)
+			}
+		}
+	}
+}
+
 // The start dialog's line over the rule fits the list's column at 120
 // columns, whole, and keeps a column of air before the pane's border.
 func TestTheStartDialogTitleKeepsClearOfThePane(t *testing.T) {

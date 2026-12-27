@@ -263,8 +263,8 @@ func (r *resumeScreen) help(sf surface) []key.Binding {
 
 // when is the line over the rule: when revier was shut down, or when
 // what was last seen of an end with no shutdown last changed. What the
-// session holds is the pane's, which wraps; this line is one line in the
-// list's column.
+// session holds is the pane's, or the body's with no pane, and wraps; this line
+// is one line in the list's column.
 func (r *resumeScreen) when(sf surface) string {
 	at := r.at.Local()
 	when := at.Format("15:04")
@@ -327,20 +327,22 @@ func (r *resumeScreen) detail(sf surface) string {
 		closes, again = "hides the popup", "raise"
 	}
 	say(th.Meta, "Not now "+closes+" and changes nothing: the next "+again+" shows this dialog again. Esc does the same.")
-	if s.ID != "" {
-		b.WriteString(heading(th, "Projects", w))
+	projects := heading(th, "Projects", w)
+	if fits := sf.rows <= 0 || lineCount(b.String()+projects) < sf.rows; s.ID != "" && fits {
+		b.WriteString(projects)
 		say(th.Path, projectNames(s, w, planRoom(sf, b.String(), "")))
 	}
 	return b.String()
 }
 
 // projectNames is the names of the session's projects in its order, in lines of
-// w cells. Those that room lines do not hold are cut at a name, and the last
-// line ends with their count; room zero is no bound.
+// w cells, a name wider than its line cut in its middle. Those that room lines
+// do not hold are left out, and the last line ends with their count; room zero is
+// no bound.
 func projectNames(s session.Session, w, room int) string {
 	var names []string
 	for _, p := range s.Projects {
-		names = append(names, string(p.Name))
+		names = append(names, elide(string(p.Name), w-lipgloss.Width(", ")))
 	}
 	lines := wrapAfter(strings.Join(names, ", "), ", ", w)
 	for kept := len(names) - 1; room > 0 && len(lines) > room && kept >= 0; kept-- {
