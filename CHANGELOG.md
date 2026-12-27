@@ -6,6 +6,43 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## v0.48.1
+
+This release corrects the advice that revier gives for a revoked or a changed ssh
+host key, and four faults of the TUI.
+
+- **Action required: after the upgrade, quit the popup with ctrl+c and open it
+  again.** Until then it runs the old release.
+- **revier no longer tells you to accept the revoked ssh host key of a machine.** It
+  said `host key not known` and told you to run ssh once to accept it. It now says
+  that the key is revoked, or that ssh cannot read its file of revoked host keys. A
+  changed key got the same wrong advice where your ssh configuration has
+  `LogLevel FATAL`, and is now named as changed.
+- With `LogLevel FATAL`, revier still gives that wrong advice for a jump host: for a
+  changed key, a revoked key, and a file of revoked host keys that ssh cannot read.
+  Read what ssh says before you accept a key.
+- Where your ssh configuration has a quiet `LogLevel`, revier now still says why the
+  connection to a machine failed. It could show only the exit status. A failure at a
+  jump host can still have no reason.
+- **In the agent list, when you type the whole name of a project, the cursor goes to
+  an agent of that project.** With the projects `web` and `web-admin`, a search for
+  `web` could put the cursor on an agent of `web-admin`, and Enter then opened the
+  wrong project.
+- **A restore that you cancel also says what it skipped, with the reason, and which
+  targets did not open.** It names the first ones and counts the rest, and alt+l has
+  the reason why a target did not open. It said only how many targets it did not
+  reach.
+- The footer offers `del` on a target only where `del` closes that target. It also
+  offered it on a stopped or an invalid target of an open project, where `del` only
+  said that nothing is open.
+- When you add a project, the step that chooses the folder says at once why it
+  refuses one, such as a folder that is another project already. It said that Enter
+  adds the project, and only Enter then refused it. A folder that is there already,
+  but has no git remote `origin` that revier can use, is still refused only after
+  Enter, where a shared target in `config.toml` needs the git URL.
+- When a folder is refused because of such a target, the screen also says that a
+  change of `config.toml` can make Enter work. It named only the field.
+
 ## v0.48.0
 
 This release closes the gaps that a full test of the TUI found. A shutdown closes
