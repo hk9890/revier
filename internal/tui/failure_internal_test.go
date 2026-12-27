@@ -46,6 +46,7 @@ func TestAFailureSaysWhyInTheFooter(t *testing.T) {
 		{failOn("open", unloaded, fmt.Errorf("%s: %w", file, &fs.PathError{Op: "open", Path: file, Err: fs.ErrPermission})), "open failed: shop: permission denied"},
 		{failOn("open", unloaded, &fs.PathError{Op: "open", Path: "/run/hc.sock", Err: fs.ErrPermission}), "open failed: shop: open /run/hc.sock: permission denied"},
 		{failOn("open", unloaded, errors.New("toml: is what a host said")), "open failed: shop: toml: is what a host said"},
+		{failOn("go to docs", unloaded, errors.New("docs: command exited 3: no page known")), "go to docs failed: shop: command exited 3: no page known"},
 		{fail("session save", "", errors.New("disk full")), "session save failed: disk full"},
 		{failSaid(errors.New("hc does not answer")), "hc does not answer"},
 	} {

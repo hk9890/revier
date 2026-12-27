@@ -219,7 +219,9 @@ func short(err error, withKey bool) (text, key string) {
 		if f.project != "" {
 			text += ": " + string(f.project)
 		}
-		if why := reasonOf(f.err, f.project, f.file); why != "" && !f.said {
+		// The core names the target in front of why its command failed.
+		why := strings.TrimPrefix(reasonOf(f.err, f.project, f.file), strings.TrimPrefix(f.what, "go to ")+": ")
+		if why != "" && !f.said {
 			text += ": " + why
 		}
 		if withKey {
