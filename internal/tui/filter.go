@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"unicode"
@@ -1229,10 +1230,28 @@ func (m Model) filterButtonRoom() int {
 }
 
 // queryButton is the filter button beside the query field: every column the
-// field's text leaves, and a third of the line while the text takes more.
+// field's text leaves, and a third of the line while the text takes more. Its
+// key stands on it only in columns that nothing else needs, so the field is not
+// sized for it (layout).
 func (m Model) queryButton() string {
+	if m.filterKeyFits(m.queryInput().Value()) {
+		label, key := m.theme.ProjectName, m.theme.Help
+		if m.over.is(hoverFilter, 0) {
+			label, key = m.theme.OnHover(label), m.theme.OnHover(key)
+		}
+		return m.filterButton(math.MaxInt) + key.Render(filterKey) + label.Render(" ")
+	}
 	free := m.headWidth() - 1 - lipgloss.Width(m.queryField()) - 1
 	return m.filterButton(max(free, m.filterButtonRoom()))
+}
+
+// filterKeyFits reports that the query line has room for the filter button with
+// the whole filter and its key while query is typed.
+func (m Model) filterKeyFits(query string) bool {
+	in := m.queryInput()
+	field := lipgloss.Width(in.Prompt+cmp.Or(query, in.Placeholder)) + 1 // the cursor's cell
+	button := lipgloss.Width(m.filterButton(math.MaxInt) + filterKey + " ")
+	return field+1+button <= m.headWidth()-1
 }
 
 // queryInput is the query of the list on screen.

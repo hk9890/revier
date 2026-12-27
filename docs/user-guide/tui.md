@@ -187,7 +187,7 @@ The filter shows only the projects whose tags match an expression, such as
 agents of those projects. The TUI starts with your default filter, if you
 set one, and the filter button at the right of the query line shows the
 filter in force. The button takes the room your query leaves; a filter too
-long for it is cut after a whole word.
+long for it is cut after a whole word, and its key, alt+f, shows only where there is room for it.
 
 Click the button, or press the filter screen's key (see [Screens](#screens)),
 to change it. The screen lists the tag keys on the left, each with what you

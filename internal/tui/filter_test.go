@@ -35,7 +35,7 @@ func TestTheSurfaceStartsWithTheDefaultFilter(t *testing.T) {
 func TestTheFilterButtonSaysFilterWithNoFilter(t *testing.T) {
 	m, _ := taggedWorld(t, "")
 	q := strings.TrimSpace(strings.Split(query(m), "│")[0])
-	if !strings.HasSuffix(q, " filter") {
+	if !strings.HasSuffix(q, " filter alt+f") {
 		t.Errorf("query line = %q, want it to end in the filter button", q)
 	}
 	for _, name := range []string{"alpha", "beta", "gamma", "delta"} {
@@ -512,6 +512,89 @@ func TestTheConfigScreenSaysAFilterProblemUnderANarrowRow(t *testing.T) {
 	}
 	if m = typeInto(m, "type=work)"); strings.Contains(screen(m), "expected a tag key") {
 		t.Errorf("the problem is still said once the filter parses:\n%s", screen(m))
+	}
+}
+
+// The filter button shows its key while the query leaves room for it beside the
+// whole filter. A query that needs the room drops the key and is not cut for it.
+func TestTheFilterButtonShowsItsKeyWhereItHasRoom(t *testing.T) {
+	button := func(m tui.Model) string {
+		return strings.TrimRight(strings.Split(query(m), "│")[0], " ")
+	}
+	for _, tc := range []struct {
+		filter, want string
+		size         [2]int
+	}{
+		{"", " filter alt+f", [2]int{140, 40}},
+		{"", " filter alt+f", [2]int{100, 30}},
+		{"", " filter alt+f", [2]int{60, 20}},
+		{"", "❯ filter projects     filter", [2]int{30, 20}},
+		{"type=private", " filter: type=private alt+f", [2]int{140, 40}},
+		{"type=private", " filter: type=…", [2]int{40, 20}},
+	} {
+		m, _ := taggedWorldAt(t, tc.filter, "gamma")
+		m = resize(m, tc.size[0], tc.size[1])
+		if got := button(m); !strings.HasSuffix(got, tc.want) {
+			t.Errorf("under the filter %q at %v: query line = %q, want %q", tc.filter, tc.size, got, tc.want)
+		}
+	}
+	agents, _ := taggedWorld(t, "")
+	if got := button(switched(agents)); !strings.HasSuffix(got, " filter alt+f") {
+		t.Errorf("on the agent list: query line = %q, want the key", got)
+	}
+
+	m, _ := taggedWorld(t, "")
+	m = resize(m, 70, 24)
+	keyed, unkeyed := false, false
+	for typed := "x"; !unkeyed; typed += "x" {
+		m = typeInto(m, "x")
+		line := button(m)
+		if !strings.Contains(line, "❯ "+typed+" ") {
+			t.Fatalf("query line = %q, want the whole query %q", line, typed)
+		}
+		keyed = keyed || strings.HasSuffix(line, " filter alt+f")
+		unkeyed = strings.HasSuffix(line, " filter")
+	}
+	if !keyed {
+		t.Error("the first letter typed takes the key off the button")
+	}
+}
+
+// The footer of a project leaves alt+f to the button where the button shows it
+// with no query typed. It goes by that and not by the query, so no letter typed
+// changes the footer.
+func TestTheFooterNamesTheFilterKeyWhereTheButtonHasNoRoom(t *testing.T) {
+	for filter, onButton := range map[string]bool{"": true, "type=private": true, longFilter: false} {
+		m, _ := taggedWorldAt(t, filter, "gamma")
+		m = resize(m, 175, 40)
+		if got := strings.Contains(query(m), "alt+f"); got != onButton {
+			t.Fatalf("under the filter %q the button shows its key = %v, want %v: %q", filter, got, onButton, query(m))
+		}
+		before := footer(m)
+		if got := strings.Contains(before, "alt+f"); got == onButton {
+			t.Errorf("under the filter %q, footer = %q, want alt+f in it = %v", filter, before, !onButton)
+		}
+	}
+
+	_, c, projects := named(t, strings.Repeat("a", 90))
+	m := typeInto(resize(refreshed(t, c, projects, emptyState(t)), 70, 24), "a")
+	want := footer(m)
+	for range 60 {
+		if m = typeInto(m, "a"); footer(m) != want {
+			t.Fatalf("footer = %q after a letter more, want %q", footer(m), want)
+		}
+	}
+	if q := query(m); strings.Contains(q, "alt+f") {
+		t.Errorf("query line = %q, want no room for the key", q)
+	}
+}
+
+// A click on the key opens the filter screen, as one on the word does.
+func TestAClickOnTheFilterButtonsKeyOpensTheScreen(t *testing.T) {
+	m, _ := taggedWorld(t, "")
+	x, y := cellOf(t, m, "alt+f")
+	if m = clickAt(m, x+len("alt+f")-1, y); !strings.Contains(screen(m), "Filter the projects by their tags") {
+		t.Errorf("a click on the key does not open the screen:\n%s", screen(m))
 	}
 }
 

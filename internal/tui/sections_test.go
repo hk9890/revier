@@ -353,7 +353,7 @@ func TestAPaneScrolledToItsLastRowSaysNoMore(t *testing.T) {
 }
 
 // In each section of an open project the footer fits the width of a popup
-// whole: the Targets and the Agents section once cut alt+f off it. The
+// whole: the Targets and the Agents section once cut a key off it. The
 // Targets section leaves out alt+t, which does nothing there, and the Agents
 // section says go, as the Targets section does.
 func TestEachSectionsFooterFitsAPopup(t *testing.T) {
@@ -369,7 +369,7 @@ func TestEachSectionsFooterFitsAPopup(t *testing.T) {
 		if strings.Contains(s.footer, "…") {
 			t.Errorf("%s footer = %q, cut", s.name, s.footer)
 		}
-		for _, want := range []string{s.enter, "esc", "del close", "alt+q", "alt+e edit", "alt+f filter", "ctrl+c quit"} {
+		for _, want := range []string{s.enter, "esc", "del close", "alt+q", "alt+e edit", "ctrl+c quit"} {
 			if !strings.Contains(s.footer, want) {
 				t.Errorf("%s footer = %q, want %q", s.name, s.footer, want)
 			}

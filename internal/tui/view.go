@@ -756,7 +756,12 @@ func (m Model) footer() string {
 			keys = append(keys, m.keys.Delete)
 		}
 	}
-	return m.listKeys(append(keys, m.keys.Filter, m.keys.Quit))
+	// The button names its key where it has room. A query typed takes that room
+	// and must not change the footer, so the one with none decides.
+	if !m.filterKeyFits("") {
+		keys = append(keys, m.keys.Filter)
+	}
+	return m.listKeys(append(keys, m.keys.Quit))
 }
 
 // enterDoes is what Enter does on the project's row or on a row of its pane,
