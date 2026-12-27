@@ -1051,3 +1051,23 @@ func TestLoadProjectCountsPlaceTokensAsRendered(t *testing.T) {
 		})
 	}
 }
+
+// The trigger key and a target's key are one key however each is spelled, and
+// the default trigger key counts where config.toml sets none.
+func TestATargetSharesTheTriggerKeyByItsChord(t *testing.T) {
+	for _, tc := range []struct{ trigger, key, want string }{
+		{"alt-j", "Alt+J", `target "logs" and ui.trigger_key share key "alt+j": "Alt+J" and "alt-j"`},
+		{"", "<Alt>space", `target "logs" and ui.trigger_key share key "alt+space": "<Alt>space" and "alt-space"`},
+		{"alt-j", "alt-k", ""},
+		{"alt-j", "", ""},
+		{"alt-foo-j", "alt-foo-j", ""},
+	} {
+		got := ""
+		if err := (config.UI{TriggerKey: tc.trigger}).SharesTrigger(revier.Target{Name: "logs", Key: tc.key}); err != nil {
+			got = err.Error()
+		}
+		if got != tc.want {
+			t.Errorf("trigger %q, key %q: %q, want %q", tc.trigger, tc.key, got, tc.want)
+		}
+	}
+}

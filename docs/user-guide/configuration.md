@@ -219,7 +219,8 @@ every other program.
 
 `revier setup install` binds the key to the target's name in the project you
 are in, so give a target the same key in every project. Two targets of a
-project cannot share a key. A target named `popup` or `picker` cannot have a key.
+project cannot share a key, and no target can have the
+[`trigger_key`](#ui). A target named `popup` or `picker` cannot have a key.
 
 ### Tabs
 
@@ -632,7 +633,7 @@ instead. The config screen (alt+c) lists each problem of `config.toml`,
 and marks a shared target that is wrong for your projects as `invalid`. An
 edit revier makes, such as on the project screen, the config screen or a
 rename, is refused only for a problem it adds, or for a new desktop key that
-other programs need ([Keys](#keys)). A file that was broken before
+other programs need or that opens the popup ([Keys](#keys)). A file that was broken before
 can be repaired one target at a time.
 
 Run `revier doctor` to see every problem, with the fix where it knows one. See
