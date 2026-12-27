@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/hk9890/revier/internal/checkout"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/pkg/revier"
@@ -47,11 +48,19 @@ func failOn(what string, p core.Project, err error) error {
 	return &failed{what: what, project: p.Name, file: p.File, err: err}
 }
 
-// reasonOf is an error's text as the one line that says why, beside words that
-// name the project: its first line with text on it, without the project, or the
+// reasonOf is an error as the one line that says why, beside words that name the
+// project: git's reason for a clone, the system's for the project's file, else
+// the first line of the text with text on it, without the project, or the
 // project's file and the parser, in front. No other start is taken off: a host
 // that names itself says who failed. A path under the home is written from ~.
-func reasonOf(text string, project revier.ProjectName, file string) string {
+func reasonOf(err error, project revier.ProjectName, file string) string {
+	text := err.Error()
+	if clone, ok := errors.AsType[*checkout.CloneError](err); ok {
+		text = clone.Reason
+	}
+	if read, ok := errors.AsType[*fs.PathError](err); ok && read.Path == file {
+		text = read.Err.Error()
+	}
 	line := ""
 	for l := range strings.Lines(plainText(text)) {
 		if line = strings.TrimSpace(l); line != "" {
@@ -209,7 +218,7 @@ func short(err error, withKey bool) (text, key string) {
 		if f.project != "" {
 			text += ": " + string(f.project)
 		}
-		if why := reasonOf(f.err.Error(), f.project, f.file); why != "" && !f.said {
+		if why := reasonOf(f.err, f.project, f.file); why != "" && !f.said {
 			text += ": " + why
 		}
 		if withKey {

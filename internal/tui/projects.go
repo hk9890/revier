@@ -210,7 +210,7 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	// colour from end to end read as a list of errors.
 	pathCol := width - indent - rowMargin
 	under := style(th.Path).Render(elide(config.ContractHome(v.Project.Path), pathCol))
-	if v.Project.Path == "" && v.Invalid != "" {
+	if v.Project.Path == "" && it.unloaded != "" {
 		under = style(th.PathMissing).Render(ellipsis("does not load: "+it.unloaded, pathCol))
 	}
 	second := bar + style(th.Path).Render(strings.Repeat(" ", indent-1)) + under
@@ -537,10 +537,13 @@ func (m *Model) reload() {
 			continue
 		}
 		recalled := m.recall(v)
-		p, _ := m.project(v.Project.Name)
+		unloaded := ""
+		if p, _ := m.project(v.Project.Name); p.Invalid != nil {
+			unloaded = reasonOf(p.Invalid, p.Name, p.File)
+		}
 		items = append(items, projectItem{
 			view: v, unsurveyed: !m.surveyed, open: recalled.Held(), unknown: m.unknown(v) || !m.looked(v.Project.Name),
-			unloaded: reasonOf(v.Invalid, p.Name, p.File),
+			unloaded: unloaded,
 			builtin:  builtin && v.Project.Name == m.assistant.Name, outside: outside,
 		})
 		groups = append(groups, need(recalled))

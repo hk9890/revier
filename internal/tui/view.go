@@ -576,8 +576,8 @@ func (m Model) quitLine() string {
 
 // footerPrompt is the footer's line while a walk runs, a quit waits or is held
 // back, a question waits for its answer, or a close waits for its survey: the
-// first three say how to stop, so no error hides them. The last gives way to an
-// error or a note that came since its press.
+// first two say how to stop, so no error hides them. A quit held back and a
+// close that waits give way to an error that came since their press.
 func (m Model) footerPrompt() (string, bool) {
 	switch {
 	case m.sessions.restoring != "":

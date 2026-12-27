@@ -132,7 +132,9 @@ func (r *remote) kitten(ctx context.Context, socket string, args ...string) ([]b
 	c := procgroup.CommandContext(ctx, bin, append([]string{"@", "--to", socket}, args...)...)
 	c.Stdout, c.Stderr = &out, &errb
 	if err := procgroup.Run(c); err != nil {
-		return nil, fmt.Errorf("kitten @ --to %s %s: %w", socket, strings.Join(args, " "), procgroup.Failed(err, errb.Bytes()))
+		// The reason stands before the whole command, as a surface with one line
+		// cuts the end.
+		return nil, fmt.Errorf("kitten @ %s: %w (kitten @ --to %s %s)", args[0], procgroup.Failed(err, errb.Bytes()), socket, strings.Join(args, " "))
 	}
 	return out.Bytes(), nil
 }

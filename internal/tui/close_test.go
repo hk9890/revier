@@ -757,7 +757,7 @@ func TestAFailedCloseNamesTheLogsKey(t *testing.T) {
 		}
 		m, cmd = press(m, "enter")
 		m = run(m, cmd)
-		if f := strings.TrimSpace(footer(m)); !strings.HasPrefix(f, "delete notes failed: alpha: ") || !strings.HasSuffix(f, "(alt+l for details)") {
+		if f := strings.TrimSpace(footer(m)); !strings.HasPrefix(f, "delete notes failed: alpha: no such") || !strings.HasSuffix(f, "(alt+l for details)") {
 			t.Errorf("at %d columns: footer = %q, want the failed delete and the logs key", width, f)
 		}
 	}

@@ -223,6 +223,31 @@ func TestEscInThePopupHidesWhileACloneRuns(t *testing.T) {
 	}
 }
 
+// A raise of the popup is a new errand: the warning of before the hide is gone,
+// and one ctrl+c ends no clone.
+func TestARaiseEndsTheWarningOfAQuit(t *testing.T) {
+	_, _, m := cloningWorld(t, emptyState(t))
+	m, _ = send(m.WithPopup(), ctrlC)
+	m = m.Raised()
+	if f := footer(m); strings.Contains(f, "again quits") {
+		t.Errorf("footer = %q after a raise, want the warning gone", f)
+	}
+	if m, cmd := send(m, ctrlC); quits(cmd) || !strings.Contains(footer(m), "ctrl+c again quits") {
+		t.Errorf("quits = %v, footer = %q; want ctrl+c to warn again", quits(cmd), footer(m))
+	}
+}
+
+// A failure that comes under the warning is shown in its place: the next key
+// clears it, so under the warning nobody would read it.
+func TestAFailureTakesThePlaceOfTheWarningOfAQuit(t *testing.T) {
+	_, _, m := cloningWorld(t, emptyState(t))
+	m, _ = press(m, "esc")
+	m, _ = update(m, tui.SaveFailed(errors.New("disk full")))
+	if f := footer(m); !strings.Contains(f, "session save failed: disk full") {
+		t.Errorf("footer = %q, want the failure", f)
+	}
+}
+
 // The warning says the key, what it does and to what, also where the project's
 // name is longer than the line: the name is what the cut takes. The surface of
 // another machine goes back instead.
@@ -285,5 +310,15 @@ func TestNotNowWhileACloneRunsIsPressedTwice(t *testing.T) {
 	}
 	if _, cmd := press(m, "esc"); !quits(cmd) {
 		t.Error("the second esc did not quit")
+	}
+	m, _ = press(m, "down")
+	m, _ = press(m, "down")
+	m, _ = press(m, "down")
+	m, _ = press(m, "enter")
+	if !strings.Contains(footer(m), "enter again quits") {
+		t.Errorf("footer = %q after Enter on Not now, want it to name the key pressed", footer(m))
+	}
+	if _, cmd := press(m, "enter"); !quits(cmd) {
+		t.Error("the second enter did not quit")
 	}
 }

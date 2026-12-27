@@ -35,7 +35,7 @@ func TestTheStartDialogAsksWithNoRootModel(t *testing.T) {
 		}
 		r.key(sf, down)
 	}
-	if res, _ := r.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEscape})); res.then != (notNow{}) {
+	if res, _ := r.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEscape})); res.then != (notNow{esc: true}) {
 		t.Errorf("Esc = %+v, want Not now", res)
 	}
 

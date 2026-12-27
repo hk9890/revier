@@ -698,12 +698,14 @@ func (m Model) focused(pressed bool) (tea.Model, tea.Cmd) {
 		// window it was pressed over. A press that picked
 		// an agent or a project opens on it, below (takePick). A
 		// delete, or a close a del planned, still asked from before the
-		// hide is not asked again, nor once a plan still out lands.
+		// hide is not asked again, nor once a plan still out lands, and a quit
+		// warned of before it is warned of again.
 		m.agents.shown = false
 		m.clearForRaise()
 		m.raises++
 		m.closeAsks = nil
 		m.confirm, m.ctarget = "", ""
+		m.quitWarned = quitWarning{}
 		if m.shut.one && !m.shut.running {
 			m.shut.leave().apply(&m)
 		}
@@ -776,16 +778,16 @@ func (m *Model) holdsQuit(quit key.Binding) bool {
 		return false
 	}
 	m.quitWarned = quitWarning{key: quit.Help().Key, acts: m.acts}
-	m.confirm, m.ctarget = "", ""
+	m.err, m.confirm, m.ctarget = nil, "", ""
 	m.sel, m.press = selection{}, nil
 	return true
 }
 
-// quitWarningLine is the warning of holdsQuit, until the next act or the end of
-// the clone, and "" without one. The name is last, as the cut takes the end.
+// quitWarningLine is the warning of holdsQuit, until the next act, the end of
+// the clone, or an error that came since, and "" without one. The name is last, as the cut takes the end.
 func (m Model) quitWarningLine() string {
 	w := m.quitWarned
-	if m.stopClone == nil || w.key == "" || m.acts != w.acts {
+	if m.stopClone == nil || w.key == "" || m.acts != w.acts || m.err != nil {
 		return ""
 	}
 	return w.key + " again " + m.keys.quits() + " and cancels the clone of " + string(m.cloning)

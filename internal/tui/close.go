@@ -452,6 +452,7 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 		rest = core.Count(open, "step") + " still open" + firstOpen(msg.closed)
 	case one.drop:
 		var err error
+		p, _ := m.project(one.project)
 		what := "delete"
 		if one.pick.Target != "" {
 			what += " " + string(one.pick.Target)
@@ -466,7 +467,7 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 		if err != nil {
 			slog.Error("delete after the close", "project", one.project, "target", one.pick.Target, "err", err)
 		}
-		m.err = fail(what, one.project, err)
+		m.err = failOn(what, p, err)
 		return m, nil
 	default:
 		// A clone that ended during the close said so: it stays said, after
