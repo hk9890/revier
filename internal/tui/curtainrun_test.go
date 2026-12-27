@@ -363,6 +363,31 @@ func TestThePopupDrawsTheWalkOnceTheCurtainIsHidden(t *testing.T) {
 	l.until("the project list", func(m tui.Model) bool { return !restoring(m) && strings.Contains(screen(m), "filter projects") })
 }
 
+// While the runtime does not answer the survey of a restore, the curtain says that
+// it surveys, and counts no steps: there is no plan yet.
+func TestTheCurtainOfARestoreSaysItSurveysBeforeThePlan(t *testing.T) {
+	rt, _, c, projects, curtains := curtained(t, 2)
+	root := t.TempDir()
+	saved(t, root, "", 10, homeOf("project-00"))
+	var first curtain.State
+	var once sync.Once
+	rt.OnInstances = func() {
+		if len(curtains) == 0 {
+			return // a survey of the surface before the restore
+		}
+		once.Do(func() {
+			w := mainOf(t, curtains)
+			w.waitFor(t, "a line", func(st curtain.State) bool { return st.Line != "" })
+			first, _ = w.last()
+		})
+	}
+	l := restoreUnder(t, c, projects, root, curtains)
+	l.until("the project list", func(m tui.Model) bool { return !restoring(m) && strings.Contains(screen(m), "filter projects") })
+	if first.Line != "surveying what is open now" || first.Of != 0 {
+		t.Errorf("state before the survey = %+v, want the survey named and no steps", first)
+	}
+}
+
 // heldSurveys makes each survey after the walk wait for release: the walk gives
 // the main curtain the keyboard back at its end, so every listing of the runtime
 // from then on is a survey's.

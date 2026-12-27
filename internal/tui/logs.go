@@ -77,7 +77,7 @@ func newLogItem(l logging.Line) logItem {
 	}
 	for _, f := range l.Fields() {
 		if f.Key == "file" {
-			err = strings.TrimPrefix(err, plainText(f.Value)+": ")
+			err = withoutFile(err, plainText(f.Value))
 		}
 	}
 	return logItem{line: l, err: config.ContractHomes(err)}

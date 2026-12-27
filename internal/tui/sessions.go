@@ -526,8 +526,12 @@ func (sc *sessionsScreen) restore(sf surface) (tea.Cmd, error) {
 	// A report before and after each step, and the return home. The survey
 	// before the walk is the restore's first phase until the walk reports.
 	w, progress, cancelled := startWalk(core.PhaseSurvey, 1+2*s.Targets())
-	// The steps are known once the survey answers.
+	// The steps are known once the survey answers, and the curtain says until then
+	// what it waits for.
 	w.curtain = newCurtain(sf.curtain, "restore", nil, nil)
+	if w.curtain != nil {
+		w.curtain.state.Line = w.now()
+	}
 	sc.walk = w
 	run, argv := w.curtain, sf.curtain
 	returning := false

@@ -101,6 +101,7 @@ type shutdown struct {
 	one   bool
 	pick  core.CloseRow
 	label string
+	named string // the agent's label for the question (closePlannedMsg)
 	drop  bool
 	agent bool
 	// window is a close of one application's window, which can ask about

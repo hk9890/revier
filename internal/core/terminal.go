@@ -131,7 +131,7 @@ func (c *Core) show(ctx context.Context, ref revier.TargetRef, open bool) (bool,
 	}
 	instances, err := c.Runtime.Instances(ctx)
 	if err != nil {
-		return false, fmt.Errorf("%s: instances: %w", c.Runtime.Name(), err)
+		return false, &ListError{Host: c.Runtime.Name(), Err: err}
 	}
 	inst, ok := instanceIn(instances, ref)
 	if !ok {

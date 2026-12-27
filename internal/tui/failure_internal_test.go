@@ -27,10 +27,12 @@ func TestAFailedReturnHomeIsNotAFailedRestore(t *testing.T) {
 
 // A failed operation says what failed, on which project and why, in this order:
 // the first line of the error with text on it, without the words that say again
-// which project or which file it was. A host's own words stay.
+// which project or which file it was. A host's own words stay, but for the call
+// that a silent one did not answer.
 func TestAFailureSaysWhyInTheFooter(t *testing.T) {
 	const file = "/cfg/projects/shop.toml"
 	unloaded := core.Project{Project: revier.Project{Name: "shop"}, File: file}
+	silent := &core.ListError{Host: "hc", Err: errors.New("hc hello: no answer in 8s")}
 	for _, tc := range []struct {
 		err  error
 		want string
@@ -45,6 +47,10 @@ func TestAFailureSaysWhyInTheFooter(t *testing.T) {
 		{failOn("open", unloaded, errors.New(file+": no target is marked home")), "open failed: shop: no target is marked home"},
 		{failOn("open", unloaded, fmt.Errorf("%s: %w", file, &fs.PathError{Op: "open", Path: file, Err: fs.ErrPermission})), "open failed: shop: permission denied"},
 		{failOn("open", unloaded, &fs.PathError{Op: "open", Path: "/run/hc.sock", Err: fs.ErrPermission}), "open failed: shop: open /run/hc.sock: permission denied"},
+		{failOn("open", unloaded, silent), "open failed: shop: hc does not answer"},
+		{failOn("open", unloaded, fmt.Errorf("hc does not answer: %w", silent)), "open failed: shop: hc does not answer"},
+		{failOn("open", unloaded, errors.Join(errors.New("hc: focus home: gone"), silent)), "open failed: shop: hc: focus home: gone"},
+		{failOn("open", unloaded, &core.ListError{Host: "hc", Err: revier.ErrRuntimeAway}), "open failed: shop: hc: instances: the runtime is away"},
 		{failOn("open", unloaded, errors.New("toml: is what a host said")), "open failed: shop: toml: is what a host said"},
 		{failOn("go to docs", unloaded, errors.New("docs: command exited 3: no page known")), "go to docs failed: shop: command exited 3: no page known"},
 		{fail("session save", "", errors.New("disk full")), "session save failed: disk full"},

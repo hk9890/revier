@@ -99,7 +99,7 @@ func helpSections(sf surface) []helpSection {
 			{key: "pgup / pgdown", desc: "a page up / down"},
 			{key: "enter", desc: "open the project"},
 			{key: "type", desc: "filter the projects"},
-			{key: "esc", desc: barBack + "clear the filter, or " + k.leaveWord(sf.popup)},
+			{key: "esc", desc: barBack + "clear the query, or " + k.leaveWord(sf.popup)},
 			{key: k.Quit.Help().Key, desc: k.quitWord()},
 		}},
 		{title: "Sections", entries: []helpEntry{
@@ -119,7 +119,7 @@ func helpSections(sf surface) []helpSection {
 			{key: k.Pause.Help().Key, desc: "pause the agent, after a confirm"},
 			{key: k.Shutdown.Help().Key, desc: "close the agent, with its whole tab when \"revier agent new\" opened that tab, else its panel alone; always asks first"},
 			{key: "type", desc: "filter the agents"},
-			{key: "esc", desc: barBack + "clear the filter, or back to the projects"},
+			{key: "esc", desc: barBack + "clear the query, or back to the projects"},
 		}},
 		{title: "Selected project", entries: []helpEntry{
 			{key: k.Edit.Help().Key, desc: "open the project screen: its file's values, targets and tags; a tag typed there is offered from the tags in use and in tags.md, and tab takes it"},
@@ -136,7 +136,7 @@ func helpSections(sf surface) []helpSection {
 			{key: k.Shutdown.Help().Key, desc: "close the agent, with its whole tab when \"revier agent new\" opened that tab, else its panel alone; always asks first; the close button in the pane does the same"},
 			{key: "type", desc: "filter the agents, by what each is on and by its project"},
 			{key: "wheel", desc: "over the agent's screen, scroll back through it"},
-			{key: "esc", desc: barBack + "clear the filter, or " + k.leaveWord(sf.popup)},
+			{key: "esc", desc: barBack + "clear the query, or " + k.leaveWord(sf.popup)},
 		}},
 		{title: "Tag filter", entries: []helpEntry{
 			{key: k.Filter.Help().Key, desc: "narrow both lists by tags, such as type=work and not lang=go; a click on filter at the end of the query line does the same. A project with an agent that waits for you is listed anyway, its name in italics"},

@@ -721,7 +721,7 @@ func (c *Core) endOpened(ctx context.Context, ref revier.TargetRef, panel revier
 	if len(tab.PanelSpecs()) > 1 {
 		instances, err := c.Runtime.Instances(closing)
 		if err != nil {
-			failed = fmt.Errorf("%s: instances: %w", c.Runtime.Name(), err)
+			failed = &ListError{Host: c.Runtime.Name(), Err: err}
 		}
 		inst, _ := instanceIn(instances, ref)
 		panels = tabAt(inst, panel)

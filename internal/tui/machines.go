@@ -531,7 +531,7 @@ func (s *machinesScreen) empty(th theme.Theme, w int) string {
 		return out
 	}
 	return out + "\n" +
-		sayIn(th.Meta, "A machine is another computer you reach over ssh that runs revier. This surface can show it in this machine's place, with its windows on this desktop.", w) + "\n" +
+		sayIn(th.Meta, "A machine is another computer you reach over ssh that runs revier. revier can show it in place of this one, with its windows on this desktop.", w) + "\n" +
 		sayIn(th.NameDim, addMachineKey+" adds one from the ssh configuration.", w)
 }
 

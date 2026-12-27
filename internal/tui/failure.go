@@ -52,7 +52,9 @@ func failOn(what string, p core.Project, err error) error {
 // project: git's reason for a clone, the system's for the project's file, else
 // the first line of the text with text on it, without the project, the return to
 // it that failed, or the project's file and the parser, in front. No other start
-// is taken off: a host that names itself says who failed. A path under the home is written from ~.
+// is taken off: a host that names itself says who failed. One that is silent is
+// said so in the survey's words, in place of the call it did not answer. A path
+// under the home is written from ~.
 func reasonOf(err error, project revier.ProjectName, file string) string {
 	text := err.Error()
 	if clone, ok := errors.AsType[*checkout.CloneError](err); ok {
@@ -61,17 +63,28 @@ func reasonOf(err error, project revier.ProjectName, file string) string {
 	if read, ok := errors.AsType[*fs.PathError](err); ok && read.Path == file {
 		text = read.Err.Error()
 	}
+	if list, ok := errors.AsType[*core.ListError](err); ok && !saysItself(list) {
+		silent := core.HostSilent(list.Host, list.Err)
+		text = strings.TrimPrefix(strings.Replace(text, list.Error(), silent, 1), silent+": ")
+	}
 	line := ""
 	for l := range strings.Lines(plainText(text)) {
 		if line = strings.TrimSpace(l); line != "" {
 			break
 		}
 	}
-	if rest, ok := strings.CutPrefix(line, file+": "); ok && file != "" {
-		line = strings.TrimPrefix(rest, "toml: ")
-	}
-	line = strings.TrimPrefix(line, fmt.Sprintf("could not return to %s: ", project))
+	line = strings.TrimPrefix(withoutFile(line, file), fmt.Sprintf("could not return to %s: ", project))
 	return config.ContractHomes(strings.TrimPrefix(line, fmt.Sprintf("project %q: ", project)))
+}
+
+// withoutFile is the line of an error without the project's file and the parser in
+// front, which say no more than the project beside it.
+func withoutFile(line, file string) string {
+	rest, ok := strings.CutPrefix(line, file+": ")
+	if !ok || file == "" {
+		return line
+	}
+	return strings.TrimPrefix(rest, "toml: ")
 }
 
 // sameError reports two errors that are one. == ends the program on an error

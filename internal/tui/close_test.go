@@ -257,6 +257,37 @@ func TestDelClosesAnAgentsTab(t *testing.T) {
 	}
 }
 
+// The question of a close and of a pause quotes all that the agent is on, and cuts
+// it only where the line is full: down to 24 cells, and the project's name after
+// it. The footer's lines, which have more to say, quote 24 cells of it.
+func TestTheQuestionQuotesTheAgentsTitleAsFarAsItFits(t *testing.T) {
+	const on = "Terraform: move DNS to the new zone"
+	for name, wants := range map[string]map[int]string{
+		"infra": {
+			140: "\"" + on + "\" of infra?",
+			58:  "\"Terraform: move DNS to the new…\" of infra?",
+			50:  "\"Terraform: move DNS to …\" of infra?",
+		},
+		"infrastructure-of-the-team": {
+			80: "\"Terraform: move DNS to the new …\" of infrastructure-of-the-team?",
+			60: "\"Terraform: move DNS to …\" of infr…-the-team?",
+		},
+	} {
+		m, _, _ := listedWorld(t, 140, 40, listed{project: name, status: revier.StatusWorking, on: on})
+		for verb, key := range map[string]string{"Pause": "alt+p", "Close": "alt+q"} {
+			asks, cmd := press(m, key)
+			if cmd != nil {
+				asks = run(asks, cmd)
+			}
+			for width, want := range wants {
+				if got := strings.TrimSpace(strings.Split(lines(resize(asks, width, 24))[2], "│")[0]); got != verb+" claude "+want {
+					t.Errorf("%s at %d columns: %q, want %q", key, width, got, verb+" claude "+want)
+				}
+			}
+		}
+	}
+}
+
 // An agent that starts a turn between the press and the close is not ended
 // by a del that would have closed at once: the close is refused, the plan is
 // shown with the agent busy, and the next press closes it.

@@ -36,6 +36,7 @@ import (
 	"log/slog"
 	"net"
 	"slices"
+	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/help"
@@ -1151,8 +1152,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // logFailure logs an error the footer shows that no operation logged. An
 // operation that failed is named as the footer names it, "open failed",
 // "edit failed", "config load failed", "assist failed" or "machine failed",
-// with its error in err and the project it was on, if any, in project. Any
-// other error, such as a form refused, has the msg "tui" and err alone.
+// with its error in err, the project it was on, if any, in project, and that one's
+// file, where the error starts with it, in file. Any other error, such as a form
+// refused, has the msg "tui" and err alone.
 func logFailure(err error) {
 	f, ok := errors.AsType[*failed](err)
 	if !ok || f.what == "" {
@@ -1162,6 +1164,9 @@ func logFailure(err error) {
 	attrs := []any{"err", err}
 	if f.project != "" {
 		attrs = append(attrs, "project", f.project)
+	}
+	if f.file != "" && strings.HasPrefix(f.Error(), f.file+": ") {
+		attrs = append(attrs, "file", f.file)
 	}
 	slog.Error(f.what+" failed", attrs...)
 }

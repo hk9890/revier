@@ -137,8 +137,8 @@ func TestAltLListsTheLogNewestFirstAndEscGoesBack(t *testing.T) {
 	}
 }
 
-// A row's error leaves out the file it names first where the line's file
-// field is that file, and the line read in full writes a path under the home
+// A row's error leaves out the file it names first, and the parser after it, where
+// the line's file field is that file, and the line read in full writes a path under the home
 // from ~.
 func TestALogLineNamesItsFileFromTheHome(t *testing.T) {
 	home := t.TempDir()
@@ -151,7 +151,7 @@ func TestALogLineNamesItsFileFromTheHome(t *testing.T) {
 		map[string]any{"file": file, "err": file + ": toml: line 4: bad"}))
 
 	m, _ = press(m, "alt+l")
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "toml: line 4: bad") || strings.Contains(body, "broken.toml") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, " line 4: bad") || strings.Contains(body, "toml") {
 		t.Errorf("rows =\n%s\nwant the error without its file", body)
 	}
 	m, _ = press(m, "enter")
@@ -627,6 +627,37 @@ func TestAFailedPressIsLoggedByItsNameAndProject(t *testing.T) {
 		if line.Level != "ERROR" || line.Msg != want || line.Project != "demo" || line.Err == "" {
 			t.Errorf("log after %s = %+v, want an ERROR %q of project demo with its reason", pressed, line, want)
 		}
+	}
+}
+
+// The row of a press on a file that does not load gives the reason in the footer's
+// words, without the path that the project column stands for. The line opened has
+// the whole error.
+func TestTheLogsRowOfAFileThatDoesNotLoadHasNoPath(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	root := emptyState(t)
+	const file, reason = "/cfg/projects/shop.toml", "line 2 (last key \"tags\"): expected value"
+	projects[0].File, projects[0].Invalid, projects[0].Unparsed = file, errors.New(file+": toml: "+reason), true
+	m, hand := clocked(resize(refreshed(t, c, projects, root), 140, 20))
+	log := testenv.CaptureLog(t)
+	m, _ = press(m, "enter")
+	var logged map[string]any
+	if err := json.Unmarshal(log.Bytes(), &logged); err != nil {
+		t.Fatalf("log = %q: %v", log.String(), err)
+	}
+	logged["time"], logged["pid"] = hand.Format(time.RFC3339Nano), os.Getpid()
+	line, err := json.Marshal(logged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeLog(t, root, *hand, string(line))
+	m, _ = press(m, "alt+l")
+	if row := rows(m)[0]; !strings.HasSuffix(strings.TrimSpace(row), "open failed  project-00  "+reason) {
+		t.Errorf("row = %q, want %q after the project", row, reason)
+	}
+	m, _ = press(m, "enter")
+	if s := oneLine(m); !strings.Contains(s, file+": toml: "+reason) {
+		t.Errorf("the line in full:\n%s\nwant the whole error", screen(m))
 	}
 }
 

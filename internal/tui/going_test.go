@@ -292,3 +292,18 @@ func TestTheGoAfterACloneKeepsTheSpinner(t *testing.T) {
 		t.Errorf("row = %q as the go after the clone starts, want the spinner kept", row)
 	}
 }
+
+// A press that a silent runtime did not answer says that, whole at 60 columns, and
+// the log has the runtime's own error.
+func TestAPressThatASilentRuntimeFailedSaysSo(t *testing.T) {
+	m, _, _ := goingWorld(t)
+	m.Core().Runtime.(*hosttest.FakeRuntime).SetInstancesErr(errors.New("hc hello: no answer in 8s"))
+	log := testenv.CaptureLog(t)
+	m = resize(run(press(m, "enter")), 60, 20)
+	if f := strings.TrimSpace(footer(m)); f != "open failed: work: rt does not answer (alt+l for details)" {
+		t.Errorf("footer = %q, want the runtime named as silent", f)
+	}
+	if !strings.Contains(log.String(), "no answer in 8s") {
+		t.Errorf("log = %q, want the whole error", log.String())
+	}
+}
