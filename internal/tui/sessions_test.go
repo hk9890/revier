@@ -423,7 +423,50 @@ func TestEnterRestoresAtOnceWhileNothingIsOpen(t *testing.T) {
 	}
 }
 
-// While anything is open, Enter on a session asks first: how many projects
+// A window, such as an editor, is no part of a restore. While the runtime does
+// not answer, a workspace can be open beside the window, so Enter on a session
+// asks; once it answers that nothing runs, Enter restores at once.
+func TestAWindowAloneIsNothingARestoreAsksAbout(t *testing.T) {
+	rt, wm, c, projects := world(t, 1)
+	closeAll(t, rt)
+	wm.Add("main.go", "code-project-00")
+	root := emptyState(t)
+	saved(t, root, "work", 10, homeOf("project-00"))
+	m := resize(refreshed(t, c, projects, root), 150, 30)
+	m, _ = press(m, "alt+s")
+
+	m, _ = press(silence(m, rt), "enter")
+	if sub := lines(m)[2]; !strings.Contains(sub, "Restore work? What is open now is unknown.") {
+		t.Errorf("subtitle = %q while the runtime is silent, want the restore confirm", sub)
+	}
+	m = survey(m)
+	if sub, _, _ := strings.Cut(lines(m)[2], "│"); strings.TrimSpace(sub) != "Restore work?" {
+		t.Errorf("subtitle = %q once nothing is open, want the question alone", sub)
+	}
+	m, _ = press(m, "esc")
+	m, _ = press(m, "enter")
+	if foot := footer(m); !strings.Contains(foot, "restoring work:") {
+		t.Errorf("footer = %q, want the restore running with no confirm", foot)
+	}
+}
+
+// The restore confirm counts the projects with a workspace open, and not one of
+// which a window alone is open.
+func TestTheRestoreConfirmCountsNoProjectOfAWindowAlone(t *testing.T) {
+	_, wm, c, projects := world(t, 2)
+	wm.Add("main.go", "code-project-00")
+	root := emptyState(t)
+	saved(t, root, "work", 10, homeOf("project-00"))
+	m := resize(refreshed(t, c, projects, root), 150, 30)
+	m, _ = press(m, "alt+s")
+
+	m, _ = press(m, "enter")
+	if sub := lines(m)[2]; !strings.Contains(sub, "Restore work? 1 project is open now.") {
+		t.Errorf("subtitle = %q, want the project with the workspace counted alone", sub)
+	}
+}
+
+// While a workspace is open, Enter on a session asks first: how many projects
 // are open, Restore and Cancel with the cursor on Restore, that nothing
 // closes, and the restore plan in the pane. Nothing opens before Enter on
 // Restore, which runs the restore.

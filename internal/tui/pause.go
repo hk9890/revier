@@ -35,6 +35,7 @@ const pauseWait = 30 * time.Second
 // was opened from, which it returns to.
 type pauseScreen struct {
 	scope  core.PauseScope
+	label  string // the agent of a scope of one agent, as agentLabel names it
 	rows   []core.PauseRow
 	row    int
 	list   choiceList
@@ -84,17 +85,37 @@ func agentPause(it agentItem) core.PauseScope {
 func (m Model) openPause(s core.PauseScope) (tea.Model, tea.Cmd) {
 	m.err = nil
 	*m.pause = pauseScreen{scope: s, back: m.screen}
-	m.pause.plan(m.surface())
+	m.planPause()
 	m.screen = m.pause
 	m.body.SetYOffset(0)
 	return m, nil
+}
+
+// planPause draws the plan again from the last survey, and names the agent of a
+// scope of one as that survey sees it: another one can run in the panel by now.
+// It reads nothing of what the agent said last, which can be the words of the
+// one before it. With no such agent in the survey the name stands, and while the
+// pause runs so do the plan and the name.
+func (m Model) planPause() {
+	p := m.pause
+	if p.asking {
+		return
+	}
+	p.plan(m.surface())
+	for _, v := range m.views {
+		for _, a := range v.Agents {
+			if core.PauseScopeOf(v.Project.Name, a) == p.scope {
+				p.label = agentLabel(newAgentItem(a, v.Project, revier.AgentDetail{}, m.now()))
+			}
+		}
+	}
 }
 
 // plan draws the plan again from the last survey of this machine. Before
 // the first one there is no plan to draw. A plan that asks no agent moves the
 // cursor to Cancel, so a quick Enter offers no pause that does nothing.
 func (p *pauseScreen) plan(sf surface) {
-	if sf.settled.Surveyed && !p.asking {
+	if sf.settled.Surveyed {
 		p.rows = sf.core.PausePlan(sf.report, p.scope)
 		if !p.offered(sf) {
 			p.row = pauseCancelRow
@@ -206,16 +227,24 @@ func pauseAsks(rows []core.PauseRow) int {
 	return n
 }
 
-// pauseWhat is what the scope pauses, as the question and the first row say
-// it: this agent, the project, or every agent.
-func pauseWhat(s core.PauseScope) string {
+// verb is what the confirm's first row does, with what it pauses: the project,
+// or every agent. One agent is too long for the row, and the question names it.
+func (p *pauseScreen) verb() string {
 	switch {
-	case s.OneAgent():
-		return "this agent"
-	case s.Project != "":
-		return string(s.Project)
+	case p.scope.OneAgent():
+		return "Pause"
+	case p.scope.Project != "":
+		return "Pause " + string(p.scope.Project)
 	}
-	return "every agent"
+	return "Pause every agent"
+}
+
+// question is what the confirm asks, in width cells.
+func (p *pauseScreen) question(width int) string {
+	if p.scope.Project == "" {
+		return p.verb() + "?"
+	}
+	return asksAbout("Pause", p.label, p.scope.Project, width)
 }
 
 // shape is a text with the plan in the pane.
@@ -224,7 +253,7 @@ func (p *pauseScreen) shape() shape {
 }
 
 func (p *pauseScreen) header(sf surface) header {
-	return header{title: "Pause", subtitle: " " + sf.theme.Meta.Render("Pause "+pauseWhat(p.scope)+"?")}
+	return header{title: "Pause", subtitle: " " + sf.theme.Meta.Render(p.question(sf.list-2))}
 }
 
 // body is the choices. With no pane, the plan under them can be longer than
@@ -298,7 +327,7 @@ func (p *pauseScreen) choices(sf surface) string {
 	if !p.offered(sf) {
 		off = 0
 	}
-	out = p.list.draw(sf, out+"\n", []string{"Pause " + pauseWhat(p.scope), "Cancel"}, p.row, off)
+	out = p.list.draw(sf, out+"\n", []string{p.verb(), "Cancel"}, p.row, off)
 	if sf.pane <= 0 {
 		out += "\n\n" + p.planRows(sf) + "\n" + screenHeading(th, "Message", w) + sayIn(th.Meta, core.StopPrompt, w)
 	}
@@ -359,7 +388,7 @@ func (p *pauseScreen) none(sf surface) string {
 }
 
 // blocks is the plan a block per project: ask, skip with its reason on
-// the line under it, or leave, each with the agent's state.
+// the line under it, or keep, each with the agent's state.
 func (p *pauseScreen) blocks(th theme.Theme, w int) []planBlock {
 	names, projects := make([]string, len(p.rows)), make([]string, len(p.rows))
 	for i, r := range p.rows {
@@ -374,14 +403,14 @@ func (p *pauseScreen) blocks(th theme.Theme, w int) []planBlock {
 		var must []string
 		switch r.Verb {
 		case core.PauseAsk:
-			op = startOp(th, "running")
+			op = startOp(th, "ask")
 			rows = planRow(th, op, name, state, r.Harness, th.Path, column, w)
 		case core.PauseSkip:
 			op, must = skipOp(th, "skip"), []string{mustSkip}
 			rows = planRow(th, op, name, state, r.Harness, th.Path, column, w) + "\n" +
 				hang(strings.Repeat(" ", planRestIndent), r.Reason, w, th.NameDim)
 		default:
-			op = keepOp(th, "paused")
+			op = keepOp(th, "keep")
 			rows = planRow(th, op, name, state, r.Harness, th.Path, column, w)
 		}
 		blocks.add(r.Project, name, op, rows, r.Verb != core.PauseSkip, must...)

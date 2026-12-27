@@ -838,7 +838,7 @@ func (s *shutdown) question(width int) string {
 	case s.running:
 		return "Shutting down: wait until it ends"
 	case s.one:
-		return s.closeTitle()
+		return s.closeTitle(width)
 	}
 	switch {
 	case s.step == shutDone:

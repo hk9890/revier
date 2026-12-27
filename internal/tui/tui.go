@@ -1238,7 +1238,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		switch m.under() {
 		case m.pause:
-			m.pause.plan(m.surface())
+			m.planPause()
 		case m.shut:
 			m.shut.refresh(m.core, msg.report, msg.asked, m.projects)
 		}

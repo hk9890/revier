@@ -359,15 +359,15 @@ kitty, and GNOME with the Window Control extension. See
 Each screen takes the place of the list. Esc goes back one step. When you
 scrolled the choice of a question out of view, the first Enter shows it again
 and runs nothing. When the text
-of the config, project or help screen, of an opened log line, of a question or
-of the start dialog does not fit, the line above the footer says `↓ more`.
+of the config, project or help screen, of an opened log line or of a question, or
+the choices of the start dialog, do not fit, the line above the footer says `↓ more`.
 
 | Key | Screen | Does |
 |---|---|---|
 | alt+n | new | Add a project. Type a path, a name, or a git URL to clone. Choose one of the folders it lists with ↑ ↓, the wheel or a click. The project list then has the cursor on the new project, and a query that does not match it goes. |
 | alt+r | machines | This machine and the ones you added, each with its revier version, in the warning colour where it is not this machine's. Enter shows a machine in place of this one: see [Work on another machine](machines.md). On the screen, alt+n adds a machine from `~/.ssh/config`, and alt+d removes the machine. |
 | alt+e | project | Edit the project's name, path, git URL, targets and tags. Each change is written at once. The targets stand in the order of their files, so the row of a tab names the target it opens inside, as `agent in home`. The row of a target whose configuration is wrong says `invalid` and why. While you type a tag, it suggests the keys and values in use or described, with their descriptions. On a short terminal, press ↓ on the last row, or turn the wheel, to read the `vars` under it. |
-| alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s (the screen says the save runs, and the footer names the new session), pause every agent with alt+p, or shut down every project with alt+q. While anything is open, or hc does not answer, Enter asks first, and says that nothing closes: the projects open now that the session does not hold stay open. The cursor starts on the session `revier session restore` opens. Each row gives the session's name and why it was saved, and, where it has room, how many projects and agents it holds; the pane always says how many. A long name is cut for the other columns, and the pane has it whole. Its top line has the save, pause and shut down buttons. See [projects.md](projects.md#save-and-restore-sessions). |
+| alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s (the screen says the save runs, and the footer names the new session), pause every agent with alt+p, or shut down every project with alt+q. While a workspace is open, or hc does not answer, Enter asks first, and says that nothing closes: the projects open now that the session does not hold stay open. The cursor starts on the session `revier session restore` opens. Each row gives the session's name and why it was saved, and, where it has room, how many projects and agents it holds; the pane always says how many. A long name is cut for the other columns, and the pane has it whole. Its top line has the save, pause and shut down buttons. See [projects.md](projects.md#save-and-restore-sessions). |
 | alt+p | pause | Ask the working agents of what the cursor is on to finish their step and stop: the agent of an agent row, the project of a project row, every agent on the sessions screen. The footer names it. A confirm shows what the pause asks of each agent, and the message; nothing is typed before Enter. When it asks no agent, its pause is dim and the cursor stays on Cancel. On a terminal too narrow for the pane, the plan stands under the choices and stays while the pause runs; pgup, pgdown and the wheel scroll it. See [projects.md](projects.md#pause-agents). |
 | alt+q | shutdown | Close what the cursor is on: the agent of an agent row, the project of a project row, every project on the sessions screen. The footer names it. For a project, choose all of it, only its agents, or only its targets with no agent. It shows the plan; a shutdown of a project or of every project saves the session first. When the plan ends an agent that works or waits for an answer, it says how many, the cursor starts on Cancel, and, when a pause can ask one of them, alt+p opens the pause of the same agents first. The plan follows the agents while the question stands; when one starts to work, the cursor goes to Cancel. While hc does not answer, it says so and closes nothing. On an agent row it waits for the hosts, and drops its question when you go on, as del does. A plan too long for the pane shows a project whose agents are idle, done or unknown on one line. Projects with no agent that works or waits for an answer are left out first; the last line counts what is left out, and the agents in it that work or wait. On a terminal too narrow for the pane, the plan stands under the choices; when it is longer than the screen, pgup, pgdown, home, end and the wheel scroll it. Esc goes back to where you opened it. |
 | alt+c | config | Change theme, glyphs, trigger key and shared targets. ←→, or a click on ‹ or ›, steps the theme and the glyphs. Each change is written to `config.toml` at once. The row of a shared tab names the target it opens inside, and the row of a shared target that is wrong for your projects says `invalid` and why, as on the project screen. Its Tags section sets the default filter, says as you type where it does not parse, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. On a short terminal, the problems of `config.toml` stand over the rows: press ↑ on the first row, or turn the wheel, to read them. |
@@ -399,13 +399,14 @@ After a remembered full shutdown, the next start of the TUI, or of the popup,
 opens on a dialog that says when revier was shut down. When `revier shutdown`
 shut everything down while the popup was hidden, the next raise shows it. The
 pane, titled with the session's name, or its ID when it has none, shows what
-the saved session holds.
+the saved session holds, and names its projects. On a terminal too narrow for
+the pane, they stand under the choices.
 A TUI left open while `revier shutdown` runs elsewhere shows the dialog at its
 next refresh, on the project list with no query. A raise of the popup while a
 pause runs shows the pause; the next raise after it shows the dialog.
 
 - **Restore this session** restores the session the shutdown saved. While
-  anything is open, or hc does not answer, it asks first, as Enter on the
+  a workspace is open, or hc does not answer, it asks first, as Enter on the
   sessions screen does. The sessions screen shows each step, then the project
   list opens.
 - **Pick another session** opens the sessions screen. Esc there goes back to
@@ -433,7 +434,7 @@ open as a `last seen` session, if something of it is not open now, or runs only
 because an agent started it again with no window. It then
 opens on a dialog that says that revier ended unexpectedly, and when what was
 open last changed. If you already typed a query or opened a screen, the dialog waits until you
-are back on the plain project list. The pane shows what that session holds.
+are back on the plain project list. What that session holds stands in the pane, or under the choices.
 The choices are those of the dialog after a full shutdown. A restore or save
 from the sessions screen stops the dialog, and a later shutdown shows its own
 dialog in its place.

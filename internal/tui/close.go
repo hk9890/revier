@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"math"
 	"slices"
@@ -15,6 +14,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/plain"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -89,18 +89,20 @@ func agentClose(it agentItem, asks bool) closePlannedMsg {
 	return closePlannedMsg{project: it.project.Name, row: core.CloseRow{Agent: a.Ref, Panel: a.Panel}, label: agentLabel(it), agent: asks, pauses: &scope}
 }
 
-// agentLabel names an agent in the question a close asks: its harness, and
-// what it is on when the row says it, since the agents of one project
-// mostly share their harness.
+// agentLabel names an agent in the question a close or a pause asks: its
+// harness, and what it is on when the item says it, since the agents of one
+// project mostly share their harness. A pause gives it an item with nothing that
+// the agent said last (planPause).
 func agentLabel(it agentItem) string {
 	if !it.says {
 		return harnessOf(it.agent)
 	}
-	return fmt.Sprintf("%s %q", harnessOf(it.agent), ellipsis(it.text, agentLabelWidth))
+	return harnessOf(it.agent) + ` "` + ellipsis(plain.Line(it.text), agentLabelWidth) + `"`
 }
 
-// agentLabelWidth is the most cells of what an agent is on that its close's
-// question quotes, so the project the question ends in stays on the line.
+// agentLabelWidth is the most cells of what an agent is on that the question of
+// its close or its pause quotes, so the project the question ends in stays on
+// the line.
 const agentLabelWidth = 24
 
 // closeRow surveys and plans the close of the project, or of one row of it
@@ -520,10 +522,29 @@ func firstOpen(closed core.Closed) string {
 }
 
 // closeTitle is the question the confirm step asks for a close del, alt+del
-// or alt+q on an agent row asked for. del and alt+q on one agent ask the
-// same.
-func (s *shutdown) closeTitle() string {
-	return s.verb() + " " + s.title() + "?"
+// or alt+q on an agent row asked for, in width cells. del and alt+q on one agent
+// ask the same.
+func (s *shutdown) closeTitle(width int) string {
+	label := ""
+	if s.pick != (core.CloseRow{}) {
+		label = s.label
+	}
+	return asksAbout(s.verb(), label, s.project, width)
+}
+
+// asksAbout is the question whether to do verb to a project, or to the target or
+// the agent of it that label names. A project's name with no room is cut in its
+// middle, so the question keeps its end. With under minTitleName cells for the
+// name, the line's end is cut instead.
+func asksAbout(verb, label string, project revier.ProjectName, width int) string {
+	head, name := verb+" ", string(project)
+	if label != "" {
+		head += label + " of "
+	}
+	if room := width - lipgloss.Width(head+"?"); room >= minTitleName {
+		name = elide(name, room)
+	}
+	return head + name + "?"
 }
 
 // title names what a close del or alt+del asked for closes.
@@ -531,8 +552,8 @@ func (s *shutdown) title() string {
 	return s.titleIn(math.MaxInt)
 }
 
-// minTitleName is the cells a name keeps in the footer's line. With less it names
-// nothing, and the footer cuts the line's end instead, with an ellipsis.
+// minTitleName is the cells a name keeps in the footer's line and in a question.
+// With less it names nothing, and the line's end is cut instead, with an ellipsis.
 const minTitleName = 12
 
 // titleIn is the title in width cells, the project's name cut in its middle
