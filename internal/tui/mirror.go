@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/core"
@@ -276,7 +277,11 @@ func (mi *mirror) view(th theme.Theme, key listedKey, w, rows int) string {
 		shown = masked(shown)
 	}
 	if end < len(lines) && rows > 1 {
-		shown = append(slices.Clone(shown[:rows-1]), th.Meta.Render(th.Glyphs.More+" more"))
+		more := th.Glyphs.More + " more"
+		if mi.masked {
+			more = strings.Repeat(buttonCell, lipgloss.Width(more))
+		}
+		shown = append(slices.Clone(shown[:rows-1]), th.Meta.Render(more))
 	}
 	return strings.Join(shown, "\n")
 }

@@ -60,8 +60,8 @@ func around(line string, left, right int) (from, to int) {
 
 // text is what the box holds, one line per row, without colour and without
 // the spaces a row is padded with. The surface's own drawing is left out
-// too: the pane's border, the copy buttons, the rule a heading runs to the edge
-// with, and the empty lines at the box's top and bottom. They are frame, not
+// too: the pane's border, the copy buttons, the mark that says a mirror is
+// scrolled up, the rule a heading runs to the edge with, and the empty lines at the box's top and bottom. They are frame, not
 // text, and a copy that pasted them was to be cleaned by hand. What an agent's
 // mirror shows is the agent's text, its tables and rules included, and is copied
 // as it is.
@@ -132,8 +132,9 @@ func boxDrawing(s string) bool {
 }
 
 // mirrorCell, borderCell and buttonCell are what the mask draws each cell of an
-// agent's mirror as, of the pane's border, and of the copy buttons: characters of
-// the private use area, which no part of the surface is drawn with.
+// agent's mirror as, of the pane's border, and of the copy buttons and the mark
+// that a mirror is scrolled up: characters of the private use area, which no part
+// of the surface is drawn with.
 const (
 	mirrorCell = "\ue000"
 	borderCell = "\ue001"

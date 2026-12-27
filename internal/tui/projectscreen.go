@@ -876,7 +876,8 @@ func typedSettingNote(th theme.Theme, in textinput.Model, note string, noteStyle
 }
 
 // nameButton is the project's name at the top of the pane, drawn as a bar
-// button: it opens the project screen, and carries the key that does too.
+// button: it opens the project screen, and carries the key that does too, where
+// a status leaves it room (nameButtonText).
 // The line is a row like the ones under it, "Project" in the label column,
 // and the key hint says what it does, as every bar button's does.
 func (m Model) nameButton(name revier.ProjectName, w int) string {

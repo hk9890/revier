@@ -71,7 +71,7 @@ Under it the pane shows the project's status, path, git URL and
   agent that has a name, so that its row does not grow when its tokens come.
   Under the list is the terminal of the selected agent, as it is now. A pane
   with fewer than 8 lines left for it leaves it out: the agent list
-  (alt+space) shows it.
+  (alt+space) shows it down to one line.
 - **Programs**: each panel that runs a program which is no agent and
   reports its state with OSC 7501, such as `terraform  blocked  apply?`: the
   name the program reports, else the panel's command, else its title; its
@@ -180,7 +180,7 @@ scrolls the pane, an agent's terminal, or the project or config screen; there
 the cursor stays on its row, and the next key brings that row back into view.
 A drag copies the text of a box to the
 clipboard (OSC 52, works over ssh), without the TUI's own rules, the pane's
-border, the copy buttons and the empty lines at its top and bottom. An agent's terminal is copied as it shows,
+border, the copy buttons, the `↓ more` of an agent's terminal and the empty lines at its top and bottom. An agent's terminal is copied as it shows,
 borders and rules included. Use shift+drag for the terminal's own
 selection.
 
