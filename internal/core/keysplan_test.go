@@ -3,6 +3,7 @@ package core_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -816,7 +817,7 @@ func TestInstallRemovesTheShortcutsNoTargetWants(t *testing.T) {
 // removes what nothing wants then.
 func TestInstallRemovesNoShortcutWhileAKeyIsNotKnown(t *testing.T) {
 	broken := core.PrepareProject(revier.Project{Name: "demo"})
-	broken.Invalid = errors.New("demo.toml: no such key")
+	broken.Invalid, broken.Unparsed = errors.New("demo.toml: no such key"), true
 	refused := editorWanting(t, "demo", "ctrl-shift-o")
 	refused.Refuse(0, errors.New("target editor: refused"))
 
@@ -825,9 +826,9 @@ func TestInstallRemovesNoShortcutWhileAKeyIsNotKnown(t *testing.T) {
 		unread   string
 		kept     string
 	}{
-		"a project file that does not load": {[]core.Project{keyProject(t, "revier"), broken}, "", "project demo"},
-		"a refused target":                  {[]core.Project{keyProject(t, "revier"), refused}, "", "project demo"},
-		"a refused shared target":           {[]core.Project{keyProject(t, "revier")}, "config.toml", "config.toml"},
+		"a project file that does not load": {[]core.Project{keyProject(t, "revier"), broken}, "", "project demo did not load whole"},
+		"a refused target":                  {[]core.Project{keyProject(t, "revier"), refused}, "", "project demo did not load whole"},
+		"a refused shared target":           {[]core.Project{keyProject(t, "revier")}, "config.toml did not load whole", "config.toml did not load whole"},
 	} {
 		w := hosttest.NewKeyWriter("gnome", goKey("F9", "notes", "revier-notes"))
 		c := &core.Core{KeyBinder: w}
@@ -888,15 +889,21 @@ func TestAKeyMovedToAnotherTargetTakesOneInstall(t *testing.T) {
 // and a write can fail: the target keeps the key it had until the new one is
 // there, also in an entry that an earlier move left under another target's name.
 func TestATargetKeepsItsOldKeyUntilItsNewOneIsWritten(t *testing.T) {
-	for _, id := range []string{"revier-editor", "revier-notes"} {
+	old := goKey("F9", "editor", "revier-notes")
+	old.Command = `sh -lc "revier-go editor"`
+	for id, had := range map[string]revier.Binding{
+		"its own entry":          goKey("F9", "editor", "revier-editor"),
+		"another target's entry": goKey("F9", "editor", "revier-notes"),
+		"an entry of v0.5.0":     old,
+	} {
 		w := hosttest.NewKeyWriter("gnome",
-			goKey("F9", "editor", id),
+			had,
 			hosttest.Custom("<Shift><Control>o", sessionEditor, "to-editor-window"),
 		)
 		c, plan := planInstall(t, w, editorWanting(t, "revier", "ctrl-shift-o"))
 		c.ApplyKeys(t.Context(), plan, false)
-		if len(w.Held("F9")) != 1 {
-			t.Errorf("%s: the editor has no key left: %+v", id, w.Bindings)
+		if s := step(t, plan, "ctrl+shift+o"); len(w.Held("F9")) != 1 || !slices.Equal(s.Old, []core.Chord{"f9"}) {
+			t.Errorf("%s: step %+v, bindings %+v, want f9 kept and named", id, s, w.Bindings)
 		}
 
 		_, plan = planInstall(t, w, editorWanting(t, "revier", "ctrl-shift-o"))
@@ -911,5 +918,43 @@ func TestATargetKeepsItsOldKeyUntilItsNewOneIsWritten(t *testing.T) {
 		if held := w.Held("F9"); len(held) != 0 || len(w.Held("<Shift><Control>o")) == 0 {
 			t.Errorf("%s: bindings = %+v after --force, want the new key alone", id, w.Bindings)
 		}
+	}
+}
+
+// The entry named after a target can run another one's command after a key moved
+// between them. That other target is gone, so its shortcut goes, also while the
+// first one's new key is held.
+func TestInstallRemovesAGoneTargetsShortcutFromAnotherOnesEntry(t *testing.T) {
+	w := hosttest.NewKeyWriter("gnome",
+		goKey("F9", "notes", "revier-editor"),
+		hosttest.Custom("<Shift><Control>o", sessionEditor, "to-editor-window"),
+	)
+	c, plan := planInstall(t, w, editorWanting(t, "revier", "ctrl-shift-o"))
+	c.ApplyKeys(t.Context(), plan, false)
+	if held := w.Held("F9"); len(held) != 0 {
+		t.Errorf("f9 is held by %+v, want nothing", held)
+	}
+}
+
+// An entry of revier's that the user gave another command is not written over for
+// a target's new key.
+func TestInstallWritesOverNoCommandOfTheUsers(t *testing.T) {
+	w := hosttest.NewKeyWriter("gnome", hosttest.Custom("F9", "firefox", "revier-editor"))
+	c, plan := planInstall(t, w, editorWanting(t, "revier", "ctrl-shift-o"))
+	c.ApplyKeys(t.Context(), plan, false)
+	if len(w.Held("F9")) != 1 || len(w.Held("<Shift><Control>o")) != 1 {
+		t.Errorf("bindings = %+v, want the user's f9 beside the editor's key", w.Bindings)
+	}
+}
+
+// A project that a rule refused has parsed, so its keys are known.
+func TestInstallRemovesAShortcutBesideAProjectThatARuleRefused(t *testing.T) {
+	refused := keyProject(t, "revier")
+	refused.Invalid = errors.New("git_url: no such form")
+	w := hosttest.NewKeyWriter("gnome", goKey("F9", "notes", "revier-notes"))
+	c, plan := planInstall(t, w, refused)
+	c.ApplyKeys(t.Context(), plan, false)
+	if len(w.Held("F9")) != 0 || len(w.Held("<Shift><Control>o")) != 1 {
+		t.Errorf("bindings = %+v, want f9 gone and the project's keys there", w.Bindings)
 	}
 }

@@ -33,7 +33,7 @@ func mark(s core.KeyStep, dryRun, force bool) string {
 	case s.Done || (dryRun && acts(s, force)):
 		return ">"
 	default:
-		return "-" // skipped: something else holds it
+		return "-" // something else holds it, or it is kept
 	}
 }
 
@@ -50,19 +50,27 @@ func note(s core.KeyStep, dryRun, force bool) string {
 	case core.KeyAbsent:
 		return "not installed"
 	case core.KeyKeep:
-		return "kept: " + s.Kept + " did not load whole and may want it; run `revier doctor`"
+		return "kept: " + s.Kept + ", and can want it"
 	}
 	if !acts(s, force) {
-		return "skipped: " + heldBy(s) + " holds it"
+		return "skipped: " + heldBy(s) + " holds it" + oldKeys(s, "kept")
 	}
 
 	switch s.Action {
 	case core.KeyTakeOver:
-		return displaced(s, "switched off", dryRun)
+		return displaced(s, "switched off", dryRun) + oldKeys(s, "removed")
 	case core.KeyClear:
-		return displaced(s, "cleared", dryRun)
+		return displaced(s, "cleared", dryRun) + oldKeys(s, "removed")
 	}
-	return wouldBe(verbs[s.Action], dryRun)
+	return wouldBe(verbs[s.Action], dryRun) + oldKeys(s, "removed")
+}
+
+// oldKeys says what becomes of the keys the target had, for a key that changed.
+func oldKeys(s core.KeyStep, what string) string {
+	if len(s.Old) == 0 {
+		return ""
+	}
+	return ", " + names(s.Old) + " " + what
 }
 
 var verbs = map[core.KeyAction]string{

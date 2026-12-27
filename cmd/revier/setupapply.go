@@ -153,15 +153,17 @@ func (r setupRun) applyKeys(ctx context.Context) (core.KeyPlan, error) {
 	return plan, nil
 }
 
-// unread names what can hold a desktop key and shows in no project: config.toml
-// with a shared target it refused, or the project files where their directory is
-// not there, as before a link to it is made. It is empty where all was read.
+// unread says what was not read that can hold a desktop key and shows in no
+// project: config.toml with a shared target it refused, or the project files
+// where their directory is not there, as before a link to it is made. It is empty
+// where all was read.
 func (a *app) unread() string {
 	if len(config.Usable(a.cfg.Targets)) < len(a.cfg.Targets) {
-		return "config.toml"
+		return "config.toml did not load whole"
 	}
-	if _, err := os.Stat(config.ProjectsDir(a.cfgRoot)); err != nil {
-		return "the projects directory"
+	dir := config.ProjectsDir(a.cfgRoot)
+	if _, err := os.Stat(dir); err != nil {
+		return config.ContractHome(dir) + " is not there"
 	}
 	return ""
 }

@@ -478,7 +478,7 @@ func TestSetupInstallKeepsAShortcutWhileTargetsAreNotRead(t *testing.T) {
 	for _, tc := range []struct {
 		name, kept string
 		noProjects bool
-	}{{name: "notes"}, {name: "", kept: "config.toml"}, {name: "notes", noProjects: true, kept: "the projects directory"}} {
+	}{{name: "notes"}, {name: "", kept: "config.toml did not load whole"}, {name: "notes", noProjects: true, kept: "projects is not there"}} {
 		a, w := keysApp(t, hosttest.Custom("F9", `sh -lc "revier go notes --picker"`, "revier-notes"))
 		cfg, _ := termApp(t, fmt.Sprintf(target, tc.name), "")
 		a.cfg, a.cfgRoot = cfg.cfg, t.TempDir()
@@ -491,7 +491,7 @@ func TestSetupInstallKeepsAShortcutWhileTargetsAreNotRead(t *testing.T) {
 		if err != nil {
 			t.Fatalf("install: %v\n%s", err, out)
 		}
-		if len(w.Held("F9")) == 0 != (tc.kept == "") || tc.kept != "" && !strings.Contains(out, "kept: "+tc.kept+" did not load whole") {
+		if len(w.Held("F9")) == 0 != (tc.kept == "") || tc.kept != "" && !strings.Contains(out, tc.kept+", and can want it") {
 			t.Errorf("%+v: bindings = %+v:\n%s", tc, w.Bindings, out)
 		}
 	}

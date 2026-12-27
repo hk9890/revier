@@ -117,7 +117,8 @@ func ValidateKeyTarget(name revier.TargetName) error {
 }
 
 // owned reports whether a shortcut is revier's: uninstall deletes it, and
-// install rewrites it without --force. It is revier's when it sits in an entry
+// install rewrites it without --force, but deletes only one that an install
+// wrote (writtenFor). It is revier's when it sits in an entry
 // revier names (bindingID), whatever it runs now, so an install from an older
 // revier - one that ran another command - is rewritten in place and not left
 // beside the new one. It is revier's too when it runs

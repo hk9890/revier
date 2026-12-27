@@ -219,8 +219,26 @@ func TestAnInstallSaysWhatItRemovesAndWhatItKeeps(t *testing.T) {
 	if out := plan(p, "install", false, false); !strings.Contains(out, "> f9         revier: notes  removed") || !strings.Contains(out, "keys: 1 of 1 installed") {
 		t.Errorf("run:\n%s", out)
 	}
-	p.Steps[1] = core.KeyStep{Chord: "f9", Action: core.KeyKeep, HeldBy: "revier: notes", Kept: "project demo"}
+	p.Steps[1] = core.KeyStep{Chord: "f9", Action: core.KeyKeep, HeldBy: "revier: notes", Kept: "project demo did not load whole"}
 	if out := plan(p, "install", false, true); !strings.Contains(out, "- f9         revier: notes  kept: project demo did not load whole") || !strings.Contains(out, "keys: 1 of 1 installed") {
 		t.Errorf("kept:\n%s", out)
+	}
+}
+
+// The line of a key that changed says what becomes of the old one: it still runs
+// revier while the new one is held.
+func TestAChangedKeySaysWhatBecomesOfTheOldOne(t *testing.T) {
+	p := core.KeyPlan{Steps: []core.KeyStep{{
+		Chord: "f11", Target: "editor", Action: core.KeyTakeOver, Own: core.KeyCreate, HeldBy: "firefox", Old: []core.Chord{"f9"},
+	}}}
+	if out := plan(p, "install", false, false); !strings.Contains(out, "skipped: firefox holds it, f9 kept") {
+		t.Errorf("held:\n%s", out)
+	}
+	if out := plan(p, "install", true, true); !strings.Contains(out, "would be created, firefox switched off, f9 removed") {
+		t.Errorf("dry run:\n%s", out)
+	}
+	p.Steps[0].Action, p.Steps[0].Done = core.KeyCreate, true
+	if out := plan(p, "install", false, false); !strings.Contains(out, "created, f9 removed") {
+		t.Errorf("run:\n%s", out)
 	}
 }
