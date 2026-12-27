@@ -268,6 +268,103 @@ func TestTheNewScreenSaysWhatItWritesOnANarrowTerminal(t *testing.T) {
 	}
 }
 
+// The folder step promises the project only on a folder that Enter takes. On any
+// other it gives the reason in place of the promise, with no enter in the
+// footer, and Enter writes no file. The promise follows the choice, and the rows
+// stand still under it, so a double click runs the row it lands on.
+func TestTheFolderStepPromisesOnlyWhatEnterWrites(t *testing.T) {
+	testenv.NoTools(t)
+	const web = "\n[[target]]\nname = \"web\"\n  [target.command]\n  run = [\"repo-web\", \"{{.GitURL}}\"]\n"
+	for name, tc := range map[string]struct {
+		typed, shared, reason string
+		// refuse makes Enter refuse what is typed in the folder refused.
+		refuse func(t *testing.T, refused string)
+		// taken is typed in place of what Enter refuses in every folder.
+		taken string
+	}{
+		"a folder that is another project": {
+			typed: "demo-folder", reason: `demo-folder is already project "demo"`,
+			refuse: func(t *testing.T, refused string) {
+				if err := os.Mkdir(filepath.Join(refused, "demo-folder"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+		"a plain file": {
+			typed: "afile", reason: "afile is not a folder",
+			refuse: func(t *testing.T, refused string) {
+				if err := os.WriteFile(filepath.Join(refused, "afile"), nil, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+		"a path that cannot be read": {
+			typed: strings.Repeat("n", 300), reason: "file name too long", taken: "short",
+			refuse: func(*testing.T, string) {},
+		},
+		"a shared target that needs the git URL": {
+			typed: "fresh", shared: web, reason: "{{.GitURL}}", taken: "https://example.com/owner/fresh.git",
+			refuse: func(*testing.T, string) {},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			refused, good := t.TempDir(), t.TempDir()
+			t.Setenv("HOME", good)
+			tc.refuse(t, refused)
+			demo := strings.Replace(demoProject, "/tmp/demo", filepath.Join(refused, "demo-folder"), 1)
+			m, file, _ := projectSurfaceOver(t, sharedTargets+tc.shared, demo, hosttest.NewRuntime("rt"))
+			projectFiles := func() int {
+				files, err := os.ReadDir(filepath.Dir(file))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return len(files)
+			}
+			was := projectFiles()
+			promises := func(m tui.Model, want bool) {
+				t.Helper()
+				s := oneLine(m)
+				if got := strings.Contains(s, "the folder chosen below"); got != want {
+					t.Errorf("the body promises the project = %v, want %v:\n%s", got, want, screen(m))
+				}
+				if got := strings.Contains(s, "Enter writes nothing until the folder or the field changes") && strings.Contains(s, tc.reason); got == want {
+					t.Errorf("the body gives the reason %q = %v, want %v:\n%s", tc.reason, got, !want, screen(m))
+				}
+				if got := strings.Contains(footer(m), "enter"); got != want {
+					t.Errorf("footer = %q, want enter in it: %v", footer(m), want)
+				}
+			}
+			m = step(resize(m, 200, 30), "alt+n")
+			m = step(pathInto(m, tc.typed), "enter")
+			if !strings.Contains(cursorOn(m), refused) {
+				t.Fatalf("cursor on %q, want the folder %s first:\n%s", cursorOn(m), refused, screen(m))
+			}
+			promises(m, false)
+			if m = step(m, "enter"); projectFiles() != was {
+				t.Fatalf("Enter writes a project on a folder it refuses:\n%s", screen(m))
+			}
+			if tc.taken != "" {
+				promises(step(m, "down"), false)
+				m = step(pathInto(clearField(step(m, "esc")), tc.taken), "enter")
+			} else {
+				_, y := cellOf(t, m, "~/"+tc.typed)
+				m = step(m, "down")
+				promises(m, true)
+				if _, got := cellOf(t, m, "~/"+tc.typed); got != y {
+					t.Errorf("the rows move from line %d to %d with the choice:\n%s", y, got, screen(m))
+				}
+				m = step(m, "up")
+				promises(m, false)
+				m = step(m, "down")
+			}
+			promises(m, true)
+			if m, _ = press(m, "enter"); projectFiles() != was+1 {
+				t.Errorf("Enter writes no project where the screen promises it:\n%s", screen(m))
+			}
+		})
+	}
+}
+
 // Folders under the last line in view are said there, until the last folder is
 // in view, and the folder chosen is never under that mark: down the list, back
 // up, and after a resize. A double click still takes the row it lands on.
