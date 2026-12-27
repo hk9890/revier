@@ -172,6 +172,7 @@ type Model struct {
 	endHung      func()                            // ends the host command of a step that hangs, as the second ctrl+c quits; nil to leave it
 	curtain      curtainArgv                       // the launch of a curtain a full shutdown or a restore runs under; nil for none
 	curtainLift  time.Duration                     // how long the curtains show a walk that went well; a test shortens it
+	signHold     time.Duration                     // how long the sign of a go that ended waits for a survey at most; a test shortens it
 	quitWait     time.Duration                     // how long the result of a full shutdown stays before the surface quits; a test shortens it
 	errands      int                               // the raises, presses, pastes, clicks and wheel turns so far; a go hides the popup only when none came since its own press
 	moves        int                               // the clicks so far, and the presses that typed into no field: each can leave the field the cursor is in, and a paste of the clipboard lands only when none came since its ctrl+v
@@ -185,7 +186,7 @@ type Model struct {
 	cloning      revier.ProjectName                // the project a clone runs for, which the footer names until it ends
 	stopClone    context.CancelFunc                // ends the clone that runs; nil once del asked it to end, while git cleans up
 	cloneErrands int                               // errands at the Enter that started the clone; the go after the clone carries it, as a go carries its press's
-	goes         []going                           // the goes to a target that run, each until its answer
+	goes         []going                           // the goes to a target that run, each until its answer, and its sign until a survey after it
 	lastGo       int                               // the id of the last go
 	quitWarned   quitWarning                       // the last quit held back because it would cancel the clone
 	quitAgain    bool                              // the warning of that stood in the footer at the last act
@@ -265,7 +266,7 @@ type Model struct {
 func New(c *core.Core, projects []core.Project, stateRoot, configRoot string, cfg *config.Config, refresh time.Duration, th theme.Theme, start revier.ProjectName) Model {
 	m := Model{
 		core: c, stateRoot: stateRoot, configRoot: configRoot,
-		life: context.Background(), sched: newSchedule(refresh), now: time.Now, closeWait: core.CloseWait, mirrorGap: mirrorInterval, spinGap: spinInterval, curtainLift: curtainLift, quitWait: quitAfterShutdown,
+		life: context.Background(), sched: newSchedule(refresh), now: time.Now, closeWait: core.CloseWait, mirrorGap: mirrorInterval, spinGap: spinInterval, curtainLift: curtainLift, signHold: signHold, quitWait: quitAfterShutdown,
 		theme: &th, width: 80, height: 24,
 		plist:    newProjectList(th),
 		visit:    &visit{},
@@ -542,7 +543,14 @@ type going struct {
 	project revier.ProjectName
 	target  revier.TargetName
 	since   time.Time
+	ended   time.Time // when it ended well with its sign on the screen, zero while it runs
 }
+
+// goGoneMsg ends the sign of the go id where no survey has.
+type goGoneMsg struct{ id int }
+
+// signHold is the longest the sign of a go that ended waits for a survey.
+const signHold = 3 * time.Second
 
 // goShows is how long a go runs before the surface shows it: one that only
 // raises a window is done by then, and would flash.
@@ -1215,6 +1223,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// written by another process.
 		m.keep(m.core.Settle(msg.report, m.projects, m.now()))
 		m.report, m.surveyed = msg.report, true
+		m.goes = slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool { return !g.ended.IsZero() && !msg.asked.Before(g.ended) })
 		if !m.pick.IsZero() && !msg.asked.Before(m.pick.at) {
 			m.pick.surveyed = true
 		}
@@ -1417,7 +1426,23 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.err = msg.err
 		}
-		m.goes = slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool { return g.id == msg.id })
+		// What opened reads as stopped until a survey has seen it, so a sign on
+		// the screen stands until one that starts from now on has. The popup asks
+		// for none: it is on its way off the screen, and a survey between its hide
+		// and its raise would take the desktop for what hid it.
+		var follow tea.Cmd
+		surveys := msg.err == nil && !m.popup
+		if surveys && m.sched.owe() {
+			follow = m.Survey()
+		}
+		at := slices.IndexFunc(m.goes, func(g going) bool { return g.id == msg.id })
+		if surveys && at >= 0 && slices.Contains(m.shownGoes(), m.goes[at]) {
+			m.goes = slices.Clone(m.goes)
+			m.goes[at].ended = time.Now() // the clock of surveyMsg.asked
+			follow = tea.Batch(follow, tea.Tick(m.signHold, func(time.Time) tea.Msg { return goGoneMsg{msg.id} }))
+		} else {
+			m.goGone(msg.id)
+		}
 		m.takeState()
 		// A press that brought a target or an agent to the front is done
 		// with the popup: it leaves the screen, and with it the refresh. A
@@ -1437,12 +1462,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, m.raiseAgain()
 			}
 		}
-		// What opened reads as stopped until a survey has seen it. The popup
-		// asks for none: it is on its way off the screen, and a survey between
-		// its hide and its raise would take the desktop for what hid it.
-		if msg.err == nil && !m.popup && m.sched.owe() {
-			return m, m.Survey()
-		}
+		return m, follow
+	case goGoneMsg:
+		m.goGone(msg.id)
 		return m, nil
 	case backMsg:
 		return m.back(msg)
@@ -2094,6 +2116,11 @@ func (m Model) openingHome(project revier.ProjectName) bool {
 	return ok && slices.ContainsFunc(p.Targets, func(t revier.Target) bool {
 		return slices.Contains(opening, t.Name) && (t.Name == home.Name || t.Runtime != nil && t.Runtime.Inside == home.Name)
 	})
+}
+
+// goGone takes the go id out.
+func (m *Model) goGone(id int) {
+	m.goes = slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool { return g.id == id })
 }
 
 // shownGoes is the goes that have run long enough to show.

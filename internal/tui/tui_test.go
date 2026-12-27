@@ -207,6 +207,9 @@ func TestASurfaceWaits(t *testing.T) {
 	if got := m.CurtainLift(); got != tui.CurtainLift {
 		t.Errorf("curtain lift = %v, want %v", got, tui.CurtainLift)
 	}
+	if got := m.SignHold(); got != tui.SignHold {
+		t.Errorf("hold of a sign = %v, want %v", got, tui.SignHold)
+	}
 	if got := m.QuitWait(); got != tui.QuitAfterShutdown {
 		t.Errorf("wait before the quit = %v, want %v", got, tui.QuitAfterShutdown)
 	}

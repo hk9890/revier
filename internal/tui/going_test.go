@@ -46,6 +46,14 @@ func spunAfter(m tui.Model, now *time.Time, wait time.Duration) tui.Model {
 	return m
 }
 
+// surveyedAfter is the surface once a press answered, and the survey that follows
+// it, where one does.
+func surveyedAfter(m tui.Model, answer tea.Cmd) tui.Model {
+	m, asked := deliver(m, answer)
+	each(asked, func(msg tea.Msg) { m, _ = update(m, msg) })
+	return m
+}
+
 // opening is the target rows of the pane that say so.
 func opening(m tui.Model) []string {
 	var out []string
@@ -103,7 +111,7 @@ func TestAPressThatTakesTimeShowsOnItsRows(t *testing.T) {
 				t.Errorf("opening %v after %s, want docs still:\n%s", got, what, screen(m))
 			}
 		}
-		m = run(m, answer)
+		m = surveyedAfter(m, answer)
 		if len(opening(m)) != 0 || len(atRest(m)) != 2 {
 			t.Errorf("the sign stays once the press %s:\n%s", how, screen(m))
 		}
@@ -124,8 +132,10 @@ func TestAPressThatAnswersAtOnceDrawsNoSign(t *testing.T) {
 	}
 }
 
-// A survey starts with the answer that opened a workspace, so its row reads as
-// running a moment later and not a refresh later.
+// A survey starts with the answer that opened a workspace, and the sign stands
+// until it has looked: the row goes from opening to running, and does not read as
+// stopped in between, as if the press had failed. A survey that began before the
+// answer does not end the sign, and where none comes it ends by itself.
 func TestAnOpenedTargetGoesFromOpeningToRunning(t *testing.T) {
 	m, now, _ := goingWorld(t)
 	m, answer := press(m, "enter")
@@ -133,8 +143,24 @@ func TestAnOpenedTargetGoesFromOpeningToRunning(t *testing.T) {
 	if !strings.Contains(oneLine(m), "Status opening") {
 		t.Errorf("pane:\n%s\nwant the project's status to say what its home's row says", pane(m))
 	}
+	early := m.Survey()()
 	m, asked := deliver(m, answer)
-	m = run(m, asked)
+	var after []tea.Msg
+	each(asked, func(msg tea.Msg) { after = append(after, msg) })
+	// The first is the spinner's next frame.
+	if len(after) != 3 {
+		t.Fatalf("the answer is followed by %d messages, want a frame, the survey and the end of the sign", len(after))
+	}
+	seen, gone := after[1], after[2]
+	for when, m := range map[string]tui.Model{"with the answer": m, "after a survey from before it": first(update(m, early))} {
+		if got := opening(m); !slices.Equal(got, []string{"home"}) || !slices.Equal(atRest(m), []string{"play"}) {
+			t.Errorf("opening %v, stopped %v %s; want the sign kept", got, atRest(m), when)
+		}
+	}
+	if late := first(update(m, gone)); len(opening(late)) != 0 {
+		t.Errorf("opening %v with no survey, want the sign gone by itself", opening(late))
+	}
+	m, _ = update(m, seen)
 	if len(opening(m)) != 0 || !slices.Equal(atRest(m), []string{"play"}) || strings.Count(pane(m), theme.Default().Glyphs.Running+" running") != 2 {
 		t.Errorf("the pane:\n%s\nwant the project and its home running", pane(m))
 	}
@@ -183,14 +209,14 @@ func TestEachPressShowsItsOwnSign(t *testing.T) {
 	if got := opening(m); !slices.Equal(got, []string{"docs", "web"}) {
 		t.Errorf("opening %v of work, want docs and web", got)
 	}
-	m = run(m, docs)
+	m = surveyedAfter(m, docs)
 	if got := opening(m); !slices.Equal(got, []string{"web"}) {
 		t.Errorf("opening %v once docs ended, want web", got)
 	}
-	if m = run(m, web); !slices.Equal(opening(m), []string{"web"}) {
+	if m = surveyedAfter(m, web); !slices.Equal(opening(m), []string{"web"}) {
 		t.Errorf("opening %v with the second press of web out, want web", opening(m))
 	}
-	if m = run(m, again); len(opening(m)) != 0 || !slices.Equal(atRest(m), []string{"work"}) {
+	if m = surveyedAfter(m, again); len(opening(m)) != 0 || !slices.Equal(atRest(m), []string{"work"}) {
 		t.Errorf("opening %v, stopped %v; want work stopped again and play busy", opening(m), atRest(m))
 	}
 }

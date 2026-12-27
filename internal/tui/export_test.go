@@ -22,8 +22,8 @@ func (m Model) AwaitSwitch() tea.Cmd { return m.awaitSwitch() }
 func SwitchPressed() tea.Msg { return switchMsg{} }
 
 // NewWithoutWaits is New with no close wait, no mirror gap, no spinner gap, no
-// curtain lift and no wait before the quit of a full shutdown, the model every
-// test builds: a shutdown whose host keeps a closed instance listed does not
+// curtain lift, no hold of a sign and no wait before the quit of a full shutdown,
+// the model every test builds: a shutdown whose host keeps a closed instance listed does not
 // wait out core.CloseWait, and the ticks of the mirror and the spinner fire at
 // once.
 // TestASurfaceWaits builds with New, so the real ones stay pinned. A core with
@@ -38,6 +38,7 @@ func NewWithoutWaits(c *core.Core, projects []core.Project, stateRoot, configRoo
 	m.spinGap = 0
 	m.curtainLift = 0
 	m.quitWait = 0
+	m.signHold = 0
 	return m
 }
 
@@ -137,13 +138,17 @@ func (m Model) WithCurtainLift(wait time.Duration) Model {
 
 func (m Model) QuitWait() time.Duration { return m.quitWait }
 
-// MirrorInterval, SpinInterval, CurtainLift and QuitAfterShutdown are those
+// SignHold is how long the sign of a go that ended waits for a survey at most.
+func (m Model) SignHold() time.Duration { return m.signHold }
+
+// MirrorInterval, SpinInterval, CurtainLift, QuitAfterShutdown and SignHold are those
 // waits of a surface that runs.
 const (
 	MirrorInterval    = mirrorInterval
 	SpinInterval      = spinInterval
 	CurtainLift       = curtainLift
 	QuitAfterShutdown = quitAfterShutdown
+	SignHold          = signHold
 )
 
 // Walking reports a shutdown or a restore that runs.
