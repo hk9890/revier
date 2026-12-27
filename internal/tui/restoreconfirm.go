@@ -10,12 +10,13 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/session"
+	"github.com/hk9890/revier/internal/theme"
 )
 
-// The restore confirm stands before a restore while anything is open here, or
+// The restore confirm stands before a restore while a workspace is open here, or
 // can be, as the runtime did not answer: Enter on a session, a double click on one,
 // and the start dialog's "Restore this session" ask first then, and restore at
-// once while nothing is open. A restore closes nothing, so the confirm says so,
+// once while none is. A restore closes nothing, so the confirm says so,
 // and the pane shows the restore plan of the sessions screen.
 
 // restoreConfirm is the confirm while it is up: the cursor, and the screen it
@@ -34,7 +35,7 @@ type restoreConfirm struct {
 const restoreCancelRow = 1
 
 // restoreHere restores the session under the sessions screen's cursor at
-// once when the last survey of this machine found nothing open, and else
+// once when the last survey of this machine found no workspace open, and else
 // asks first. What is open is not known before the first survey, nor
 // while the runtime does not answer, so it asks then too.
 func (m Model) restoreHere(back screen) (tea.Model, tea.Cmd) {
@@ -73,14 +74,15 @@ func (m Model) runRestore(from screen) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// openNow counts the projects with anything open at the last survey, and
-// those of which the runtime could not tell.
+// openNow counts the projects with a workspace or another target of the runtime
+// open at the last survey, and those of which the runtime could not tell. A
+// window is none of either: no restore opens or closes one (decisions/0214).
 func openNow(c *core.Core, r core.Report) (open, unknown int) {
 	for _, v := range r.Views {
 		switch {
-		case v.Held():
+		case c.RuntimeHolds(v):
 			open++
-		case c.RuntimeUnknown(v):
+		case c.RuntimeUnsaid(v):
 			unknown++
 		}
 	}
@@ -156,13 +158,13 @@ func (r *restoreConfirm) session() session.Session {
 }
 
 // openNow is how many projects are open now, as far as the last survey could
-// tell, and empty before the first one.
+// tell, and empty before the first one and once none is.
 func (r *restoreConfirm) openNow(sf surface) string {
-	if !sf.settled.Surveyed {
+	open, unknown := openNow(sf.core, sf.report)
+	if !sf.settled.Surveyed || open+unknown == 0 {
 		return ""
 	}
-	open, unknown := openNow(sf.core, sf.report)
-	if open == 0 && unknown > 0 {
+	if open == 0 {
 		return " What is open now is unknown."
 	}
 	are := " are"
@@ -191,13 +193,18 @@ func (r *restoreConfirm) text(sf surface) string {
 	text := r.choices.draw(sf, "", []string{"Restore", "Cancel"}, r.row, -1) + "\n\n" +
 		sayIn(th.Meta, "Nothing closes: the projects open now that the session does not hold stay open.", w)
 	if name, _ := r.name(sf); sf.pane <= 0 && name != sessionTitle(r.session()) {
-		style := th.ProjectName
-		if r.session().Name == "" {
-			style = th.Path
-		}
-		text += "\n\n" + sayIn(style, sessionTitle(r.session()), w)
+		text += "\n\n" + sessionTitleIn(th, r.session(), w)
 	}
 	return text
+}
+
+// sessionTitleIn is the session's title whole on the lines of a body, a name in
+// the style of names and an ID in its own.
+func sessionTitleIn(th theme.Theme, s session.Session, w int) string {
+	if s.Name == "" {
+		return sayIn(th.Path, sessionTitle(s), w)
+	}
+	return sayIn(th.ProjectName, sessionTitle(s), w)
 }
 
 // mouse is a click on a choice, which puts the cursor on it, and the second one

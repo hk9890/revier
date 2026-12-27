@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // alt+p opens the confirm for the scope of where it is pressed, and types
@@ -27,8 +29,8 @@ func TestAltPOpensTheConfirmOfWhereItIsPressed(t *testing.T) {
 		choice   string
 	}{
 		{"project row", func(m tui.Model) tui.Model { return m }, "Pause demo?", "Pause demo"},
-		{"agent list", switched, "Pause this agent?", "Pause this agent"},
-		{"pane's agents", func(m tui.Model) tui.Model { m, _ = press(m, "tab"); return m }, "Pause this agent?", "Pause this agent"},
+		{"agent list", switched, "Pause agent of demo?", "▌ Pause "},
+		{"pane's agents", func(m tui.Model) tui.Model { m, _ = press(m, "tab"); return m }, "Pause agent of demo?", "▌ Pause "},
 		{"sessions screen", func(m tui.Model) tui.Model { m, _ = press(m, "alt+s"); return m }, "Pause every agent?", "Pause every agent"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -47,14 +49,81 @@ func TestAltPOpensTheConfirmOfWhereItIsPressed(t *testing.T) {
 	}
 }
 
+// The question names the one agent it pauses as the close's does, by its harness,
+// what it is on and its project, and asks the same when alt+p leads to it from
+// the close confirm of an agent with a title. The name follows the survey, since
+// another agent can run in the panel by then, and stays while the runtime does
+// not answer.
+func TestThePauseOfOneAgentNamesIt(t *testing.T) {
+	const asks = `Pause agent "Terraform: move DNS to …" of demo?`
+	for _, keys := range [][]string{{"alt+p"}, {"alt+q", "alt+p"}, {"delete", "alt+p"}} {
+		m, rt := pauseWorld(t)
+		rt.Retitle("1", "agent busy Terraform: move DNS to the new zone")
+		m = switched(survey(m))
+		for _, k := range keys {
+			m = step(m, k)
+		}
+		if sub := lines(m)[2]; !strings.Contains(sub, asks) {
+			t.Errorf("%v: question = %q, want %q", keys, sub, asks)
+		}
+		if sub := lines(silence(m, rt))[2]; !strings.Contains(sub, asks) {
+			t.Errorf("%v: question = %q while the runtime is silent, want %q", keys, sub, asks)
+		}
+		rt.Retitle("1", `agent busy Fix the "name" column`)
+		if sub, now := lines(survey(m))[2], `Pause agent "Fix the "name" column" of demo?`; !strings.Contains(sub, now) {
+			t.Errorf("%v: question = %q after a survey, want %q", keys, sub, now)
+		}
+	}
+}
+
+// The question does not quote what an agent with no title said last: another
+// agent can run in the panel since. While the pause runs, the question stays the
+// one that was asked.
+func TestThePauseQuestionQuotesOnlyWhatTheSurveySees(t *testing.T) {
+	said, _, _ := listedWorld(t, 200, 40, listed{project: "demo", status: revier.StatusWorking, said: "I moved the DNS zone."})
+	said, _ = press(said, "alt+p")
+	if sub := lines(said)[2]; !strings.Contains(sub, "Pause claude of demo?") {
+		t.Errorf("question = %q, want the harness alone", sub)
+	}
+
+	m, rt := pauseWorld(t)
+	m, _ = press(switched(m), "alt+p")
+	m, _ = press(m, "enter")
+	rt.Retitle("1", "agent busy Write the changelog")
+	if sub := lines(survey(m))[2]; !strings.Contains(sub, "Pause agent of demo?") {
+		t.Errorf("question = %q while the pause runs, want the one that was asked", sub)
+	}
+}
+
+// A question too long for its line cuts the project's name in its middle, on the
+// pause as on the close. With no room for that, the line's end is cut, once.
+func TestAQuestionTooLongForItsLineCutsTheProject(t *testing.T) {
+	m, _, _ := listedWorld(t, 200, 36, listed{project: "customer-portal-frontend", status: revier.StatusWorking, on: "Terraform: move DNS to the new zone"})
+	for _, tc := range []struct {
+		width int
+		want  string
+	}{
+		{150, ` claude "Terraform: move DNS to …" of customer-portal-frontend?`},
+		{120, ` claude "Terraform: move DNS to …" of cust…rontend?`},
+		{104, ` claude "Terraform: move DNS to …" of customer-p…`},
+	} {
+		for key, verb := range map[string]string{"alt+p": "Pause", "alt+q": "Close"} {
+			sub, _, _ := strings.Cut(lines(step(resize(m, tc.width, 36), key))[2], "│")
+			if got := strings.TrimSpace(sub); got != verb+tc.want {
+				t.Errorf("width %d: question = %q, want %q", tc.width, got, verb+tc.want)
+			}
+		}
+	}
+}
+
 // Enter types the stop message into the working agent alone, once, and the
 // surface the confirm was opened from comes back and says so. An idle agent
 // gets nothing, and a survey after it asks no more: revier keeps no pause.
 func TestEnterAsksTheWorkingAgentAlone(t *testing.T) {
 	m, rt := pauseWorld(t, "agent idle")
 	m, _ = press(m.WithRefresh(time.Millisecond), "alt+p")
-	if s := pane(m); !strings.Contains(s, "paused") || !strings.Contains(s, "home:2") {
-		t.Errorf("pane = %q, want the idle agent left", s)
+	if s := pane(m); !strings.Contains(s, "keep") || !strings.Contains(s, "home:2") {
+		t.Errorf("pane = %q, want the idle agent kept", s)
 	}
 
 	m, cmd := press(m, "enter")
@@ -129,6 +198,26 @@ func TestThePausePlanSaysWhyItSkipsAnAgent(t *testing.T) {
 	}
 }
 
+// The plan's first column says what the pause does to each agent: ask, skip, or
+// keep for one out of a turn, a failed one too. "asks" over the choices counts
+// the rows that say ask.
+func TestThePausePlanSaysWhatItDoesToEachAgent(t *testing.T) {
+	m, _ := pauseWorld(t, "agent ask", "agent idle", "agent error", "agent busy")
+	m, _ = press(m, "alt+p")
+	var ops []string
+	for _, line := range strings.Split(pane(m), "\n") {
+		if f := strings.Fields(line); len(f) > 2 && strings.HasPrefix(f[2], "home:") {
+			ops = append(ops, f[1]+" "+f[2])
+		}
+	}
+	if want := []string{"ask home:1", "skip home:2", "keep home:3", "keep home:4", "ask home:5"}; !slices.Equal(ops, want) {
+		t.Errorf("plan = %q, want %q in:\n%s", ops, want, pane(m))
+	}
+	if s := screen(m); !strings.Contains(s, "asks 2 ·") {
+		t.Errorf("screen = %q, want the two agents it asks counted", s)
+	}
+}
+
 // A plan that asks no agent offers no pause: the cursor starts on Cancel and
 // ↑ does not leave it, so the footer offers no pause and no choice, and Enter
 // goes back with nothing typed.
@@ -173,7 +262,7 @@ func TestAClickOnThePauseButtonOpensTheConfirm(t *testing.T) {
 	m = switched(m)
 	x, y := cellOf(t, m, "pause alt+p")
 	m = clickAt(m, x+1, y)
-	if s := screen(m); !strings.Contains(s, "Pause this agent?") || len(rt.Sent) != 0 {
+	if s := screen(m); !strings.Contains(s, "Pause agent of demo?") || len(rt.Sent) != 0 {
 		t.Errorf("screen = %q, sent %+v; want the agent's confirm and nothing sent", s, rt.Sent)
 	}
 }
@@ -208,8 +297,8 @@ func TestThePauseButtonOfAnAgentItCannotAskIsDim(t *testing.T) {
 		t.Errorf("pane = %q, want no line about the pause", s)
 	}
 	m, _ = press(m, "alt+p")
-	if s := pane(m); !strings.Contains(s, "paused") {
-		t.Errorf("confirm pane = %q, want the idle agent left as it is", s)
+	if s := pane(m); !strings.Contains(s, "keep") {
+		t.Errorf("confirm pane = %q, want the idle agent kept as it is", s)
 	}
 }
 

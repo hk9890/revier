@@ -276,9 +276,10 @@ message. Send or delete it before you pause the agent.
 
 In the TUI, alt+p pauses what the cursor is on: the agent of an agent row,
 the project of a project row, every agent on the sessions screen. A confirm
-shows what the pause asks of each agent, and types nothing before Enter. Ctrl+C
-while it asks quits once every agent has its message; a second Ctrl+C quits at
-once.
+shows what the pause asks of each agent, and types nothing before Enter: `ask`
+gets the message, `skip` cannot take it and the plan says why, and `keep` does
+not work now and gets nothing. Ctrl+C while it asks quits once every agent has
+its message; a second Ctrl+C quits at once.
 
 ## Shut everything down
 
