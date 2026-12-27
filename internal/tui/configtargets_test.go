@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -1061,5 +1062,69 @@ func TestAResetTargetNamesTheInstallWhereItsKeyChanges(t *testing.T) {
 		if f := strings.TrimSpace(footer(m)); f != note {
 			t.Errorf("footer after the reset of %s = %q, want %q", own, f, note)
 		}
+	}
+}
+
+// The desktop gives the trigger key to the popup alone: a target takes it on
+// neither screen, however it is spelled, and the form stays open. A file that
+// holds the two on one key already still saves with another field changed.
+func TestATargetsNewKeyIsNotTheTriggerKey(t *testing.T) {
+	for name, open := range targetScreens(t) {
+		m, _ := press(downs(open(), 1), "enter")
+		m = typeInto(clearField(downs(m, 1)), "Alt+Space")
+		m, _ = press(m, "enter")
+		if f := footer(m); !strings.Contains(f, `target "editor" and ui.trigger_key share key "alt+space": "Alt+Space" and "alt-space"`) || !strings.Contains(cursorOn(m), "key           Alt+Space") {
+			t.Errorf("%s screen: footer = %q, want the key refused and the form open:\n%s", name, f, screen(m))
+		}
+		m, _ = press(typeInto(clearField(m), "alt-j"), "enter")
+		if f := strings.TrimSpace(footer(m)); f != setupNote {
+			t.Errorf("%s screen: footer after a free key = %q, want the target saved", name, f)
+		}
+	}
+
+	m, root := targetsSurfaceOver(t, sharedTargets+"\n[ui]\ntrigger_key = \"ctrl+shift+o\"\n")
+	m, _ = press(onTargetRow(m, 1), "enter")
+	m = typeInto(clearField(downs(m, 13)), "code") // the window's command
+	m, _ = press(m, "enter")
+	if got := fileText(t, config.File(root)); !strings.Contains(got, `launch = ["code"]`) {
+		t.Errorf("config.toml =\n%s\nwant the new command; footer: %s", got, footer(m))
+	}
+}
+
+// The trigger key is no key of a target, of config.toml or of a project, and an
+// empty one is the default: the field stays open and nothing is written.
+func TestTheTriggerKeyIsNoTargetsKey(t *testing.T) {
+	own := demoProject + "  [target.window]\n  launch = [\"code\"]\n\n[[target]]\nname = \"docs\"\nkey = \"alt-space\"\n  [target.command]\n  run = [\"true\"]\n"
+	for typed, want := range map[string]string{
+		"Ctrl+Shift+O": `target "editor" and ui.trigger_key share key "ctrl+shift+o": "ctrl-shift-o" and "Ctrl+Shift+O"`,
+		"ctrl+o":       `demo: target "editor" and ui.trigger_key share key "ctrl+o": "ctrl-o" and "ctrl+o"`,
+		"":             `demo: target "docs" and ui.trigger_key share key "alt+space": "alt-space" and "alt-space"`,
+	} {
+		shared := "[ui]\ntrigger_key = \"alt-j\"\n\n" + sharedTargets
+		m, file, _ := projectSurfaceOver(t, shared, own, hosttest.NewRuntime("rt"))
+		m, _ = press(m, "alt+c")
+		m = configOn(t, m, "Trigger key")
+		m, _ = press(m, "enter")
+		m, _ = press(typeInto(clearField(m), typed), "enter")
+		if f := footer(m); !strings.Contains(f, want) {
+			t.Errorf("footer after %q = %q, want %q", typed, f, want)
+		}
+		if got := fileText(t, config.File(filepath.Dir(filepath.Dir(file)))); got != shared {
+			t.Errorf("config.toml after %q =\n%s\nwant it untouched", typed, got)
+		}
+		m, _ = press(typeInto(clearField(m), "f9"), "enter")
+		if f := strings.TrimSpace(footer(m)); f != setupNote {
+			t.Errorf("footer after a free key = %q, want it written and the field closed", f)
+		}
+	}
+}
+
+// A shared target that the configuration refuses is in no project, and its key can
+// be on the desktop from an install before it broke: its delete names the install.
+func TestADeletedRefusedSharedTargetNamesTheInstall(t *testing.T) {
+	m, _ := targetsSurfaceOver(t, sharedTargets+"\n[[target]]\nname = \"editor\"\nkey = \"f9\"\n  [target.command]\n  run = [\"true\"]\n")
+	m, _ = press(onTargetRow(m, 3), "alt+d")
+	if m, _ = press(m, "y"); strings.TrimSpace(footer(m)) != setupNote {
+		t.Errorf("footer = %q, want %q", footer(m), setupNote)
 	}
 }

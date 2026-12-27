@@ -307,7 +307,7 @@ func TestATabWhoseCommandEndedBeforeItsFocusSaysItExited(t *testing.T) {
 		Inside: "home", Panels: []revier.PanelSpec{{Kind: revier.PanelTool, Command: []string{"true"}}}}})
 
 	_, err := press(context.Background(), c, prepared(t, proj), "quick")
-	want := `hc: open tab quick: the tool panel's command "true" exited as soon as it started`
+	want := `hc: open tab quick: the tool panel's command exited as soon as it started: "true"`
 	if err == nil || err.Error() != want {
 		t.Fatalf("err = %v, want %q", err, want)
 	}
@@ -367,7 +367,7 @@ func TestATabThatEndsBeforeItsFocusAndAgainSaysItExited(t *testing.T) {
 	c := &core.Core{Runtime: endingTab{rt}, View: endingTab{rt}}
 
 	_, err := press(context.Background(), c, p, "quick")
-	want := `hc: open tab quick: the tool panel's command "true" exited as soon as it started`
+	want := `hc: open tab quick: the tool panel's command exited as soon as it started: "true"`
 	if err == nil || err.Error() != want {
 		t.Fatalf("err = %v, want %q", err, want)
 	}

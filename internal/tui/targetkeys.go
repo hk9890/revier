@@ -3,7 +3,9 @@ package tui
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -106,6 +108,37 @@ func rekeyed(sf surface, was, is revier.Target) string {
 		return ""
 	}
 	return setupKeysNote
+}
+
+// rekeyedBy is rekeyed for a delete that turned the projects was into is: a key
+// that a target of another project has too stays on the desktop. A target the
+// configuration refuses counts too: an install before it broke can have put its
+// key there, and the next one leaves it while the target is in a file.
+func rekeyedBy(sf surface, was, is []core.Project) string {
+	type bound struct {
+		target revier.TargetName
+		key    core.Chord
+	}
+	keys := func(projects []core.Project) map[bound]bool {
+		out := map[bound]bool{}
+		for _, p := range projects {
+			for _, t := range p.Targets {
+				if c, err := core.ParseChord(t.Key); err == nil {
+					out[bound{t.Name, c}] = true
+				}
+			}
+		}
+		return out
+	}
+	if sf.here != thisMachine || maps.Equal(keys(was), keys(is)) {
+		return ""
+	}
+	return setupKeysNote
+}
+
+// joined is notes for the footer on its one line, without the empty ones.
+func joined(notes ...string) string {
+	return strings.Join(slices.DeleteFunc(notes, func(n string) bool { return n == "" }), "; ")
 }
 
 // typedDesktopKey is why a key typed for the desktop is refused, nil for none. A

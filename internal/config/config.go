@@ -315,6 +315,20 @@ func (c *Config) TriggerKey() (core.Chord, error) {
 	return core.ParseChord(c.UI.TriggerKey)
 }
 
+// SharesTrigger is why the desktop cannot have both the target's key and the
+// trigger key, nil where it can. No load refuses the target for it: it still
+// opens from the TUI, and only the install of the keys stops.
+func (u UI) SharesTrigger(t revier.Target) error {
+	trigger, err := (&Config{UI: u}).TriggerKey()
+	if err != nil {
+		return nil
+	}
+	if chord, err := core.ParseChord(t.Key); err != nil || chord != trigger {
+		return nil
+	}
+	return fmt.Errorf("target %q and ui.trigger_key share key %q: %q and %q", t.Name, trigger, t.Key, cmp.Or(u.TriggerKey, DefaultTriggerKey))
+}
+
 // LoadProjects reads every *.toml in dir, sorted by name so ordering is stable
 // across machines. inh is what config.toml gives every project file.
 func LoadProjects(dir string, inh Inherited) ([]core.Project, error) {

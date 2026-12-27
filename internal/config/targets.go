@@ -140,15 +140,18 @@ func SharedRefusals(projects []core.Project, shared []map[string]any, inh Inheri
 }
 
 // SharedKeyRefusals is the refusal of each key config.toml writes that is no
-// key, in the order of its targets, and each project's reasons without it:
-// parallel to projects, then to the project's targets, one reason per line and
-// empty where none is left. The refusal is taken off a project whose file
-// writes no key for the target, and one no project has is left out.
-func SharedKeyRefusals(projects []core.Project, inh Inherited) (refused []error, reasons [][]string) {
+// key or is the trigger key of ui, in the order of its targets, and each
+// project's reasons without it: parallel to projects, then to the project's
+// targets, one reason per line and empty where none is left. The refusal is
+// taken off a project whose file writes no key for the target, and one no
+// project has is left out.
+func SharedKeyRefusals(projects []core.Project, inh Inherited, ui UI) (refused []error, reasons [][]string) {
 	shared := ListTargets(inh.Targets)
 	broken := map[revier.TargetName]error{}
 	for _, t := range shared {
 		if _, err := chordOf(t); t.Key != "" && err != nil {
+			broken[t.Name] = err
+		} else if err := ui.SharesTrigger(t); err != nil {
 			broken[t.Name] = err
 		}
 	}
@@ -158,10 +161,11 @@ func SharedKeyRefusals(projects []core.Project, inh Inherited) (refused []error,
 		reasons[n] = make([]string, len(p.Targets))
 		keyed, err := keysWritten(p.File)
 		for i, t := range p.Targets {
-			if p.TargetErr(i) == nil {
+			reason := errors.Join(p.TargetErr(i), ui.SharesTrigger(t))
+			if reason == nil {
 				continue
 			}
-			lines := strings.Split(p.TargetErr(i).Error(), "\n")
+			lines := strings.Split(reason.Error(), "\n")
 			if refusal := broken[t.Name]; refusal != nil && err == nil && !keyed[t.Name] {
 				own := slices.DeleteFunc(slices.Clone(lines), func(line string) bool { return line == refusal.Error() })
 				inherited[t.Name] = inherited[t.Name] || len(own) < len(lines)

@@ -201,11 +201,7 @@ func dropTag(lines []string, key string) []string {
 			last := t.end == len(lines)
 			lines = dropLines(lines, t.header, t.header+1)
 			if last {
-				end := len(lines)
-				for end > 0 && strings.TrimSpace(lines[end-1]) == "" {
-					end--
-				}
-				lines = append(lines[:end], "")
+				lines = endingInNewline(lines)
 			}
 			return lines
 		}

@@ -42,7 +42,7 @@ func cmdDoctor(out io.Writer, args []string) error {
 		return err
 	}
 
-	sharedKeys, reasons := config.SharedKeyRefusals(projects, cfg.Inherited())
+	sharedKeys, reasons := config.SharedKeyRefusals(projects, cfg.Inherited(), cfg.UI)
 	// A tabwriter, as `revier list` uses, so the column is as wide as the
 	// longest label under it. A fixed width fits `target "web"` and not
 	// `target "worktree"`, and a target name has no length limit.
@@ -283,6 +283,8 @@ func advise(msg string) string {
 		return "rename one of the two, or delete the duplicate table"
 	case strings.Contains(msg, "is no key name"):
 		return "correct the key, such as `ctrl-shift-o`: after the modifiers stands a letter from a to z, a digit, f1-f24 or a GNOME key name such as `space`"
+	case strings.Contains(msg, "ui.trigger_key share key"):
+		return "give the target another key, or set another `trigger_key` in [ui]"
 	case strings.Contains(msg, "share key"):
 		return "give one of the two another key, or leave it without one"
 	case strings.Contains(msg, "runtime realization has no name"):
