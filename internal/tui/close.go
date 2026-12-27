@@ -84,6 +84,14 @@ func (m Model) askClose() (tea.Model, tea.Cmd) {
 	return m.closeRow(name, core.CloseRow{}, string(name), false)
 }
 
+// closesTarget reports that del on the target under the cursor closes something,
+// by the plan of the last survey. askClose plans the same close on a new one.
+func (m Model) closesTarget(project revier.ProjectName) bool {
+	rows := m.targetRows()
+	return m.tcursor < len(rows) &&
+		len(m.core.ClosePlan(m.report, project, core.CloseRow{Target: rows[m.tcursor].target.Name})) > 0
+}
+
 // agentClose is the close of an agent row's agent. asks is alt+q's, which
 // always asks. The confirm offers to pause the agent first.
 func agentClose(it agentItem, asks bool) closePlannedMsg {

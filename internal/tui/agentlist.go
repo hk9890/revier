@@ -636,19 +636,31 @@ func (al *agentList) selectFirst(s revier.Status) bool {
 }
 
 // selectWorthALook puts the cursor on the first of the rows in view most
-// worth a look, by agentRank. The rows that hold the query whole come before
-// those that hold its letters apart, as in ranked.
+// worth a look, by agentRank. The rows of the project the query names come
+// before every other row, and the rows that hold the query whole before those
+// that hold its letters apart, as in ranked.
 func (al *agentList) selectWorthALook() {
-	best, bestApart, bestRank := 0, true, len(agentRank)
+	const (
+		named = iota
+		whole
+		apart
+	)
+	best, bestMatch, bestRank := 0, apart, len(agentRank)
 	for i, item := range al.list.VisibleItems() {
 		it, ok := item.(agentItem)
 		if !ok {
 			continue
 		}
-		apart := al.filter != "" && wholeMatch(al.filter, it.FilterValue()) == nil
+		match := apart
+		switch {
+		case strings.EqualFold(al.filter, string(it.project.Name)):
+			match = named
+		case al.filter == "" || wholeMatch(al.filter, it.FilterValue()) != nil:
+			match = whole
+		}
 		rank := agentRank[it.agent.State.Status]
-		if bestApart && !apart || apart == bestApart && rank < bestRank {
-			best, bestApart, bestRank = i, apart, rank
+		if match < bestMatch || match == bestMatch && rank < bestRank {
+			best, bestMatch, bestRank = i, match, rank
 		}
 	}
 	al.list.Select(best)

@@ -284,11 +284,54 @@ func TestAQueryGoesToTheAgentThatHoldsItWhole(t *testing.T) {
 		t.Errorf("selected = %q, want the agent of infra", row)
 	}
 
+	// No project's name, so that the row that holds it whole decides alone.
+	m, _, _ = listedWorld(t, 140, 30, working, apart)
+	m = typeInto(m, "nfra")
+	if rows := listedRows(m); len(rows) != 2 {
+		t.Fatalf("rows = %q, want both agents matched", rows)
+	}
+	if row := selectedRow(t, m); !strings.Contains(row, "move the zone") {
+		t.Errorf("selected = %q, want the agent that holds the query whole", row)
+	}
+
 	m, _, _ = listedWorld(t, 140, 30, working, apart,
 		listed{project: "infra", status: revier.StatusIdle, on: "the rester"})
 	m, _ = press(m, "infra")
 	if row := selectedRow(t, m); !strings.Contains(row, "the rester") {
 		t.Errorf("selected = %q, want the idle agent of infra", row)
+	}
+}
+
+// The whole name of a project goes to an agent of that project, also when it
+// works: an agent at rest of another project that holds the name, in its
+// project's name or in its title, is not the one typed for. Among the agents of
+// the project named, the one at rest is selected.
+func TestAProjectNameGoesToAnAgentOfThatProject(t *testing.T) {
+	working := listed{project: "revier", status: revier.StatusWorking, on: "the worker"}
+	for _, other := range []listed{
+		{project: "revier-web", status: revier.StatusBlocked, on: "the asker"},
+		{project: "my-revier", status: revier.StatusBlocked, on: "the asker"},
+		{project: "shop", status: revier.StatusBlocked, on: "the asker about revier"},
+	} {
+		for _, query := range []string{"revier", "Revier"} {
+			for _, agents := range [][]listed{{working, other}, {other, working}} {
+				m, _, _ := listedWorld(t, 140, 30, agents...)
+				m = typeInto(m, query)
+				if rows := listedRows(m); len(rows) != 2 {
+					t.Fatalf("rows for %s = %q, want both agents matched", query, rows)
+				}
+				if row := selectedRow(t, m); !strings.Contains(row, "the worker") {
+					t.Errorf("selected = %q for %s beside %s, want the agent of revier", row, query, other.project)
+				}
+			}
+		}
+
+		m, _, _ := listedWorld(t, 140, 30, other, working,
+			listed{project: "revier", status: revier.StatusIdle, on: "the rester"})
+		m = typeInto(m, "revier")
+		if row := selectedRow(t, m); !strings.Contains(row, "the rester") {
+			t.Errorf("selected = %q beside %s, want the idle agent of revier", row, other.project)
+		}
 	}
 }
 

@@ -150,6 +150,9 @@ func TestTheNewProjectScreenLabelsWhatItWrites(t *testing.T) {
 		s.open()
 		s.path.SetValue(tc.typed)
 		s.step, s.dir = tc.step, tc.typed
+		if tc.step == newRoot {
+			s.rows, s.row = []string{t.TempDir()}, 0
+		}
 		var got []string
 		for line := range strings.SplitSeq(ansi.Strip(s.body(sf).text), "\n") {
 			got = append(got, strings.TrimRight(line, " "))

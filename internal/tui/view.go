@@ -748,13 +748,16 @@ func (m Model) footer() string {
 	// target keys: those change from row to row, and these never do.
 	// del, the pause and the shutdown on a project with nothing open here
 	// only say so: they are offered where they act, on the project and on its
-	// targets, and alt+del, which acts there, stays. The project screen opens
+	// targets, and alt+del, which acts there, stays. On a target del acts on
+	// that target alone, and the other two on its project. The project screen opens
 	// no file that does not parse, a project in no file has none to edit
 	// or delete, and an agent is in no file. Before the first survey what is open is not known. The
 	// top bar has no pause or shutdown button, so the footer shows their keys
 	// before the file keys, which a narrow footer cuts first.
 	if row && !m.onClone() && (m.focus == focusAgents || !m.surveyed || m.openHere(v)) {
-		keys = append(keys, m.keys.Close)
+		if m.focus != focusTargets || !m.surveyed || m.closesTarget(v.Project.Name) {
+			keys = append(keys, m.keys.Close)
+		}
 		keys = append(keys, m.pauseShutdownHelp(row)...)
 	}
 	if p, _ := m.project(v.Project.Name); p.File != "" {

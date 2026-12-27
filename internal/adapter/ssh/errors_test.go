@@ -21,6 +21,7 @@ func TestClassifyNamesTheCauseAndTheRemedy(t *testing.T) {
 	}{
 		{"host key", "Host key verification failed.", "run `ssh router` once", status255},
 		{"changed host key", "@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed.", "not the one this machine knows", status255},
+		{"revoked keys file", "Error checking host key ED25519 SHA256:o/gl58Dk in revoked keys file /etc/ssh/revoked_keys: No such file or directory\nHost key verification failed.", "cannot read its file of revoked host keys", status255},
 		{"auth", "user@desk: Permission denied (publickey,password).", "key auth", status255},
 		{"dns", "ssh: Could not resolve hostname nope: Name or service not known", "does not resolve", status255},
 		{"timeout", "ssh: connect to host router port 22: Connection timed out", "no answer on port 22", status255},
@@ -36,6 +37,31 @@ func TestClassifyNamesTheCauseAndTheRemedy(t *testing.T) {
 			}
 			if strings.Contains(got, "revier list --json") {
 				t.Errorf("classify = %q, want no command in a known failure", got)
+			}
+		})
+	}
+}
+
+// A revoked host key can be a stolen one, so the reason never advises to accept
+// it. ssh says so in two ways: for a mark in known_hosts, and for the file that
+// RevokedHostKeys names.
+func TestClassifyNeverAdvisesToAcceptARevokedHostKey(t *testing.T) {
+	for name, stderr := range map[string]string{
+		"known_hosts": `@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+@       WARNING: REVOKED HOST KEY DETECTED!               @
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+The ED25519 host key for router is marked as revoked.
+This could mean that a stolen key is being used to
+impersonate this host.
+ED25519 host key for router was revoked and you have requested strict checking.
+Host key verification failed.`,
+		"RevokedHostKeys": `Host key ED25519 SHA256:NUOUBQQMp82MY/RAahgEOCiMm+YLjONhU+cJsaJTqe8 revoked by file /etc/ssh/revoked_keys
+Host key verification failed.`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := ssh.Classify("router", nil, stderr, exitStatus(255)).Error()
+			if !strings.Contains(got, "its host key is revoked") || strings.Contains(got, "accept") {
+				t.Errorf("classify = %q, want the key named as revoked and no advice to accept it", got)
 			}
 		})
 	}

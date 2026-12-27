@@ -206,7 +206,11 @@ func (s *createScreen) rootKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		s.syncRows()
 		return res, s.path.Focus()
 	case key.Matches(msg, sf.keys.Enter):
-		return s.addOrMake(sf, s.rootTarget(s.row)), nil
+		res = s.addOrMake(sf, s.fieldDir())
+		if res.err != nil && s.saysRefusal(sf, res.err) {
+			return outcome{}, nil
+		}
+		return res, nil
 	case key.Matches(msg, sf.keys.Down):
 		return s.choose(+1), nil
 	case key.Matches(msg, sf.keys.Up):
@@ -301,10 +305,13 @@ func (s *createScreen) cloneInto(sf surface, dir, url string) outcome {
 
 func (s *createScreen) typed() string { return strings.TrimSpace(s.path.Value()) }
 
-// fieldPath is the full path Enter adds: the row chosen under the field, or
-// the field itself.
+// fieldPath is the full path Enter adds: where the name goes in the folder
+// chosen for it, the row chosen under the field, or the field itself.
 func (s *createScreen) fieldPath() string {
-	if s.row >= 0 {
+	switch {
+	case s.step == newRoot:
+		return s.rootTarget(s.row)
+	case s.row >= 0:
 		return s.rows[s.row]
 	}
 	return s.typed()
@@ -412,28 +419,33 @@ func newFaultsOf(shared []map[string]any, inh config.Inherited) newFaults {
 	return newFaults{any: config.SharedFault(shared, inh, "https://example.com/new"), bare: config.SharedFault(shared, inh, "")}
 }
 
-// refusal is why Enter refuses what the field holds, nil when it takes it, and
-// what has to change first: the field, or config.toml when no path, no name and
-// no clone URL makes a project.
+// refusal is why Enter refuses what the field holds, or the folder chosen for
+// it, nil when it takes it, and what has to change first: the field, the folder
+// or the field, or config.toml, alone when no path, no name and no clone URL makes
+// a project.
 //
 // A shared target can need the project's git URL. A clone has one, and a folder
-// that is there can have one, which Enter reads: only a full path that is not
-// there is known to have none. A name goes into a folder still to be chosen.
+// that is there can have one, which Enter reads: only a folder that is not there
+// and is not cloned is known to have none. A name in the field has its folder
+// still to be chosen.
 func (s *createScreen) refusal(projects []core.Project, faults newFaults) (until string, err error) {
-	path := isFullPath(s.typed())
-	fault := s.nameFault
-	if path {
-		fault = s.pathFault
+	until, fault := "the field", s.pathFault
+	folderKnown := true
+	switch {
+	case s.step == newRoot:
+		until = "the folder or the field"
+	case !isFullPath(s.typed()):
+		fault, folderKnown = s.nameFault, false
 	}
 	if err := fault(projects); err != nil {
-		return "the field", err
+		return until, err
 	}
 	if faults.any != nil {
 		return "config.toml", faults.any
 	}
-	if path {
+	if folderKnown && !isCloneURL(s.typed()) {
 		if there, _ := folderThere(s.fieldDir()); !there {
-			return "the field", faults.bare
+			return until + " or config.toml", faults.bare
 		}
 	}
 	return "", nil
@@ -702,7 +714,7 @@ func isCloneURL(s string) bool {
 }
 
 // help is the footer of the step the screen is at. It offers enter only
-// where Enter acts: a field the screen refuses has no enter.
+// where Enter acts: a field or a chosen folder the screen refuses has no enter.
 func (s *createScreen) help(sf surface) []key.Binding {
 	k := sf.keys
 	back := helpKey("esc", "back")
@@ -714,7 +726,11 @@ func (s *createScreen) help(sf surface) []key.Binding {
 		// is created.
 		return []key.Binding{helpKey("enter", "create"), back, k.Quit}
 	case s.step == newRoot:
-		return []key.Binding{helpKey("enter", "add the project"), helpKey("↑↓", "choose"), back, k.Quit}
+		keys := []key.Binding{helpKey("↑↓", "choose"), back, k.Quit}
+		if refused() {
+			return keys
+		}
+		return append([]key.Binding{helpKey("enter", "add the project")}, keys...)
 	case isFullPath(typed):
 		keys := []key.Binding{helpKey("tab", "complete"), helpKey("↑↓", "choose"), back, k.Quit}
 		if refused() {
@@ -727,8 +743,8 @@ func (s *createScreen) help(sf surface) []key.Binding {
 	return []key.Binding{helpKey("enter", "choose its folder"), back, k.Quit}
 }
 
-// pathFault is why Enter refuses the full path in the field, or in the row
-// chosen under it, nil when it adds it.
+// pathFault is why Enter refuses the full path it would add (fieldPath), nil
+// when it adds it.
 func (s *createScreen) pathFault(projects []core.Project) error {
 	if err := takenFault(projects, s.fieldPath()); err != nil {
 		return err
@@ -817,8 +833,8 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 	refused := func(until string, err error) []string {
 		return []string{say(th.Attention, err.Error()), say(th.Meta, "Enter writes nothing until "+until+" changes")}
 	}
-	// unless is what Enter does with what the field holds, or why it does
-	// nothing.
+	// unless is what Enter does with what the field holds, or with the folder
+	// chosen for it, or why it does nothing.
 	unless := func(does ...string) []string {
 		if until, err := s.refusal(sf.projects, sf.newFaults); err != nil {
 			return refused(until, err)
@@ -843,7 +859,15 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 		if isCloneURL(typed) {
 			verb = "Enter clones " + typed + " into the folder chosen below"
 		}
-		lines = []string{say(th.Meta, verb), file(config.NameFor(s.newName())), runs()}
+		promise := []string{say(th.Meta, verb), file(config.NameFor(s.newName())), runs()}
+		lines = unless(promise...)
+		// The rows stand still while the choice moves, as those of a full path do.
+		chosen, need := s.row, drawnLines(lines)
+		for s.row = range s.rows {
+			need = max(need, drawnLines(unless(promise...)))
+		}
+		s.row = chosen
+		lines = append(lines, make([]string, need-drawnLines(lines))...)
 		rows = s.rootRows(w - choiceChrome)
 	case typed == "":
 		lines = []string{

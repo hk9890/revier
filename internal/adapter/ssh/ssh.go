@@ -39,7 +39,10 @@ func New(host string) *Remote {
 // ask for a password, which the surface could not answer; the connect timeout
 // bounds a host that is down, where ssh would otherwise wait for the kernel to
 // give up; and the keepalives end a connection whose network went away within a
-// minute.
+// minute. LogLevel has ssh write why it failed, which classify reads, also
+// where the user's ssh configuration silences it. INFO is the default of ssh:
+// at ERROR it leaves out some reasons, such as "Unable to negotiate". The ssh
+// that it starts for a ProxyJump does not get the option.
 //
 // The calls to one host share one connection, whose master outlives the process
 // that opened it by ControlPersist: a handshake is a quarter of a second where
@@ -51,7 +54,7 @@ func New(host string) *Remote {
 // subdirectory - every call connects on its own: a directory under /tmp is not
 // the user's alone.
 func flags() []string {
-	flags := []string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4"}
+	flags := []string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4", "-o", "LogLevel=INFO"}
 	dir := fsutil.RuntimeDir()
 	if dir == "" {
 		return flags

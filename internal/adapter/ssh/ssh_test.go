@@ -81,6 +81,14 @@ func TestOptionsNeverAskForAPassword(t *testing.T) {
 	}
 }
 
+// classify reads the reason in what ssh writes, and a LogLevel in the user's ssh
+// configuration can leave that out, such as the warning of a changed host key.
+func TestSSHWritesItsReasonWhateverTheUsersLogLevel(t *testing.T) {
+	if flags := ssh.Flags(); !slices.Contains(flags, "LogLevel=INFO") {
+		t.Errorf("flags = %q, want LogLevel=INFO", flags)
+	}
+}
+
 // Every call to a host goes over one connection: a handshake is most of what a
 // call costs. Every call probes the connection too, since the keepalives are
 // the master's and any call may be the one that opens it. The socket's

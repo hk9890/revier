@@ -163,8 +163,8 @@ the session does not hold that project, or it did not open, the cursor is on
 the first project of the session that is open. When none is open, the cursor
 is on the project the session was left on, or else on the first one it holds.
 The footer names what did not open
-and what the restore skipped, with the reason, or how many targets
-a cancel did not reach. When the restore ends, failed or cancelled too, the
+and what the restore skipped, with the reason. After a cancel, it first says
+how many targets the restore did not reach. When the restore ends, failed or cancelled too, the
 popup comes back to the front once, and so does a TUI you started inside a
 workspace. A TUI in a terminal window of your own stays where it is.
 
@@ -279,8 +279,9 @@ Each agent takes two lines:
   the next prompt to that agent then reads the whole conversation again.
 
 Type to filter by what the agent does, its project or its worktree. The
-cursor goes to an agent whose row holds what you typed in one piece, and only
-without one to an agent that holds the letters apart. Among several, it goes
+cursor goes to an agent of the project whose whole name you typed. Without one,
+it goes to an agent whose row holds what you typed in one piece, and only
+without that to an agent that holds the letters apart. Among several, it goes
 to one at rest before one that works.
 
 The pane shows the agent's [address](agents.md#drive-an-agent-from-a-script), its

@@ -3,6 +3,7 @@ package tui_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -274,6 +275,52 @@ func TestTheTargetsOfAStoppedProjectOfferNoClose(t *testing.T) {
 	open, _ := press(typeInto(m, "project-01"), "alt+t")
 	if got := footer(open); !strings.Contains(got, "del close") {
 		t.Errorf("footer = %q in the targets of an open project, want del", got)
+	}
+}
+
+// del on a target acts on that target alone, so in the Targets of an open
+// project the footer offers it only on a target that del closes. The pause and
+// the shutdown act on the project, and stay.
+func TestTheTargetsOfAnOpenProjectOfferCloseOnlyWhereItCloses(t *testing.T) {
+	rt, wm, c, projects := world(t, 2)
+	raw := projects[0].Project
+	for _, name := range []revier.TargetName{"stopped", "invalid"} {
+		raw.Targets = append(raw.Targets, revier.Target{Name: name, Window: &revier.Realization{
+			Launch: []string{"x"}, Match: revier.Match{Class: "^" + string(name) + "$"}}})
+	}
+	projects[0] = core.PrepareProject(raw)
+	projects[0].Refuse(3, errors.New("a rule of the file is broken"))
+	home, editor := rt.Add("session:project-00", "kitty"), wm.Add("editor", "code-project-00")
+	m := resize(refreshed(t, c, projects, emptyState(t)), 200, 30)
+	m, _ = press(typeInto(m, "project-00"), "alt+t")
+
+	for i, tc := range []struct {
+		target string
+		closes bool
+	}{{"home", true}, {"editor", true}, {"stopped", false}, {"invalid", false}} {
+		on := downs(m, i)
+		if row := paneCursor(on); !strings.Contains(row, tc.target) {
+			t.Fatalf("pane cursor on %q, want %s", row, tc.target)
+		}
+		got := footer(on)
+		if strings.Contains(got, "del close") != tc.closes {
+			t.Errorf("footer = %q on %s, want del offered = %v", got, tc.target, tc.closes)
+		}
+		if !strings.Contains(got, "pause project") || !strings.Contains(got, "shut down project") {
+			t.Errorf("footer = %q on %s, want the keys of the project", got, tc.target)
+		}
+		on, cmd := press(on, "delete")
+		on, cmd = deliver(on, cmd)
+		if !tc.closes {
+			if got := footer(on); !strings.Contains(got, tc.target+": nothing of it is open here") {
+				t.Errorf("footer = %q after del on %s, want nothing closed", got, tc.target)
+			}
+			continue
+		}
+		_, _ = deliver(on, cmd)
+	}
+	if !slices.Equal(rt.Closed, []revier.TargetRef{home}) || !slices.Equal(wm.Closed, []revier.TargetRef{editor}) {
+		t.Errorf("closed %v and windows %v, want the home and the editor", rt.Closed, wm.Closed)
 	}
 }
 
