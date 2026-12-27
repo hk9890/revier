@@ -261,7 +261,8 @@ func (m Model) openSessions() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// saved takes a save's answer, and the footer says the session it made. A
+// saved takes a save's answer, and the footer says the session it made, and that
+// the save has gaps where no pane says it. A
 // start dialog goes once the save is made, one held back and one that Esc went
 // back to while the save ran: it would offer an older session than the one just
 // saved, which a start does not.
@@ -277,6 +278,9 @@ func (m Model) saved(msg savedMsg) (tea.Model, tea.Cmd) {
 			m.dropOffer(m.sessions)
 		}
 		m.said = "saved as session " + sessionTitle(msg.stored)
+		if shown := m.screen == m.sessions && m.paneWidth() > 0; !shown && len(msg.gaps.Notes(0)) > 0 {
+			m.said = "saved, but not every conversation: " + sessionTitle(msg.stored)
+		}
 		return m, m.ended()
 	}
 	// A quit that waited for the save is taken back: the session is not
