@@ -158,6 +158,55 @@ func TestAnOpenedTargetGoesFromOpeningToRunning(t *testing.T) {
 	}
 }
 
+// A target that the last survey found running is not said to open, whether it
+// ran at the press or came up during it, before its sign or after: its state
+// would go back from running to opening.
+func TestATargetThatRunsIsNotOpening(t *testing.T) {
+	const early = 100 * time.Millisecond
+	for name, wait := range map[string]struct{ beforeThePress, beforeTheSurvey time.Duration }{
+		"running at the press":      {beforeThePress: early},
+		"seen before the sign":      {beforeTheSurvey: early},
+		"seen while the sign is on": {beforeTheSurvey: time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, now, _ := goingWorld(t)
+			rt := m.Core().Runtime.(*hosttest.FakeRuntime)
+			if wait.beforeThePress > 0 {
+				rt.Add("work", "kitty")
+				m = survey(m)
+			}
+			m, answer := press(m, "enter")
+			if wait.beforeTheSurvey > 0 {
+				m = spunAfter(m, now, wait.beforeTheSurvey)
+				rt.Add("work", "kitty")
+				m = survey(m)
+			}
+			runs := func(when string) {
+				t.Helper()
+				if len(opening(m)) != 0 || !strings.Contains(oneLine(m), "Status "+theme.Default().Glyphs.Running+" running") || !strings.Contains(rows(m)[0], theme.Default().Glyphs.Running) {
+					t.Errorf("%s: opening %v, want work and its home running:\n%s", when, opening(m), screen(m))
+				}
+			}
+			runs("at the survey")
+			m = spunAfter(m, now, time.Second)
+			runs("a second later")
+			m = resize(m, 120, 24)
+			runs("after a resize")
+			m = spunAfter(silence(m, rt), now, time.Second)
+			if len(opening(m)) != 0 {
+				t.Errorf("a survey that failed: opening %v, want no sign:\n%s", opening(m), screen(m))
+			}
+			m = survey(m)
+			runs("after the next survey")
+			again, second := press(m, "enter")
+			m = spunAfter(again, now, time.Second)
+			runs("after a second press")
+			m = run(run(m, answer), second)
+			runs("after the answers")
+		})
+	}
+}
+
 // A survey that was out as the target opened may have looked before it did. The one
 // after it follows at once, and not a refresh later, which without the focus is
 // ten seconds.
