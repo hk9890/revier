@@ -627,8 +627,21 @@ func TestThePopupOfAnotherMachineNamesNoTriggerKeyOfIts(t *testing.T) {
 		v.m.config.ui.TriggerKey = "alt+f8"
 		v.send(tea.WindowSizeMsg{Width: 160, Height: 400})
 		bar := ansi.Strip(v.m.topLine(160))
-		if !strings.Contains(bar, "alt+ agents ") || !strings.Contains(bar, "new n") || strings.Contains(bar, "f8") != named {
-			t.Errorf("away %v: bar = %q, want the trigger key named: %v", away, bar, named)
+		first := map[bool]string{false: "alt+ agents f8 · new n ", true: "box   agents · alt+ new n "}[away]
+		if !strings.Contains(bar, first) || strings.Contains(bar, "f8") != named {
+			t.Errorf("away %v: bar = %q, want %q", away, bar, first)
+		}
+		for _, width := range []int{60, 80, 160} {
+			v.send(tea.WindowSizeMsg{Width: width, Height: 400})
+			line := []rune(ansi.Strip(v.m.topLine(width)))
+			for i, c := range v.m.barCells() {
+				if c.x1 > len(line) {
+					t.Fatalf("away %v, %d columns: button %d ends at column %d of %d", away, width, i, c.x1, len(line))
+				}
+				if got := string(line[c.x0:c.x1]); !strings.HasPrefix(got, " "+c.action.label) {
+					t.Errorf("away %v, %d columns: button %d is %q at its columns, want %q", away, width, i, got, c.action.label)
+				}
+			}
 		}
 		at := v.m.barCells()[0]
 		next, _ := at.action.run(v.m)

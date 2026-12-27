@@ -86,14 +86,14 @@ func screenBar(buttons []paneButton) []barAction {
 }
 
 // barLead is what stands on the bar before the buttons: the machine's name and
-// that of the screen, where a screen has buttons of its own, then the modifier every key
-// shares (barModifier).
-func (m Model) barLead() string {
+// that of the screen, where a screen has buttons of its own, then, where modified
+// says so, the modifier every key shares (barModifier).
+func (m Model) barLead(modified bool) string {
 	lead := m.machineLead()
 	if len(m.header().buttons) > 0 {
 		lead = m.titled() + "  "
 	}
-	if modifier := m.barModifier(); modifier != "" {
+	if modifier := m.barModifier(); modifier != "" && modified {
 		if lead == "" {
 			lead = " "
 		}
@@ -149,7 +149,10 @@ func (m Model) barRoom() int {
 func (m Model) barPages() [][]barAction {
 	all := m.buttons()
 	modifier := m.barModifier()
-	room := m.barRoom() - lipgloss.Width(m.barLead())
+	room := m.barRoom() - lipgloss.Width(m.barLead(true))
+	if firstKeyed(all) > 0 {
+		room-- // the space in front of a modifier that stands between two buttons
+	}
 	if barWidth(all, modifier) <= room {
 		return [][]barAction{all}
 	}
@@ -193,9 +196,10 @@ func barText(a barAction, modifier string) (label, key string) {
 
 // barModifier is the modifier every key on the bar starts with, which the bar
 // writes once in front of its buttons and not in each key: "alt+" eight times
-// took a quarter of the line. A button with no key has no say. It is empty where one key differs, as the switch
-// key does in the popup when the trigger key does not start with alt+: each key then
-// stands whole. A screen's own bar keeps its keys whole: it has few buttons
+// took a quarter of the line. It stands before the first button that has a key
+// (firstKeyed), so it reads as no key of one that has none. It is empty where one
+// key differs, as the switch key does in the popup when the trigger key does not
+// start with alt+: each key then stands whole. A screen's own bar keeps its keys whole: it has few buttons
 // and a name in front of them.
 func (m Model) barModifier() string {
 	if m.screen != nil {
@@ -211,6 +215,11 @@ func (m Model) barModifier() string {
 		}
 	}
 	return barSharedModifier
+}
+
+// firstKeyed is the first of buttons that has a key, or -1 for none.
+func firstKeyed(buttons []barAction) int {
+	return slices.IndexFunc(buttons, func(a barAction) bool { return a.key != "" })
 }
 
 // barSharedModifier is the one modifier the bar can write once: the modifier
@@ -237,8 +246,12 @@ func (m Model) barCells() []barCell {
 	// A button's own leading space is the line's gutter, so the first label
 	// starts in the column every other line starts in. A lead takes the
 	// gutter's place.
-	x := lipgloss.Width(m.barLead())
+	keyed := firstKeyed(buttons)
+	x := lipgloss.Width(m.barLead(keyed == 0))
 	for i, a := range buttons {
+		if i > 0 && i == keyed {
+			x += lipgloss.Width(" " + modifier)
+		}
 		label, key := barText(a, modifier)
 		w := lipgloss.Width(label + key)
 		if a.label == burgerLabel && i > 0 {
@@ -257,8 +270,10 @@ func (m Model) barCells() []barCell {
 func (m Model) bar() string {
 	th := *m.theme
 	var b strings.Builder
-	b.WriteString(m.barLead())
-	at := lipgloss.Width(m.barLead())
+	keyed := firstKeyed(m.barPage())
+	lead := m.barLead(keyed == 0)
+	b.WriteString(lead)
+	at := lipgloss.Width(lead)
 	modifier := m.barModifier()
 	for i, c := range m.barCells() {
 		switch {
@@ -268,6 +283,9 @@ func (m Model) bar() string {
 			b.WriteString(strings.Repeat(" ", max(c.x0-at, 0)))
 		case i > 0:
 			b.WriteString(th.Path.Render(barSeparator))
+		}
+		if i > 0 && i == keyed {
+			b.WriteString(" " + th.Help.Render(modifier))
 		}
 		at = c.x1
 		label, key := th.ProjectName, th.Help
