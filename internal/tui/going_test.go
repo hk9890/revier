@@ -130,6 +130,9 @@ func TestAnOpenedTargetGoesFromOpeningToRunning(t *testing.T) {
 	m, now, _ := goingWorld(t)
 	m, answer := press(m, "enter")
 	m = run(spunAfter(m, now, time.Second), answer)
+	if !strings.Contains(oneLine(m), "Status opening") {
+		t.Errorf("pane:\n%s\nwant the project's status to say what its home's row says", pane(m))
+	}
 	if got := opening(m); !slices.Equal(got, []string{"home"}) || !slices.Equal(atRest(m), []string{"play"}) {
 		t.Errorf("opening %v, stopped %v before the next survey; want the sign kept", got, atRest(m))
 	}
@@ -137,6 +140,18 @@ func TestAnOpenedTargetGoesFromOpeningToRunning(t *testing.T) {
 	m = survey(m)
 	if len(opening(m)) != 0 || !strings.Contains(pane(m), theme.Default().Glyphs.Running+" running") {
 		t.Errorf("the pane after the survey:\n%s\nwant home running", pane(m))
+	}
+}
+
+// The sign of a target that opened from the popup asks for its survey also while
+// the popup is hidden: a raise hours later does not show it as opening.
+func TestAnOpenedTargetIsNotOpeningAtTheNextRaise(t *testing.T) {
+	m, now, _ := goingWorld(t)
+	m, answer := press(m.WithPopup(), "enter")
+	m, landed := deliver(spunAfter(m, now, time.Second), answer)
+	m, _ = deliver(m, landed)
+	if m = m.Raised(); len(opening(m)) != 0 {
+		t.Errorf("opening %v at the raise, want none", opening(m))
 	}
 }
 

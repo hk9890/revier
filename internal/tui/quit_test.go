@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/session"
@@ -325,6 +326,34 @@ func TestAQuitOnADeleteQuestionWarnsInItsPlace(t *testing.T) {
 	}
 }
 
+// The delete question of a screen goes with the warning too: a y after it, which
+// answers no question on the screen, deletes nothing.
+func TestAQuitOnAScreensDeleteQuestionDropsIt(t *testing.T) {
+	for name, keys := range map[string][]string{"the project screen": {"alt+e"}, "the config screen": {"alt+c"}} {
+		m, project, _ := projectSurface(t, "git_url = \"/srv/git/a.git\"\n"+strings.Replace(demoProject, "/tmp/demo", filepath.Join(t.TempDir(), "gone"), 1), hosttest.NewRuntime("rt"))
+		m, _ = press(m, "enter")
+		if !strings.Contains(footer(m), "cloning demo") {
+			t.Fatalf("footer = %q, want the clone to run", footer(m))
+		}
+		for _, k := range keys {
+			m, _ = press(m, k)
+		}
+		m, _ = press(configOn(t, m, "editor"), "alt+d")
+		if !strings.Contains(footer(m), "delete ") {
+			t.Fatalf("%s: footer = %q, want the question", name, footer(m))
+		}
+		before := fileText(t, project) + fileText(t, config.File(configHome()))
+		m, _ = send(m, ctrlC)
+		if !strings.Contains(footer(m), "ctrl+c again quits") {
+			t.Errorf("%s: footer = %q, want the warning", name, footer(m))
+		}
+		_, _ = press(m, "y")
+		if after := fileText(t, project) + fileText(t, config.File(configHome())); after != before {
+			t.Errorf("%s: y after the warning wrote\n%s\nwant\n%s", name, after, before)
+		}
+	}
+}
+
 // Not now on the start dialog ends the surface too: the dialog stays up under
 // the warning, and the second press ends it.
 func TestNotNowWhileACloneRunsIsPressedTwice(t *testing.T) {
@@ -353,6 +382,17 @@ func TestNotNowWhileACloneRunsIsPressedTwice(t *testing.T) {
 	if _, cmd := press(m, "enter"); !quits(cmd) {
 		t.Error("the second enter did not quit")
 	}
+	x, y := cellOf(t, m, "Not now")
+	m, _ = press(m, "up") // the warning is gone
+	dialog := m
+	for i, want := range []bool{false, true} {
+		m, _ = clickCell(m, x, y)
+		m, cmd = clickCell(m, x, y)
+		if quits(cmd) != want {
+			t.Errorf("double click %d on Not now: quits = %v, footer = %q; want %v", i+1, !want, footer(m), want)
+		}
+	}
+	m, _ = press(dialog, "esc")
 	if err := (&state.State{}).Save(root); err != nil {
 		t.Fatal(err)
 	}

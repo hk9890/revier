@@ -23,6 +23,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/hk9890/revier/internal/procgroup"
 )
 
 // Keep is how many days of files stay on disk, today's included. The older
@@ -89,6 +91,9 @@ func Poll(key, op string, start time.Time, err error, attrs ...any) {
 // success after it is one Info line. A host down for an hour is two lines, not
 // one per refresh, and one that fails three ways in turn is four.
 //
+// A command that the end of revier stopped (procgroup.KillAll) did not fail: it
+// writes nothing.
+//
 // The Warn line is op with err. The Info line is op+": recovered" with was,
 // the err of the run's last failure, last_failed, when that failure was, and
 // failures, how many calls of the run failed.
@@ -134,6 +139,9 @@ func (r *repeats) poll(key, op string, took time.Duration, err error, attrs []an
 }
 
 func (r *repeats) repeat(key, op string, err error, attrs []any) {
+	if errors.Is(err, procgroup.ErrKilled) || errors.Is(err, procgroup.ErrEnded) {
+		return
+	}
 	r.mu.Lock()
 	f, was := r.failing[key]
 	fresh := false

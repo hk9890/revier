@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/hk9890/revier/internal/procgroup"
 )
 
 // capture is a repeats that logs into the buffer, and leaves the default
@@ -124,5 +127,17 @@ func TestASlowPollIsLoggedAtMostOncePerInterval(t *testing.T) {
 
 	if n := len(lines(t, buf)); n != 2 {
 		t.Errorf("%d lines, want 2:\n%s", n, buf)
+	}
+}
+
+// A poll that the end of revier cut off did not fail: a quit during a survey
+// writes no line of a host that is well.
+func TestAPollThatTheEndOfRevierCutOffIsNoFailure(t *testing.T) {
+	r, buf := capture(time.Now)
+	for _, err := range []error{procgroup.ErrKilled, procgroup.ErrEnded} {
+		r.repeat("instances a", "instances", fmt.Errorf("kitten @ ls: %w", err), nil)
+	}
+	if got := lines(t, buf); len(got) != 0 {
+		t.Errorf("lines = %v, want none", got)
 	}
 }

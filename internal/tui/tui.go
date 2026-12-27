@@ -185,7 +185,7 @@ type Model struct {
 	cloning      revier.ProjectName                // the project a clone runs for, which the footer names until it ends
 	stopClone    context.CancelFunc                // ends the clone that runs; nil once del asked it to end, while git cleans up
 	cloneErrands int                               // errands at the Enter that started the clone; the go after the clone carries it, as a go carries its press's
-	goes         []going                           // the goes to a target that run, each until its answer
+	goes         []going                           // the goes to a target that run, and those that landed and still show (goEnded)
 	lastGo       int                               // the id of the last go
 	quitWarned   quitWarning                       // the last quit held back because it would cancel the clone
 	quitAgain    bool                              // the warning of that stood in the footer at the last act
@@ -774,8 +774,8 @@ type quitWarning struct {
 }
 
 // holdsQuit holds back a press of quit while a clone runs, which the end of the
-// surface would cancel, and warns in the footer in place of a question that
-// stood there. A press that comes while the warning shows quits, by either key
+// surface would cancel, and warns in the footer in place of a delete question
+// that stood there, which is dropped. A press that comes while the warning shows quits, by either key
 // that does. After a full shutdown the surface quits by itself, and nothing is
 // held back.
 func (m *Model) holdsQuit(quit key.Binding) bool {
@@ -784,6 +784,7 @@ func (m *Model) holdsQuit(quit key.Binding) bool {
 	}
 	m.quitWarned = quitWarning{key: quit.Help().Key, acts: m.acts, screen: m.screen}
 	m.err, m.confirm, m.ctarget = nil, "", ""
+	m.config.drop, m.proj.dropping = nil, false
 	m.sel, m.press = selection{}, nil
 	return true
 }
@@ -1416,15 +1417,18 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.reloadAssisted()
 	case actedMsg:
-		// The timer's next survey shows the result. Starting one here would
-		// add a second survey-tick chain that never ends. An activation wrote
+		// The next survey shows the result, asked for at once where a sign
+		// waits for it (goEnded). An activation wrote
 		// where it landed through the ledger, so the surface takes state in.
 		// One that ended well says nothing of another press's failure, which
 		// stays until the next key.
 		if msg.err != nil {
 			m.err = msg.err
 		}
-		m.goEnded(msg.id, msg.err == nil)
+		var survey tea.Cmd
+		if m.goEnded(msg.id, msg.err == nil) && m.sched.owe() {
+			survey = m.Survey()
+		}
 		m.takeState()
 		// A press that brought a target or an agent to the front is done
 		// with the popup: it leaves the screen, and with it the refresh. A
@@ -1439,12 +1443,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err == nil && m.popup && !m.sched.hidden {
 			switch {
 			case msg.errands == m.errands:
-				return m, m.hide(true)
+				return m, tea.Batch(m.hide(true), survey)
 			case m.raisedAt > msg.errands:
-				return m, m.raiseAgain()
+				return m, tea.Batch(m.raiseAgain(), survey)
 			}
 		}
-		return m, nil
+		return m, survey
 	case backMsg:
 		return m.back(msg)
 	case checkedMsg:
@@ -1505,6 +1509,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case tea.MouseClickMsg:
 			m.acted()
 			m.moves++
+			// The first click of a double click on Not now, which confirms it.
+			if at := msg.Mouse(); m.quitAgain && m.screen == m.resume && m.hoverAt(at.X, at.Y).kind == hoverChoice {
+				m.quitWarned.acts = m.acts
+			}
 		case tea.MouseWheelMsg:
 			m.acted()
 		}
@@ -2081,6 +2089,13 @@ func (m *Model) goTargetPressed(p core.Project, name revier.TargetName, errands 
 	})
 }
 
+// openingHome reports a project whose workspace a go shown opens.
+func (m Model) openingHome(project revier.ProjectName) bool {
+	p, _ := m.project(project)
+	home, ok := p.Home()
+	return ok && slices.Contains(m.opening(project), home.Name)
+}
+
 // commandTarget reports a target of p that runs a command.
 func commandTarget(p core.Project, name revier.TargetName) bool {
 	return slices.ContainsFunc(p.Targets, func(t revier.Target) bool { return t.Name == name && t.Command != nil })
@@ -2088,8 +2103,9 @@ func commandTarget(p core.Project, name revier.TargetName) bool {
 
 // goEnded takes the go id out. The sign of one that shows and ended well stays
 // until a survey that started since says what is open: the row would read as
-// stopped in between, as if the open had failed.
-func (m *Model) goEnded(id int, well bool) {
+// stopped in between, as if the open had failed. It reports a sign that waits for
+// that survey.
+func (m *Model) goEnded(id int, well bool) bool {
 	shown := m.shownGoes()
 	m.goes = slices.Clone(m.goes)
 	for i, g := range m.goes {
@@ -2098,11 +2114,12 @@ func (m *Model) goEnded(id int, well bool) {
 		}
 		if well && !g.command && slices.Contains(shown, g) {
 			m.goes[i].landed = time.Now() // the clock of surveyMsg.asked
-			return
+			return true
 		}
 		m.goes = slices.Delete(m.goes, i, i+1)
-		return
+		break
 	}
+	return false
 }
 
 // shownGoes is the goes that have run long enough to show.

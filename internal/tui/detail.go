@@ -312,6 +312,8 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	// and after a survey finds it: nothing opens there yet.
 	case m.cloning == v.Project.Name:
 		status, style = "cloning", th.NameDim
+	case m.openingHome(v.Project.Name):
+		status, style = "opening", th.NameDim
 	case m.unknown(v):
 		status, style = "unknown", th.NameDim
 	case !v.PathExists:
