@@ -508,7 +508,7 @@ func (ps *projectScreen) saveTarget(sf surface, edit config.TargetEdit) outcome 
 	if res.err != nil {
 		return res
 	}
-	res.said = rekeyed(sf, ps.tform.base.Key, edit.Target.Key)
+	res.said = rekeyed(sf, ps.tform.base, edit.Target)
 	ps.tform = targetForm{}
 	for i, pt := range ps.text.Targets {
 		if pt.Target.Name == edit.Target.Name {
@@ -548,13 +548,13 @@ func (ps *projectScreen) drop(sf surface, msg keyPress) outcome {
 	}
 	res.err = sf.err
 	// An override that is gone leaves config.toml's target with its own key.
-	key := ""
+	var is revier.Target
 	for _, pt := range ps.text.Targets {
 		if pt.Target.Name == was.Name {
-			key = pt.Target.Key
+			is = pt.Target
 		}
 	}
-	res.said = rekeyed(sf, was.Key, key)
+	res.said = rekeyed(sf, was, is)
 	ps.row = min(ps.row, ps.addTargetRow())
 	return res
 }

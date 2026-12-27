@@ -885,6 +885,28 @@ func TestAClickOnAFieldOfAFormGoesThere(t *testing.T) {
 	}
 }
 
+// A panel's command and a note of config.toml's value can hold a newline. Each row
+// of the form is one line still, so a click goes to the row under it.
+func TestARowWithANewlineTakesOneLineOfTheForm(t *testing.T) {
+	const script = `["sh", "-c", "echo a\\necho b"]`
+	shared := strings.Replace(strings.Replace(sharedTargets, `command = ["claude"]`, "command = "+script, 1), `launch = ["idea", "{{.Path}}"]`, "launch = "+script, 1)
+	for row, target := range map[string]string{"match class": "editor", "timeout": "agent in home"} {
+		m, _, _ := projectSurfaceOver(t, shared, "path = \"/tmp/demo\"\n[[target]]\nname = \"editor\"\n  [target.window]\n  launch = [\"code\"]\n", hosttest.NewRuntime("rt"))
+		m, _ = press(m, "alt+e")
+		m, _ = press(configOn(t, m, target), "enter")
+		y := 0
+		for i, l := range lines(m) {
+			if strings.Contains(l, row) {
+				y = i // the last one: the window's, under the row with a newline
+			}
+		}
+		top, _ := margins(m)
+		if m = clickAt(m, 10, top+y); !strings.Contains(cursorOn(m), row) {
+			t.Errorf("a click on %q of %s puts the cursor on %q:\n%s", row, target, cursorOn(m), screen(m))
+		}
+	}
+}
+
 // While a form is open its own rows alone take the pointer: a row of the screen,
 // a section's name and the blank line after the form take none, nor does a row of
 // the target form while a panel is open in it.
@@ -923,9 +945,11 @@ func TestAltSSavesTheTargetFromAnyRowOfItsForm(t *testing.T) {
 			m, _ = press(m, "enter")
 			m = typeInto(downs(m, 1), "ctrl-shift-y") // its key
 			m = configOn(t, m, row)
-			f := footer(resize(m, 80, 24))
-			if !strings.Contains(f, does) || !strings.Contains(f, "alt+s save") || !strings.Contains(f, "esc cancel") {
-				t.Errorf("%s screen: footer on %q = %q, want the save and esc", name, row, f)
+			if f := footer(resize(m, 80, 24)); !strings.Contains(f, does) || !strings.Contains(f, "alt+s save") || !strings.Contains(f, "esc cancel") || strings.Contains(f, "…") {
+				t.Errorf("%s screen: footer on %q at 80 columns = %q, want every key", name, row, f)
+			}
+			if f := footer(resize(m, 60, 20)); !strings.Contains(f, "alt+s save") || !strings.Contains(f, "esc cancel") {
+				t.Errorf("%s screen: footer on %q at 60 columns = %q, want the save and esc", name, row, f)
 			}
 			m, _ = press(m, "alt+s")
 			if s := screen(m); strings.Contains(s, "match title") || !strings.Contains(cursorOn(m), "ctrl+shift+y") {
@@ -961,7 +985,16 @@ func TestATargetsNewKeyIsNoPlainKey(t *testing.T) {
 		}
 	}
 
-	m, root := targetsSurfaceOver(t, strings.Replace(sharedTargets, "ctrl-shift-o", "x", 1))
+	plain := strings.Replace(sharedTargets, "ctrl-shift-o", "x", 1)
+	own, file, _ := projectSurfaceOver(t, plain, demoProject, hosttest.NewRuntime("rt"))
+	own, _ = press(own, "alt+e")
+	own, _ = press(configOn(t, own, "editor"), "enter")
+	own, _ = press(typeInto(clearField(downs(own, 1)), "x"), "enter")
+	if got := fileText(t, file); strings.Contains(got, "ctrl-o") {
+		t.Errorf("the project file =\n%s\nwant config.toml's key back; footer: %s", got, footer(own))
+	}
+
+	m, root := targetsSurfaceOver(t, plain)
 	m, _ = press(onTargetRow(m, 1), "enter")
 	m = typeInto(clearField(downs(m, 13)), "code") // the window's command
 	m, _ = press(m, "enter")
@@ -970,48 +1003,54 @@ func TestATargetsNewKeyIsNoPlainKey(t *testing.T) {
 	}
 }
 
+// leftNote is the footer after a write that left the desktop a key too many.
+const leftNote = "the desktop keeps the old key: see revier setup status"
+
 // A target saved with another key than its form opened with leaves the old one on
-// the desktop, so the footer names the install, on both screens: for a new key, a
-// changed one and one cleared. A save that leaves the key says nothing.
+// the desktop, so the footer says what the desktop needs, on both screens: the
+// install for a key that is new, changed or goes to another name, and the status
+// for one that no target has any more, which the install leaves. A save that
+// leaves the key says nothing.
 func TestATargetsChangedKeyNamesTheInstall(t *testing.T) {
 	retyped := func(m tui.Model, row int, text string) tui.Model {
+		m, _ = press(m, "enter")
 		m, _ = press(typeInto(clearField(downs(m, row)), text), "enter")
 		return m
 	}
 	for name, open := range targetScreens(t) {
-		check := func(m tui.Model, what string, says bool) {
+		check := func(m tui.Model, what, note string) {
 			t.Helper()
-			if f := strings.TrimSpace(footer(m)); (f == setupNote) != says || strings.Contains(screen(m), "match title") {
-				t.Errorf("%s screen, %s: footer = %q, want the target saved and the install named: %v", name, what, f, says)
+			f := strings.TrimSpace(footer(m))
+			if said := f == setupNote || f == leftNote; said != (note != "") || said && f != note || strings.Contains(screen(m), "match title") {
+				t.Errorf("%s screen, %s: footer = %q, want the target saved and the note %q", name, what, f, note)
 			}
 		}
-		m, _ := press(downs(open(), 1), "enter")
-		m = retyped(m, 13, "code") // the window's command
-		check(m, "another field", false)
-		m, _ = press(m, "enter")
-		m = retyped(m, 1, "ctrl-shift-y")
-		check(m, "changed", true)
+		m := retyped(downs(open(), 1), 13, "code") // the window's command
+		check(m, "another field", "")
+		check(retyped(m, 1, "ctrl-shift-y"), "changed", setupNote)
 
-		for key, says := range map[string]bool{"": false, "f9": true} {
-			m, _ = press(downs(open(), 3), "enter") // a new target
-			m = typeInto(m, "notes")
-			m = typeInto(downs(m, 1), key)
-			m = typeInto(downs(m, 12), "notes") // the window's command
-			m = retyped(m, 2, "^notes$")        // its match class
-			check(m, "new with the key "+key, says)
+		for key, note := range map[string]string{"": "", "f9": setupNote} {
+			m, _ := press(downs(open(), 3), "enter") // a new target
+			m = typeInto(downs(typeInto(m, "notes"), 1), key)
+			m = typeInto(downs(m, 12), "notes")  // the window's command
+			m = typeInto(downs(m, 2), "^notes$") // its match class
+			m, _ = press(m, "enter")
+			check(m, "new with the key "+key, note)
+			if key == "" {
+				continue
+			}
+			m = retyped(m, 0, "memo")
+			check(m, "renamed", setupNote)
+			deleted, _ := press(m, "alt+d")
+			deleted, _ = press(deleted, "y")
+			check(deleted, "deleted", leftNote)
 		}
-		m, _ = press(configOn(t, m, "notes"), "enter")
-		m = retyped(m, 1, "f9")
-		m, _ = press(m, "enter")
-		check(retyped(m, 1, ""), "cleared", true)
 
-		m, _ = press(configOn(t, open(), "add a target"), "enter")
+		m, _ = press(downs(open(), 3), "enter")
 		m = typeInto(downs(typeInto(m, "notes"), 1), "f9")
-		m = typeInto(downs(m, 12), "notes")
-		m = retyped(m, 2, "^notes$")
-		m, _ = press(m, "alt+d")
-		m, _ = press(m, "y")
-		check(m, "deleted", true)
+		m = typeInto(downs(typeInto(downs(m, 12), "notes"), 2), "^notes$")
+		m, _ = press(m, "enter")
+		check(retyped(m, 1, ""), "cleared", leftNote)
 	}
 }
 

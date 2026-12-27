@@ -216,8 +216,8 @@ func TestTypedChords(t *testing.T) {
 	}
 }
 
-// A chord takes a plain key where no ctrl, alt or super is held and the key
-// is one that programs read as text or as editing.
+// A chord takes a plain key where no ctrl, alt or super is held, under every name
+// the key has, but not on the keys that are there for shortcuts.
 func TestAChordThatTakesAPlainKey(t *testing.T) {
 	for _, tc := range []struct {
 		in   string
@@ -227,6 +227,7 @@ func TestAChordThatTakesAPlainKey(t *testing.T) {
 		{"space", true}, {"enter", true}, {"Return", true}, {"esc", true}, {"tab", true}, {"shift+tab", true},
 		{"backspace", true}, {"delete", true}, {"insert", true}, {"up", true}, {"down", true}, {"left", true},
 		{"right", true}, {"home", true}, {"end", true}, {"pgup", true}, {"pgdown", true},
+		{"next", true}, {"adiaeresis", true}, {"u78", true}, {"kp_enter", true},
 		{"alt+space", false}, {"super+x", false}, {"ctrl+enter", false}, {"ctrl+shift+x", false},
 		{"f12", false}, {"shift+f12", false}, {"menu", false}, {"print", false}, {"xf86audioplay", false},
 	} {

@@ -231,9 +231,11 @@ func (k keyMap) helpForConfig(h configHelp) []key.Binding {
 	case configOnFormHome:
 		return []key.Binding{field, helpKey("←→", "change"), helpKey("enter", "save"), cancel, k.Quit}
 	case configOnFormPanel:
-		return []key.Binding{field, helpKey("enter", "edit"), helpKey(saveFormKey, "save"), helpKey(k.Delete.Help().Key, "delete"), cancel, k.Quit}
+		// The save stands where 60 columns keep it, and alt+d in place of
+		// alt+del keeps every key on 80.
+		return []key.Binding{field, helpKey(saveFormKey, "save"), helpKey("enter", "edit"), helpKey("alt+d", "delete"), cancel, k.Quit}
 	case configOnFormAdd:
-		return []key.Binding{field, helpKey("enter", "add"), helpKey(saveFormKey, "save"), cancel, k.Quit}
+		return []key.Binding{field, helpKey(saveFormKey, "save"), helpKey("enter", "add"), cancel, k.Quit}
 	case configInPanelForm:
 		return []key.Binding{field, helpKey("←→", "kind"), helpKey("enter", "keep"), cancel, k.Quit}
 	case configOnTarget:

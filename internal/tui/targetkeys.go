@@ -92,16 +92,25 @@ func keyLabel(key string) string {
 	return key
 }
 
-// setupKeysNote is the footer after a write that changed a key: the desktop holds
-// the old one until the install.
-const setupKeysNote = "run revier setup install to update the desktop's keys"
+// The footer after a write that changed a key of the desktop, which holds the old
+// one still. The install moves that one, but takes none away for a target with no
+// key left: setup status names the shortcut to remove.
+const (
+	setupKeysNote = "run revier setup install to update the desktop's keys"
+	keyLeftNote   = "the desktop keeps the old key: see revier setup status"
+)
 
-// rekeyed is that note where the key a write replaced, was, is not the one it
-// wrote, however each is spelled. On another machine's desktop it is empty: the
-// install there writes the keys of a desktop the person does not sit at.
-func rekeyed(sf surface, was, is string) string {
-	if sf.here != thisMachine || keyLabel(was) == keyLabel(is) {
+// rekeyed is the note where a write turned the target was into is, and the
+// desktop's key for it is another one then: the key, however it is spelled, or
+// the name that the key goes to. A target not there before or after the write is
+// the zero value. On another machine's desktop the note is empty: the install there
+// writes the keys of a desktop the person does not sit at.
+func rekeyed(sf surface, was, is revier.Target) string {
+	switch {
+	case sf.here != thisMachine, was.Key == "" && is.Key == "", was.Name == is.Name && keyLabel(was.Key) == keyLabel(is.Key):
 		return ""
+	case is.Key == "":
+		return keyLeftNote
 	}
 	return setupKeysNote
 }

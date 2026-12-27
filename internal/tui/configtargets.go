@@ -304,7 +304,7 @@ func (cs *configScreen) saveTarget(sf surface, edit config.TargetEdit) outcome {
 	if err != nil {
 		return targetsRefused(err, cs.changedUnderForm())
 	}
-	said := rekeyed(sf, cs.tform.base.Key, t.Key)
+	said := rekeyed(sf, cs.tform.base, t)
 	cs.tform = targetForm{}
 	cs.row = int(configRows) + i
 	return outcome{said: said, then: configWritten{targets: &written}}
@@ -335,7 +335,7 @@ func (cs *configScreen) dropTarget(sf surface, msg keyPress) outcome {
 	if err != nil {
 		return targetsRefused(err, "config.toml changed; nothing is deleted")
 	}
-	res.said = rekeyed(sf, sf.targets[i].Key, "")
+	res.said = rekeyed(sf, sf.targets[i], revier.Target{})
 	res.then = configWritten{targets: &written}
 	return res
 }
@@ -575,8 +575,9 @@ func (f targetForm) target() (revier.Target, []int, error) {
 		return t, nil, errors.New("a target needs a name")
 	}
 	// The write judges a shared target by the projects that take it, and none
-	// takes a key that each of them overrides.
-	if t.Key != "" && t.Key != f.base.Key {
+	// takes a key that each of them overrides. A key that a file holds already, a
+	// project's target's or config.toml's, is no new one.
+	if t.Key != "" && t.Key != f.base.Key && (f.shared == nil || t.Key != f.shared.fields[tfKey]) {
 		if err := typedDesktopKey(t.Key); err != nil {
 			return t, nil, err
 		}
@@ -921,17 +922,17 @@ func (f *targetForm) lines(th theme.Theme, w, over int) ([]string, int) {
 			if p.Title != "" {
 				kind += "  " + p.Title
 			}
-			value = style(th.ProjectName).Render(kind)
+			value = style(th.ProjectName).Render(plain.Line(kind))
 			if p.Agent != "" {
-				value += style(th.Path).Render("  agent " + p.Agent)
+				value += style(th.Path).Render("  agent " + plain.Line(p.Agent))
 			}
 			if len(p.Command) > 0 {
-				value += style(th.Path).Render("  " + joinCommand(p.Command))
+				value += style(th.Path).Render("  " + plain.Line(joinCommand(p.Command)))
 			}
 		case rowAddPanel:
 			value = style(th.ProjectName).Render("add a panel")
 		}
-		out = append(out, formLine(th, "  ", sel, lit, row.label, in, value, f.note(row), w))
+		out = append(out, formLine(th, "  ", sel, lit, row.label, in, value, plain.Line(f.note(row)), w))
 	}
 	return out, at
 }

@@ -349,18 +349,14 @@ func (c Chord) Typed() bool {
 }
 
 // TakesPlainKey reports whether a desktop shortcut on the chord would take a key
-// that every program reads: a character, or a key that edits text or moves in it,
-// held with no modifier but shift. Function, media and other keys are none.
+// that every program reads: any key held with no modifier but shift, but for a
+// function key, a media key, menu and print.
 func (c Chord) TakesPlainKey() bool {
 	key, held := c.split()
 	if held["ctrl"] || held["alt"] || held["super"] {
 		return false
 	}
-	switch key {
-	case "space", "enter", "esc", "tab", "backspace", "delete", "insert", "up", "down", "left", "right", "home", "end", "pgup", "pgdown":
-		return true
-	}
-	return c.Typed()
+	return !fnKey.MatchString(key) && !strings.HasPrefix(key, "xf86") && key != "menu" && key != "print"
 }
 
 func gnomeKeyName(key string) string {

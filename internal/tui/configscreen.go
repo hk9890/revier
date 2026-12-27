@@ -220,7 +220,7 @@ func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		if res.err = cs.set("ui", "trigger_key", raw); res.err != nil {
 			return res, nil
 		}
-		res.said = rekeyed(sf, cmp.Or(cs.opened, config.DefaultTriggerKey), cmp.Or(raw, config.DefaultTriggerKey))
+		res.said = rekeyed(sf, revier.Target{Key: cmp.Or(cs.opened, config.DefaultTriggerKey)}, revier.Target{Key: cmp.Or(raw, config.DefaultTriggerKey)})
 		cs.chord.Blur()
 		return res, nil
 	case altRune(msg):
