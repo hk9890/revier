@@ -491,7 +491,7 @@ func TestSetupInstallKeepsAShortcutWhileTargetsAreNotRead(t *testing.T) {
 		if err != nil {
 			t.Fatalf("install: %v\n%s", err, out)
 		}
-		if len(w.Held("F9")) == 0 != (tc.kept == "") || tc.kept != "" && !strings.Contains(out, tc.kept+", and can want it") {
+		if len(w.Held("F9")) == 0 != (tc.kept == "") || tc.kept != "" && !strings.Contains(out, tc.kept+", so a target can still want it") {
 			t.Errorf("%+v: bindings = %+v:\n%s", tc, w.Bindings, out)
 		}
 	}

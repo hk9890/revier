@@ -50,7 +50,7 @@ func note(s core.KeyStep, dryRun, force bool) string {
 	case core.KeyAbsent:
 		return "not installed"
 	case core.KeyKeep:
-		return "kept: " + s.Kept + ", and can want it"
+		return "kept: " + s.Kept + ", so a target can still want it"
 	}
 	if !acts(s, force) {
 		return "skipped: " + heldBy(s) + " holds it" + oldKeys(s, "kept")

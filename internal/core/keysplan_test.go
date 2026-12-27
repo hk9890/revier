@@ -787,6 +787,8 @@ func TestInstallRemovesTheShortcutsNoTargetWants(t *testing.T) {
 		hosttest.Custom("F11", "firefox", "revier-web"),
 		hosttest.Custom("F12", "firefox", "custom2"),
 		hosttest.Custom("F8", `sh -lc "revier-go notes"`, "revier-notes-2"),
+		hosttest.Custom("<Alt>space", sessionSelector, "start-session-selector"),
+		goKey("F7", "popup", "revier-popup"),
 	)
 	c, plan := planInstall(t, w, keyProject(t, "revier"))
 	if s := step(t, plan, "f9"); s.Action != core.KeyRemove || s.HeldBy != "revier-notes" {
@@ -802,8 +804,8 @@ func TestInstallRemovesTheShortcutsNoTargetWants(t *testing.T) {
 	if held := w.Held("F9"); len(held) != 1 || held[0].ID != "custom0" {
 		t.Errorf("f9 is held by %+v, want the user's own shortcut alone", held)
 	}
-	if held := w.Held("F8"); len(held) != 0 {
-		t.Errorf("f8 is held by %+v, want what v0.5.0 wrote removed", held)
+	if held := append(w.Held("F8"), w.Held("F7")...); len(held) != 0 {
+		t.Errorf("%+v stay, want what v0.5.0 wrote and the key of a target named popup removed", held)
 	}
 	for _, chord := range []string{"F10", "F11", "F12"} {
 		if len(w.Held(chord)) != 1 {
@@ -956,5 +958,21 @@ func TestInstallRemovesAShortcutBesideAProjectThatARuleRefused(t *testing.T) {
 	c.ApplyKeys(t.Context(), plan, false)
 	if len(w.Held("F9")) != 0 || len(w.Held("<Shift><Control>o")) != 1 {
 		t.Errorf("bindings = %+v, want f9 gone and the project's keys there", w.Bindings)
+	}
+}
+
+// A shortcut that is switched off runs nothing, so no line says that the target
+// keeps it.
+func TestAnOldKeyThatIsSwitchedOffIsNotSaidToBeKept(t *testing.T) {
+	off := goKey("F9", "editor", "revier-notes")
+	off.Enabled = false
+	w := hosttest.NewKeyWriter("gnome", off)
+	c, plan := planInstall(t, w, editorWanting(t, "revier", "ctrl-shift-o"))
+	if s := step(t, plan, "ctrl+shift+o"); len(s.Old) != 0 {
+		t.Errorf("old = %v, want none", s.Old)
+	}
+	c.ApplyKeys(t.Context(), plan, false)
+	if len(w.Bindings) != 2 {
+		t.Errorf("bindings = %+v, want the old entry gone", w.Bindings)
 	}
 }

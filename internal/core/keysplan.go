@@ -42,8 +42,8 @@ const (
 	// KeyRemove: revier's own shortcut is there, and an uninstall gives its
 	// chord back or an install finds that no target wants it any more.
 	KeyRemove KeyAction = "remove"
-	// KeyKeep: installing, and no target that loaded wants revier's own
-	// shortcut, but part of the configuration did not load and may want it.
+	// KeyKeep: installing, and no target that was read wants revier's own
+	// shortcut, but not every target was read, and one of the others can.
 	KeyKeep KeyAction = "keep"
 	// KeyAbsent: uninstalling, and there is nothing of revier's to remove.
 	KeyAbsent KeyAction = "absent"
@@ -76,7 +76,7 @@ type KeyStep struct {
 	// Drop is revier's own shortcut, to be deleted: revier removes what it
 	// wrote and never what it did not.
 	Drop []revier.Binding `json:"-"`
-	// Old is each chord the target leaves once the step is done.
+	// Old is each chord that runs the target now, and not once the step is done.
 	Old []Chord `json:"old,omitempty"`
 	// Kept is what was not read, on a KeyKeep step alone.
 	Kept string `json:"kept,omitempty"`
@@ -181,15 +181,19 @@ func dropUnwanted(steps []KeyStep, bindings []revier.Binding, unread string) []K
 			continue
 		}
 		i := slices.IndexFunc(steps, func(s KeyStep) bool { return s.Target == target && s.Action.Writes() })
+		moves := i >= 0 && steps[i].Write.ID == b.ID
 		switch {
-		case i >= 0 && steps[i].Write.ID == b.ID:
-			steps[i].Old = append(steps[i].Old, ch) // the write moves the entry
-		case unread != "":
+		case unread != "" && !moves:
 			out = append(out, KeyStep{Chord: ch, HeldBy: b.Label, Action: KeyKeep, Kept: unread})
-		case i >= 0:
-			steps[i].Old, steps[i].Drop = append(steps[i].Old, ch), append(steps[i].Drop, b)
-		default:
+			continue
+		case i < 0:
 			out = append(out, KeyStep{Chord: ch, HeldBy: b.Label, Action: KeyRemove, Drop: []revier.Binding{b}})
+			continue
+		case !moves:
+			steps[i].Drop = append(steps[i].Drop, b)
+		}
+		if b.Enabled {
+			steps[i].Old = append(steps[i].Old, ch)
 		}
 	}
 	return append(steps, out...)
@@ -207,7 +211,14 @@ func writtenFor(b revier.Binding) string {
 	if b.Source != revier.BindingCustom || !strings.HasPrefix(b.ID, bindingIDPrefix) || name == nil {
 		return ""
 	}
-	return cmp.Or(name[1], name[2], PopupTarget)
+	switch target := cmp.Or(name[1], name[2]); target {
+	case "":
+		return PopupTarget
+	case PopupTarget:
+		return "target popup" // an older revier gave it a key; no step has this name
+	default:
+		return target
+	}
 }
 
 // notLoaded says which project has a key that is not known, empty for none.
