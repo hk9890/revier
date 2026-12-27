@@ -12,7 +12,6 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/config"
-	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -214,7 +213,7 @@ func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 			return res, nil
 		}
 		if raw != "" {
-			if _, res.err = core.ParseChord(raw); res.err != nil {
+			if res.err = typedDesktopKey(raw); res.err != nil {
 				return res, nil
 			}
 		}

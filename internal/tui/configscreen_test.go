@@ -290,6 +290,30 @@ func TestTheConfigScreenWritesTheTriggerKey(t *testing.T) {
 	}
 }
 
+// A key with no modifier that every program reads is refused as the trigger key,
+// with the field open and nothing written. A key no program reads as text needs
+// no modifier.
+func TestTheTriggerKeyTakesNoPlainKey(t *testing.T) {
+	for typed, refused := range map[string]bool{"x": true, "shift+x": true, "enter": true, "esc": true, "alt+space": false, "super+x": false, "f12": false, "print": false} {
+		root := configRoot(t, "[ui]\ntrigger_key = \"alt-j\"\n")
+		_, _, c, projects := world(t, 1)
+		m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
+		m, _ = press(m, "alt+c")
+		m = configOn(t, m, "Trigger key")
+		m, _ = press(m, "enter")
+		m, _ = press(typeInto(clearField(m), typed), "enter")
+		if written := strings.Contains(fileText(t, config.File(root)), typed); written == refused {
+			t.Errorf("config.toml holds %q: %v, want refused: %v", typed, written, refused)
+		}
+		if said := strings.Contains(footer(m), " "+typed+" alone would take the key from every program; add ctrl, alt or super"); said != refused {
+			t.Errorf("footer after %q = %q, want refused: %v", typed, footer(m), refused)
+		}
+		if refused && !strings.Contains(cursorOn(m), "Trigger key   "+typed) {
+			t.Errorf("the row after %q = %q, want the field open with what was typed", typed, cursorOn(m))
+		}
+	}
+}
+
 // An empty trigger key is the default, which the empty field shows.
 func TestAnEmptyTriggerKeyIsTheDefault(t *testing.T) {
 	root := configRoot(t, "[ui]\ntrigger_key = \"alt-j\"\n")

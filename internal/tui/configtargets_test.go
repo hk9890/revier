@@ -948,3 +948,24 @@ func TestAltSSavesTheTargetFromAnyRowOfItsForm(t *testing.T) {
 		}
 	}
 }
+
+// A target's key is held to the trigger key's rule where it is changed. A file
+// that holds such a key already still saves with another field changed.
+func TestATargetsNewKeyIsNoPlainKey(t *testing.T) {
+	for name, open := range targetScreens(t) {
+		m, _ := press(downs(open(), 1), "enter")
+		m = typeInto(clearField(downs(m, 1)), "x")
+		m, _ = press(m, "enter")
+		if f := footer(m); !strings.Contains(f, "x alone would take the key from every program") || !strings.Contains(cursorOn(m), "key           x") {
+			t.Errorf("%s screen: footer = %q, want x refused and the form open:\n%s", name, f, screen(m))
+		}
+	}
+
+	m, root := targetsSurfaceOver(t, strings.Replace(sharedTargets, "ctrl-shift-o", "x", 1))
+	m, _ = press(onTargetRow(m, 1), "enter")
+	m = typeInto(clearField(downs(m, 13)), "code") // the window's command
+	m, _ = press(m, "enter")
+	if got := fileText(t, config.File(root)); !strings.Contains(got, `launch = ["code"]`) || !strings.Contains(got, `key = "x"`) {
+		t.Errorf("config.toml =\n%s\nwant the new command beside the old key; footer: %s", got, footer(m))
+	}
+}

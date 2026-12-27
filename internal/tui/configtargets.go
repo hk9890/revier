@@ -575,7 +575,7 @@ func (f targetForm) target() (revier.Target, []int, error) {
 	// The write judges a shared target by the projects that take it, and none
 	// takes a key that each of them overrides.
 	if t.Key != "" && t.Key != f.base.Key {
-		if _, err := core.ParseChord(t.Key); err != nil {
+		if err := typedDesktopKey(t.Key); err != nil {
 			return t, nil, err
 		}
 	}

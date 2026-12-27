@@ -92,6 +92,16 @@ func keyLabel(key string) string {
 	return key
 }
 
+// typedDesktopKey is why a key typed for the desktop is refused, nil for none. A
+// file that holds one with no modifier loads as before: the rule is the screens'.
+func typedDesktopKey(typed string) error {
+	c, err := core.ParseChord(typed)
+	if err == nil && c.TakesPlainKey() {
+		err = fmt.Errorf("%s alone would take the key from every program; add ctrl, alt or super", typed)
+	}
+	return err
+}
+
 // chordName is the key a target declares, in canonical form. A key that does
 // not parse binds nothing here; the target that declares it is refused at
 // load (decisions/0085), and `revier doctor` is where that is read. Neither
