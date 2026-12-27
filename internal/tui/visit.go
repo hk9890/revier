@@ -147,8 +147,8 @@ func (v *visit) takes(msg core.PopupMessage) bool {
 	return true
 }
 
-// shows is Enter on a machine of the list: the surface as it is for this one,
-// another in its place.
+// shows is Enter on a machine of the list, or the way out of it: the surface as
+// it is for this one, another in its place.
 type shows struct {
 	host string
 	here bool
@@ -254,6 +254,7 @@ func (m Model) back(msg backMsg) (tea.Model, tea.Cmd) {
 	switch status {
 	case LeftForMachines:
 		m.machines.hosts.Select(0)
+		m.machines.from = msg.host
 		return m, tea.Batch(files, list)
 	case LeftConnecting:
 		return m, tea.Batch(files, list)

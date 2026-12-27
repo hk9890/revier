@@ -183,7 +183,7 @@ func helpSections(sf surface) []helpSection {
 			{key: "enter", desc: "show the machine in place of this one: its projects and agents, with their windows on this desktop. alt+r there comes back to the machines"},
 			{key: addMachineKey, desc: "add a machine from the ssh configuration"},
 			{key: "alt+d", desc: "take the machine off the list"},
-			{key: "esc", desc: "back to the projects"},
+			{key: "esc", desc: "back to the machine you came from, or to the projects"},
 		}},
 		{title: "Sessions", entries: []helpEntry{
 			{key: "enter", desc: "restore the session: open what it recorded and is not running, and close nothing. While anything is open, or hc does not answer, a confirm asks first"},
