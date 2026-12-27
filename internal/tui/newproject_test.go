@@ -224,6 +224,63 @@ func TestAListedFolderTakesThePointer(t *testing.T) {
 	}
 }
 
+// Folders under the last line in view are said there, until the last folder is
+// in view, and the folder chosen is never under that mark: down the list, back
+// up, and after a resize. A double click still takes the row it lands on.
+func TestTheFoldersBelowTheLastLineAreSaid(t *testing.T) {
+	base := t.TempDir()
+	for i := range 26 {
+		if err := os.Mkdir(filepath.Join(base, fmt.Sprintf("folder-%02d", i)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := newScreenAt(t, base+"/", 60, 20, "/p/other")
+	if !saysMore(m) {
+		t.Fatalf("the screen does not say that more folders are below:\n%s", screen(m))
+	}
+	chosen := func(m tui.Model, i int) {
+		t.Helper()
+		if name := fmt.Sprintf("folder-%02d", i); !strings.Contains(cursorOn(m), name) {
+			t.Errorf("the cursor is on %q, want %s in view:\n%s", cursorOn(m), name, screen(m))
+		}
+	}
+	for i := range 26 {
+		m, _ = press(m, "down")
+		chosen(m, i)
+		if more := !strings.Contains(screen(m), "folder-25"); saysMore(m) != more {
+			t.Errorf("on folder %d the screen says more = %v, want %v:\n%s", i, !more, more, screen(m))
+		}
+	}
+	for i := 24; i >= 0; i-- {
+		m, _ = press(m, "up")
+		chosen(m, i)
+	}
+	if !saysMore(m) {
+		t.Errorf("back on the first folder the mark is gone:\n%s", screen(m))
+	}
+	for range 11 {
+		m, _ = press(m, "down")
+	}
+	for _, h := range []int{12, 9, 20, 50} {
+		m = resize(m, 60, h)
+		chosen(m, 11)
+	}
+	if saysMore(m) {
+		t.Errorf("the screen says more with every folder in view:\n%s", screen(m))
+	}
+	m = resize(m, 60, 20)
+	all := lines(m)
+	last := strings.TrimSpace(strings.Trim(all[len(all)-3], " ▌"))
+	x, y := cellOf(t, m, last)
+	m = clickAt(m, x, y)
+	if !strings.Contains(cursorOn(m), last) {
+		t.Fatalf("a click on the row over the mark chose %q, want %q", cursorOn(m), last)
+	}
+	if m = clickAt(m, x, y); strings.Contains(barLine(m), "Add a project") || !strings.Contains(selectedRow(t, m), filepath.Base(last)) {
+		t.Errorf("a double click on the row over the mark does not add %s:\n%s", last, screen(m))
+	}
+}
+
 // The text over the rows, which says what Enter writes, comes back with the
 // first row and with a key typed.
 func TestTheTextOverTheFoldersComesBack(t *testing.T) {

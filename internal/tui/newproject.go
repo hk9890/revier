@@ -767,9 +767,9 @@ func (s *createScreen) header(sf surface) header {
 func (s *createScreen) body(sf surface) bodyText {
 	text, at := s.screen(sf)
 	if at < 0 {
-		return bodyText{text: text, offset: sf.offset}
+		return bodyText{text: text, offset: sf.offset, more: true}
 	}
-	return bodyText{text: text, offset: followed(text, sf.offset, at, sf.room)}
+	return bodyText{text: text, offset: inViewOverMore(text, sf.offset, at, at, sf.room), more: true}
 }
 
 // mouse is the wheel and a click on a row. The wheel moves the choice, and

@@ -362,7 +362,7 @@ Each screen takes the place of the list. Esc goes back one step. When you
 scrolled the choice of a question out of view, the first Enter shows it again
 and runs nothing. When the text
 of the config, project or help screen, of an opened log line or of a question, or
-the choices of the start dialog, do not fit, the line above the footer says `↓ more`.
+the choices of the start dialog or of the new-project screen, do not fit, the line above the footer says `↓ more`.
 
 | Key | Screen | Does |
 |---|---|---|
