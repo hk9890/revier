@@ -631,7 +631,8 @@ files have problems, naming `revier doctor`; `revier list` marks the projects
 instead. The config screen (alt+c) lists each problem of `config.toml`,
 and marks a shared target that is wrong for your projects as `invalid`. An
 edit revier makes, such as on the project screen, the config screen or a
-rename, is refused only for a problem it adds. A file that was broken before
+rename, is refused only for a problem it adds, or for a new desktop key that
+other programs need ([Keys](#keys)). A file that was broken before
 can be repaired one target at a time.
 
 Run `revier doctor` to see every problem, with the fix where it knows one. See

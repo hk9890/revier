@@ -376,7 +376,7 @@ of the start dialog does not fit, the line above the footer says `↓ more`.
 | alt+l | logs | The warnings and errors of this machine's log over the last 14 days, newest first: an error has the mark of a failed agent, a warning a dot. Enter, or a click, shows every field of a line. When revier cannot read the log or a part of it, the screen says so. It opens from every screen; Esc or alt+l goes back to the screen you opened it from. The operations on another machine are in its own log. |
 
 In a form, Tab and ↑ ↓ move between fields, and from the last one to the first;
-shift+tab and ↑ go back. A click goes to a field, and a double click does no more. Enter saves, and on a panel row alt+s does; Esc cancels. The
+shift+tab and ↑ go back. A click goes to a field, and a double click does no more. Enter saves, and alt+s saves a target from every row, also where Enter opens a panel; Esc cancels. The
 fields are those of [configuration.md](configuration.md).
 
 ## After a full shutdown

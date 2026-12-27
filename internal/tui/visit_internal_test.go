@@ -157,6 +157,22 @@ func TestEscOnTheMachinesGoesBackToTheOneTheyWereOpenedFrom(t *testing.T) {
 	}
 }
 
+// A third machine that did not come up, for whatever reason, is no step on the
+// way: Esc on the list that stands again still goes back to the first.
+func TestEscOnTheMachinesSkipsOneThatDidNotComeUp(t *testing.T) {
+	for _, status := range []int{1, FailedThere, NoRevierThere, LeftConnecting, FailedHere} {
+		v := leftFor(t)
+		v.press(tea.KeyPressMsg{Code: tea.KeyDown})
+		v.press(tea.KeyPressMsg{Code: tea.KeyDown})
+		v.press(keyEnter)
+		v.send(backMsg{host: "farbox", err: exitStatus(status)})
+		v.press(keyEsc)
+		if got := strings.Join(v.reached, " "); got != "buildbox farbox buildbox" {
+			t.Errorf("status %d: reached %q, want buildbox shown again", status, got)
+		}
+	}
+}
+
 // Esc goes to this machine's own list where the one the list was opened from is
 // gone, was left for this one, or did not come up when Esc went back to it.
 func TestEscOnTheMachinesGoesHomeWithNoMachineToGoBackTo(t *testing.T) {
@@ -165,6 +181,11 @@ func TestEscOnTheMachinesGoesHomeWithNoMachineToGoBackTo(t *testing.T) {
 		do      func(*visitor)
 		reached string
 	}{
+		"tried again": {func(v *visitor) {
+			v.press(tea.KeyPressMsg{Code: tea.KeyDown})
+			v.press(keyEnter)
+			v.send(backMsg{host: "buildbox", err: exitStatus(1)})
+		}, "buildbox buildbox"},
 		"opened here":    {func(v *visitor) { v.press(keyEnter); v.press(keyAltR) }, "buildbox"},
 		"taken off":      {func(v *visitor) { v.press(tea.KeyPressMsg{Code: tea.KeyDown}); v.press(altD) }, "buildbox"},
 		"cancelled":      {func(v *visitor) { v.press(keyEsc); v.send(backMsg{host: "buildbox", err: exitStatus(LeftConnecting)}) }, "buildbox buildbox"},

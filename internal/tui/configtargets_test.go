@@ -994,7 +994,7 @@ func TestATargetsNewKeyIsNoPlainKey(t *testing.T) {
 		t.Errorf("the project file =\n%s\nwant config.toml's key back; footer: %s", got, footer(own))
 	}
 
-	m, root := targetsSurfaceOver(t, plain)
+	m, root := targetsSurfaceOver(t, strings.Replace(plain, `"x"`, `" x "`, 1))
 	m, _ = press(onTargetRow(m, 1), "enter")
 	m = typeInto(clearField(downs(m, 13)), "code") // the window's command
 	m, _ = press(m, "enter")

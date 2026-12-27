@@ -577,7 +577,8 @@ func (f targetForm) target() (revier.Target, []int, error) {
 	// The write judges a shared target by the projects that take it, and none
 	// takes a key that each of them overrides. A key that a file holds already, a
 	// project's target's or config.toml's, is no new one.
-	if t.Key != "" && t.Key != f.base.Key && (f.shared == nil || t.Key != f.shared.fields[tfKey]) {
+	held := t.Key == strings.TrimSpace(f.base.Key) || f.shared != nil && t.Key == strings.TrimSpace(f.shared.fields[tfKey])
+	if t.Key != "" && !held {
 		if err := typedDesktopKey(t.Key); err != nil {
 			return t, nil, err
 		}
