@@ -540,7 +540,7 @@ func TestADoubleClickOpensTheRow(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("a double click on a row returned no command")
 	}
-	cmd()
+	runAll(cmd)
 	if len(rt.Opened) != 1 || rt.Opened[0].Name != "session:project-00" {
 		t.Fatalf("runtime Opened = %v, want project-00's home", rt.Opened)
 	}
@@ -561,7 +561,7 @@ func TestASecondClickAfterTheWindowOpensNothing(t *testing.T) {
 	next, cmd := m.Update(tea.MouseClickMsg{X: 5, Y: 7, Button: tea.MouseLeft})
 	m = next.(tui.Model)
 	if cmd != nil {
-		cmd()
+		runAll(cmd)
 		t.Errorf("two clicks 400 ms apart returned a command, and opened %v", rt.Opened)
 	}
 	if row := selectedRow(t, m); !strings.Contains(row, "project-00") {

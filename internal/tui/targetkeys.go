@@ -160,7 +160,8 @@ func (m Model) goChord(c core.Chord) (Model, tea.Cmd) {
 func (m Model) goNamed(p core.Project, name revier.TargetName) (Model, tea.Cmd) {
 	for _, t := range p.Targets {
 		if t.Name == name {
-			return opened(m, m.goTarget(p, name))
+			cmd := m.goTarget(p, name)
+			return opened(m, cmd)
 		}
 	}
 	m.err = fmt.Errorf("%s has no %s target", p.Name, name)

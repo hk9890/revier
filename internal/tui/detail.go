@@ -541,6 +541,9 @@ func (m Model) detailRow(row targetRow, column nameColumn, w int, sel, over bool
 	case !t.Ref.IsZero():
 		mark, state, stateStyle, name = th.Glyphs.Running, "running", th.Open, th.ProjectName
 	}
+	if row.opening {
+		mark, state, stateStyle = m.spun().Glyphs.Working, "opening", th.NameDim
+	}
 	head := gridHead(lead, string(t.Name), style(name), column, style(stateStyle).Render(mark+" "+state), space)
 	return fill(clipTo(head+style(th.Help).Render(ellipsis(keyLabel(t.Key), gridRest(column.width, w))), w), w, style)
 }

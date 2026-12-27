@@ -41,7 +41,7 @@ line, and in the pane.
 ### The project list
 
 Each project shows its name, its path, a mark when it is open, and its agents
-counted by [state](concepts.md#agents). The counts stand at the right of the
+counted by [state](concepts.md#agents). While a target of it opens, a spinner stands in the place of the mark. The counts stand at the right of the
 row, the count of agents that need you last. A narrow list keeps only the
 count of the state closest to needing you, and cuts the name for it. The
 path is on the line under the name. While hc does not answer, or revier
@@ -101,6 +101,7 @@ terminal.
 | running | an instance is open |
 | stopped | no instance is open |
 | command | it runs a command and has no instance; see [command targets](configuration.md#command-targets) |
+| opening | your press still opens it, or runs its command |
 | surveying | revier is still looking |
 | no host here | no host on this machine can open it; see [troubleshooting.md](troubleshooting.md#a-target-says-no-host-here) |
 | invalid | its configuration is wrong; its row on the project screen (alt+e) gives the first reason, `revier doctor` gives all |

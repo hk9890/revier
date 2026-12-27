@@ -185,6 +185,8 @@ type Model struct {
 	cloning      revier.ProjectName                // the project a clone runs for, which the footer names until it ends
 	stopClone    context.CancelFunc                // ends the clone that runs; nil once del asked it to end, while git cleans up
 	cloneErrands int                               // errands at the Enter that started the clone; the go after the clone carries it, as a go carries its press's
+	goes         []going                           // the goes to a target that run, each until its answer
+	lastGo       int                               // the id of the last go
 	quitWarned   quitWarning                       // the last quit held back because it would cancel the clone
 	life         context.Context                   // ends when the surface does, and the clone that runs with it
 	seen         session.Session                   // what the surface last wrote as what it saw (seen.go)
@@ -524,11 +526,26 @@ func (m Model) spin() tea.Cmd {
 // actedMsg follows a press that brought a target or an agent to the front, or
 // failed to; the next survey shows the result. An activation wrote what it
 // learned through the ledger, and the surface takes state in on the update
-// loop. errands is Model.errands at the press.
+// loop. errands is Model.errands at the press. id is the go's (going), zero for
+// one to an agent.
 type actedMsg struct {
 	err     error
 	errands int
+	id      int
 }
+
+// going is a go to a target that runs. since is when it started, and zero for one
+// that goes on with what was at work before it.
+type going struct {
+	id      int
+	project revier.ProjectName
+	target  revier.TargetName
+	since   time.Time
+}
+
+// goShows is how long a go runs before the surface shows it: one that only
+// raises a window is done by then, and would flash.
+const goShows = 300 * time.Millisecond
 
 // Init surveys immediately; the timer starts once the first survey answers.
 func (m Model) Init() tea.Cmd {
@@ -1231,7 +1248,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The spinner stops when nothing works, so an idle surface does not
 		// redraw, and while hidden or without the focus, where nobody watches
 		// it; the next survey that finds a working agent where somebody
-		// watches, or the next close walk or clone, starts it again.
+		// watches, or the next close walk, clone or go, starts it again.
 		if m.sched.hidden || m.sched.blurred || !m.anySpins() {
 			m.spinning = false
 			return m, nil
@@ -1395,6 +1412,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.err = msg.err
 		}
+		m.goes = slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool { return g.id == msg.id })
 		m.takeState()
 		// A press that brought a target or an agent to the front is done
 		// with the popup: it leaves the screen, and with it the refresh. A
@@ -1813,6 +1831,7 @@ type targetRow struct {
 	kind       targetKind
 	last       bool
 	unsurveyed bool // no survey has looked for it (Model.lookedFor)
+	opening    bool // a go to it runs, long enough to show (Model.opening)
 }
 
 // allRows is a move past either end of any section, which the cursor stops
@@ -1914,8 +1933,9 @@ func (m Model) targetRows() []targetRow {
 		return nil
 	}
 	p, _ := m.project(v.Project.Name)
-	rows := treeRows(v.Targets, p.Targets)
+	rows, opening := treeRows(v.Targets, p.Targets), m.opening(v.Project.Name)
 	for i := range rows {
+		rows[i].opening = slices.Contains(opening, rows[i].target.Name)
 		rows[i].unsurveyed = !m.lookedFor(v.Project.Name, rows[i].target.Name)
 	}
 	return rows
@@ -1957,7 +1977,8 @@ func (m Model) act() (Model, tea.Cmd) {
 	}
 	switch m.focus {
 	case focusTargets:
-		return m, m.goRow(m.tcursor)
+		cmd := m.goRow(m.tcursor)
+		return m, cmd
 	case focusAgents:
 		return m, m.goAgentRow(m.acursor)
 	}
@@ -1997,11 +2018,12 @@ func (m Model) act() (Model, tea.Cmd) {
 	if open == core.OpenClone {
 		return m.clone(p)
 	}
-	return m, m.goTarget(p, home.Name)
+	cmd := m.goTarget(p, home.Name)
+	return m, cmd
 }
 
 // goRow run-or-raises the target of one row of the pane.
-func (m Model) goRow(i int) tea.Cmd {
+func (m *Model) goRow(i int) tea.Cmd {
 	rows := m.targetRows()
 	if i < 0 || i >= len(rows) {
 		return nil
@@ -2022,15 +2044,17 @@ func (m Model) goRow(i int) tea.Cmd {
 // toggle. The wait runs in the command, off the update loop, so the surface stays live.
 // Enter on a row of the pane and a target key on the list are the same
 // operation, so they are the same command.
-func (m Model) goTarget(p core.Project, name revier.TargetName) tea.Cmd {
-	return m.goTargetPressed(p, name, m.errands)
+func (m *Model) goTarget(p core.Project, name revier.TargetName) tea.Cmd {
+	return m.goTargetPressed(p, name, m.errands, m.now())
 }
 
 // goTargetPressed is goTarget for a go pressed when Model.errands was
-// errands.
-func (m Model) goTargetPressed(p core.Project, name revier.TargetName, errands int) tea.Cmd {
-	c := m.core
-	return func() tea.Msg {
+// errands. since is when what it goes on with was at work first (going).
+func (m *Model) goTargetPressed(p core.Project, name revier.TargetName, errands int, since time.Time) tea.Cmd {
+	m.lastGo++
+	c, id := m.core, m.lastGo
+	m.goes = append(slices.Clone(m.goes), going{id: id, project: p.Name, target: name, since: since})
+	return tea.Batch(m.startSpin(), func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*core.BindWait)
 		defer cancel()
 		_, _, err := c.ActivateWaiting(ctx, p, name, nil)
@@ -2041,16 +2065,35 @@ func (m Model) goTargetPressed(p core.Project, name revier.TargetName, errands i
 			}
 			err = failOn(what, p, err)
 		}
-		return actedMsg{err: err, errands: errands}
+		return actedMsg{err: err, errands: errands, id: id}
+	})
+}
+
+// shownGoes is the goes that have run long enough to show.
+func (m Model) shownGoes() []going {
+	return slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool { return m.now().Sub(g.since) < goShows })
+}
+
+// opening is the targets of a project that a go shown opens.
+func (m Model) opening(project revier.ProjectName) []revier.TargetName {
+	var out []revier.TargetName
+	for _, g := range m.shownGoes() {
+		if g.project == project {
+			out = append(out, g.target)
+		}
 	}
+	return out
 }
 
 // busy is the projects revier is at work on, whose rows show the spinner in
-// place of the mark: the one a clone runs for.
+// place of the mark: the one a clone runs for, and those of the goes shown.
 func (m Model) busy() map[revier.ProjectName]bool {
 	busy := map[revier.ProjectName]bool{}
 	if m.cloning != "" {
 		busy[m.cloning] = true
+	}
+	for _, g := range m.shownGoes() {
+		busy[g.project] = true
 	}
 	return busy
 }
@@ -2060,12 +2103,13 @@ func (m Model) busy() map[revier.ProjectName]bool {
 // work, which the pane draws on its row among the Programs, or a close
 // walk that runs, whose pane draws it on the step it runs or waits for, or a
 // save from the sessions screen, whose footer and empty list draw it, or a pause
-// that runs, whose plan keeps the agents it asks as they were, or a clone, which
-// its project's row draws.
+// that runs, whose plan keeps the agents it asks as they were, or a clone or a go,
+// which its project's row draws. A go too young to show counts: the frames are
+// what shows it in time.
 // A walk ends no survey, so without it a walk where no agent works stood on
 // one frame from its first step to its last.
 func (m Model) anySpins() bool {
-	if m.shut.running || m.ending() || m.cloning != "" {
+	if m.shut.running || m.ending() || m.cloning != "" || len(m.goes) > 0 {
 		return true
 	}
 	for _, v := range m.views {
@@ -2094,7 +2138,7 @@ func working(v revier.ProjectView) bool {
 
 // redrawSpin redraws what a spinner frame changes, and nothing else: the
 // rows while one on the screen has a working agent or program or is busy, the pane
-// while its project has one, the shutdown pane alone while a close walk runs,
+// while its project has one or a target that opens, the shutdown pane alone while a close walk runs,
 // and the plan of a pause, a close or a restore that holds a working agent. A
 // frame comes eight times a second, and a working agent behind the filter or a
 // dialog would otherwise rebuild the whole surface for no glyph.
@@ -2143,7 +2187,7 @@ func (m *Model) redrawSpin() {
 			}
 		}
 	}
-	if v, ok := m.selected(); ok && m.screen == nil && working(v) {
+	if v, ok := m.selected(); ok && m.screen == nil && (working(v) || len(m.opening(v.Project.Name)) > 0) {
 		m.syncDetail()
 	}
 }

@@ -54,7 +54,7 @@ func TestAltARaisesTheBuiltinAssistant(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("alt+a returned no command")
 	}
-	cmd()
+	runAll(cmd)
 	if len(rt.Opened) != 1 || rt.Opened[0].Name != string(config.Assistant) {
 		t.Fatalf("runtime Opened = %v, want the assistant's workspace", rt.Opened)
 	}
@@ -112,7 +112,7 @@ func TestAltAHandsOverWhenAFileTookTheBuiltinsName(t *testing.T) {
 	if _, cmd = press(m, "alt+a"); cmd == nil {
 		t.Fatal("alt+a returned no command")
 	}
-	cmd()
+	runAll(cmd)
 	if len(rt.Opened) != 0 {
 		t.Errorf("runtime Opened = %v, want nothing: the built-in is not listed", rt.Opened)
 	}
@@ -149,7 +149,7 @@ func TestAltAGoesToTheAssistantAfterOneFailedListing(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("alt+a returned no command")
 	}
-	cmd()
+	runAll(cmd)
 	if len(rt.Opened) != 1 || rt.Opened[0].Name != string(config.Assistant) {
 		t.Errorf("runtime Opened = %v, want the assistant's workspace", rt.Opened)
 	}
@@ -173,7 +173,7 @@ func TestTheBuiltinComesBackWhenTheFileOfItsNameGoes(t *testing.T) {
 		t.Fatalf("the built-in did not come back:\n%s", body)
 	}
 	_, cmd = press(m, "alt+a")
-	cmd()
+	runAll(cmd)
 	if len(rt.Opened) != 1 || rt.Opened[0].Name != string(config.Assistant) {
 		t.Errorf("runtime Opened = %v, want the built-in's workspace", rt.Opened)
 	}

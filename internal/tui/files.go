@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -636,8 +637,9 @@ func (m Model) cloned(msg clonedMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	// The go is the Enter's: a press or a raise since it is the user's next
-	// errand, as after any go.
-	return m, m.goTargetPressed(p, home.Name, m.cloneErrands)
+	// errand, as after any go. Its sign goes on from the clone's.
+	cmd := m.goTargetPressed(p, home.Name, m.cloneErrands, time.Time{})
+	return m, cmd
 }
 
 // lastClone is the last clone of p that failed, when it was for the git_url

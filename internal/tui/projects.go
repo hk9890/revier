@@ -73,7 +73,7 @@ func newProjectList(th theme.Theme) list.Model {
 // Enter acts. column is the width of the project column, measured over every
 // row once for the draw (measured); zero measures it on each ask.
 //
-// busy is the projects with a clone at work (Model.busy). It is no field of the
+// busy is the projects revier is at work on (Model.busy). It is no field of the
 // row, as it changes between two reloads of the list.
 type projectDelegate struct {
 	theme  theme.Theme

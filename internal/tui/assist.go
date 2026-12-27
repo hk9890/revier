@@ -35,7 +35,8 @@ func (m Model) openAssist() (tea.Model, tea.Cmd) {
 		return m.handOverAssist()
 	}
 	m.err = nil
-	return m, m.goTarget(m.assistant, "agent")
+	cmd := m.goTarget(m.assistant, "agent")
+	return m, cmd
 }
 
 // handOverAssist hands the terminal to `revier assist`. The surface runs the
