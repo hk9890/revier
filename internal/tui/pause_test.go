@@ -28,8 +28,8 @@ func TestAltPOpensTheConfirmOfWhereItIsPressed(t *testing.T) {
 		choice   string
 	}{
 		{"project row", func(m tui.Model) tui.Model { return m }, "Pause demo?", "Pause demo"},
-		{"agent list", switched, "Pause this agent?", "Pause this agent"},
-		{"pane's agents", func(m tui.Model) tui.Model { m, _ = press(m, "tab"); return m }, "Pause this agent?", "Pause this agent"},
+		{"agent list", switched, "Pause agent of demo?", "▌ Pause "},
+		{"pane's agents", func(m tui.Model) tui.Model { m, _ = press(m, "tab"); return m }, "Pause agent of demo?", "▌ Pause "},
 		{"sessions screen", func(m tui.Model) tui.Model { m, _ = press(m, "alt+s"); return m }, "Pause every agent?", "Pause every agent"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -45,6 +45,29 @@ func TestAltPOpensTheConfirmOfWhereItIsPressed(t *testing.T) {
 				t.Errorf("sent %+v, want nothing before Enter", rt.Sent)
 			}
 		})
+	}
+}
+
+// The question names the one agent it pauses as the close's does, by its harness,
+// what it is on and its project, and asks the same when alt+p leads to it from
+// the close confirm. An agent turned to other work keeps the name it was asked
+// under.
+func TestThePauseOfOneAgentNamesIt(t *testing.T) {
+	const asks = `Pause agent "Terraform: move DNS to …" of demo?`
+	for _, keys := range [][]string{{"alt+p"}, {"alt+q", "alt+p"}, {"delete", "alt+p"}} {
+		m, rt := pauseWorld(t)
+		rt.Retitle("1", "agent busy Terraform: move DNS to the new zone")
+		m = switched(survey(m))
+		for _, k := range keys {
+			m = step(m, k)
+		}
+		if sub := lines(m)[2]; !strings.Contains(sub, asks) {
+			t.Errorf("%v: question = %q, want %q", keys, sub, asks)
+		}
+		rt.Retitle("1", "agent busy Write the changelog")
+		if sub := lines(survey(m))[2]; !strings.Contains(sub, asks) {
+			t.Errorf("%v: question = %q after a survey, want %q", keys, sub, asks)
+		}
 	}
 }
 
@@ -194,7 +217,7 @@ func TestAClickOnThePauseButtonOpensTheConfirm(t *testing.T) {
 	m = switched(m)
 	x, y := cellOf(t, m, "pause alt+p")
 	m = clickAt(m, x+1, y)
-	if s := screen(m); !strings.Contains(s, "Pause this agent?") || len(rt.Sent) != 0 {
+	if s := screen(m); !strings.Contains(s, "Pause agent of demo?") || len(rt.Sent) != 0 {
 		t.Errorf("screen = %q, sent %+v; want the agent's confirm and nothing sent", s, rt.Sent)
 	}
 }

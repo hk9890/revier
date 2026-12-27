@@ -35,6 +35,7 @@ const pauseWait = 30 * time.Second
 // was opened from, which it returns to.
 type pauseScreen struct {
 	scope  core.PauseScope
+	label  string // the agent of a scope of one agent, as agentLabel names it
 	rows   []core.PauseRow
 	row    int
 	list   choiceList
@@ -58,7 +59,7 @@ func (m Model) pauseHere() (tea.Model, tea.Cmd) {
 		if !ok {
 			return m, nil
 		}
-		return m.openPause(agentPause(it))
+		return m.openPause(agentPause(it), agentLabel(it))
 	}
 	v, ok := m.selected()
 	if !ok {
@@ -69,9 +70,10 @@ func (m Model) pauseHere() (tea.Model, tea.Cmd) {
 		if m.acursor >= len(rows) {
 			return m, nil
 		}
-		return m.openPause(agentPause(rows[m.acursor].agentItem))
+		it := rows[m.acursor].agentItem
+		return m.openPause(agentPause(it), agentLabel(it))
 	}
-	return m.openPause(core.PauseScope{Project: v.Project.Name})
+	return m.openPause(core.PauseScope{Project: v.Project.Name}, "")
 }
 
 // agentPause is the scope of one agent row.
@@ -79,11 +81,11 @@ func agentPause(it agentItem) core.PauseScope {
 	return core.PauseScopeOf(it.project.Name, it.agent)
 }
 
-// openPause is the confirm for a scope, over the screen it is opened from. It
-// types nothing.
-func (m Model) openPause(s core.PauseScope) (tea.Model, tea.Cmd) {
+// openPause is the confirm for a scope, over the screen it is opened from, and
+// label names the agent of a scope of one. It types nothing.
+func (m Model) openPause(s core.PauseScope, label string) (tea.Model, tea.Cmd) {
 	m.err = nil
-	*m.pause = pauseScreen{scope: s, back: m.screen}
+	*m.pause = pauseScreen{scope: s, label: label, back: m.screen}
 	m.pause.plan(m.surface())
 	m.screen = m.pause
 	m.body.SetYOffset(0)
@@ -206,16 +208,25 @@ func pauseAsks(rows []core.PauseRow) int {
 	return n
 }
 
-// pauseWhat is what the scope pauses, as the question and the first row say
-// it: this agent, the project, or every agent.
-func pauseWhat(s core.PauseScope) string {
+// verb is what the confirm's first row does, with what it pauses: the project,
+// or every agent. One agent is too long for the row, and the question names it.
+func (p *pauseScreen) verb() string {
 	switch {
-	case s.OneAgent():
-		return "this agent"
-	case s.Project != "":
-		return string(s.Project)
+	case p.scope.OneAgent():
+		return "Pause"
+	case p.scope.Project != "":
+		return "Pause " + string(p.scope.Project)
 	}
-	return "every agent"
+	return "Pause every agent"
+}
+
+// question is what the confirm asks: the first row's words, and the name of the
+// one agent, as the close confirm names it.
+func (p *pauseScreen) question() string {
+	if p.scope.OneAgent() {
+		return p.verb() + " " + p.label + " of " + string(p.scope.Project) + "?"
+	}
+	return p.verb() + "?"
 }
 
 // shape is a text with the plan in the pane.
@@ -224,7 +235,7 @@ func (p *pauseScreen) shape() shape {
 }
 
 func (p *pauseScreen) header(sf surface) header {
-	return header{title: "Pause", subtitle: " " + sf.theme.Meta.Render("Pause "+pauseWhat(p.scope)+"?")}
+	return header{title: "Pause", subtitle: " " + sf.theme.Meta.Render(p.question())}
 }
 
 // body is the choices. With no pane, the plan under them can be longer than
@@ -298,7 +309,7 @@ func (p *pauseScreen) choices(sf surface) string {
 	if !p.offered(sf) {
 		off = 0
 	}
-	out = p.list.draw(sf, out+"\n", []string{"Pause " + pauseWhat(p.scope), "Cancel"}, p.row, off)
+	out = p.list.draw(sf, out+"\n", []string{p.verb(), "Cancel"}, p.row, off)
 	if sf.pane <= 0 {
 		out += "\n\n" + p.planRows(sf) + "\n" + screenHeading(th, "Message", w) + sayIn(th.Meta, core.StopPrompt, w)
 	}

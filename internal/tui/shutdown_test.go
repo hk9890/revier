@@ -187,7 +187,7 @@ func TestAltPOnABusyShutdownOpensThePauseOfTheSameScope(t *testing.T) {
 		question string
 	}{
 		{"project row", func(m tui.Model) tui.Model { return m }, "Pause demo?"},
-		{"agent row", switched, "Pause this agent?"},
+		{"agent row", switched, "Pause agent of demo?"},
 		{"sessions screen", func(m tui.Model) tui.Model { m, _ = press(m, "alt+s"); return m }, "Pause every agent?"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
