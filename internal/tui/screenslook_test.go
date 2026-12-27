@@ -72,7 +72,7 @@ func TestTheConfigScreenKeepsItsProblemsInReach(t *testing.T) {
 		t.Fatalf("the cursor's row is not in view on open:\n%s", screen(m))
 	}
 	upToProblem := func(m tui.Model, how string) tui.Model {
-		for range 6 {
+		for range 8 {
 			if problem(m) {
 				return m
 			}

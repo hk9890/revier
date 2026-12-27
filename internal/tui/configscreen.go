@@ -601,9 +601,17 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	// The problems stand over the rows: a theme the file names and the
 	// screen cannot draw is shown here as the default, and only this says
 	// why (decisions/0085). Each is wrapped, not cut: a file that does not
-	// decode is named by its path before the reason.
+	// decode is named by its path before the reason. The lines after a problem's
+	// first stand further in, so the next problem is told from them.
 	for _, err := range cs.problems {
-		b.WriteString(hang("  ", err.Error(), w, th.Attention) + "\n")
+		indent, lines := "  ", wrap(err.Error(), w-2)
+		if len(lines) > 1 {
+			lines = wrap(err.Error(), w-4)
+		}
+		for _, line := range lines {
+			b.WriteString(indent + th.Attention.Render(line) + "\n")
+			indent = "    "
+		}
 	}
 	// The first section's air is the blank line over the screen.
 	first := screenHeading(th, "Appearance", w)

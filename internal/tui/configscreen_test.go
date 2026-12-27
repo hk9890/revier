@@ -253,6 +253,37 @@ func TestTheConfigScreenWrapsALongProblem(t *testing.T) {
 	}
 }
 
+// The lines that continue a problem stand two columns in from its first, so each
+// problem reads as one item.
+func TestTheConfigScreenSetsItsProblemsApart(t *testing.T) {
+	configRoot(t, "[ui]\ntheme = \"dracula\"\nglyphs = \"emoji\"\npanel_position = \"top\"\ntrigger_key = \"alt-foo-bar\"\n")
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 60, 40)
+	m, _ = press(m, "alt+c")
+
+	first := column(lineOf(m, "ui.theme"), "ui.theme")
+	problems := 0
+	for _, l := range lines(m) {
+		if strings.Contains(l, "Appearance") {
+			break
+		}
+		at := len(l) - len(strings.TrimLeft(l, " "))
+		switch {
+		case strings.Contains(l, " ui."):
+			problems++
+			if at != first {
+				t.Errorf("problem %q starts in column %d, want %d", l, at, first)
+			}
+		case problems > 0 && l != "" && at != first+2:
+			t.Errorf("line %q continues a problem in column %d, want %d", l, at, first+2)
+		}
+	}
+	if trigger := `ui.trigger_key: key "alt-foo-bar": unknown modifier "foo"`; problems != 4 || !strings.Contains(screen(m), trigger) {
+		t.Errorf("%d problems, want 4, and the one that fits a line on one line:\n%s", problems, screen(m))
+	}
+	fits(t, m, 60)
+}
+
 // The trigger key is typed and written on Enter. A key that does not parse is
 // named in the footer and nothing is written.
 func TestTheConfigScreenWritesTheTriggerKey(t *testing.T) {
