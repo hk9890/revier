@@ -533,8 +533,9 @@ func AgentsNote(verb string, agents []AgentOutcome, resumes []Resume, tabErr err
 // reboot rather than found after it.
 func (g SessionGaps) Notes() []string {
 	var out []string
-	if g.Unnamed > 0 {
-		out = append(out, fmt.Sprintf("%s without a conversation id, to be restored empty", Count(g.Unnamed, "agent")))
+	if len(g.Unnamed) > 0 {
+		out = append(out, fmt.Sprintf("%s without a conversation id, to be restored empty: %s",
+			Count(len(g.Unnamed), "agent"), strings.Join(g.Unnamed, ", ")))
 	}
 	if len(g.InTab) > 0 {
 		out = append(out, fmt.Sprintf("%s in a tab target, to be restored without its conversation: %s",

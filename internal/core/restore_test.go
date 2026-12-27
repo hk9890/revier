@@ -233,11 +233,11 @@ func TestSessionGapsNotesEveryGap(t *testing.T) {
 		t.Errorf("notes = %q, want none", notes)
 	}
 	gaps := core.SessionGaps{
-		Unnamed: 2, InTab: []string{"revier:tickets"},
+		Unnamed: []string{"mobile-app:agent:t11", "search-index:agent:t9"}, InTab: []string{"revier:tickets"},
 		Failed: []error{errors.New("claude: not found")},
 	}
 	want := []string{
-		"2 agents without a conversation id, to be restored empty",
+		"2 agents without a conversation id, to be restored empty: mobile-app:agent:t11, search-index:agent:t9",
 		"1 agent in a tab target, to be restored without its conversation: revier:tickets",
 		"could not ask claude: not found",
 	}

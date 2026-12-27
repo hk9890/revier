@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/record"
 	"github.com/hk9890/revier/internal/session"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -87,6 +89,27 @@ func TestASaveRecordsItsSessionAndItsSurvey(t *testing.T) {
 	if snapshot.Kind != record.KindSnapshot || snapshot.By != record.BySaw || snapshot.Saved != stored.ID ||
 		snapshot.Seen == nil || len(snapshot.Seen.Targets) != 2 || len(snapshot.Seen.Agents) != 1 {
 		t.Errorf("snapshot = %+v, want what the survey saw, of the save", snapshot)
+	}
+}
+
+// The record and the log of a save count the agents with no conversation id;
+// their addresses are for the person who saves.
+func TestASaveCountsItsUnnamedAgents(t *testing.T) {
+	c, _, _, projects := desktop(t)
+	c.Probes = []revier.AgentProbe{&hosttest.FakeProbe{Harness: "claude", Marker: "claude"}}
+	log := testenv.CaptureLog(t)
+	_, _, gaps, err := app.SaveSession(t.Context(), c, t.TempDir(), surveyed(t, c, projects), "", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(gaps.Unnamed, []string{"demo:home:1"}) {
+		t.Errorf("Unnamed = %v, want the agent's address", gaps.Unnamed)
+	}
+	if n := c.Ledger.(*hosttest.FakeLedger).Noted(record.KindSessionSaved)[0].Counts["unnamed"]; n != 1 {
+		t.Errorf("record: unnamed = %d, want 1", n)
+	}
+	if !strings.Contains(log.String(), `"unnamed_agents":1,`) {
+		t.Errorf("log = %s, want the count of unnamed agents", log)
 	}
 }
 
