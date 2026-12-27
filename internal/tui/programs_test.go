@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -125,6 +126,45 @@ func TestALongProgramMessageTakesTheMirrorsRows(t *testing.T) {
 	m = survey(m).Mirrored()
 	if rows, _ := mirrorRows(m); rows != 8 {
 		t.Errorf("the mirror has %d rows once the message is short again, want 8:\n%s", rows, pane(m))
+	}
+}
+
+// On a terminal too narrow to split, the pane shows only while its cursor is on
+// a row. The wheel scrolls it past that row to its last line, a survey leaves it
+// there, and the next key brings the row back.
+func TestTheWheelScrollsThePanePastItsCursor(t *testing.T) {
+	long := strings.Repeat(question+" ", 4) + "the last word"
+	m := resize(terraformWorld(t, []revier.ProgramStatus{{State: "blocked", App: "terraform", Msg: long}}), 60, 24)
+	m, _ = press(m, "alt+t")
+	home := func(m tui.Model) bool { return strings.Contains(screen(m), "home  ") }
+	if !home(m) {
+		t.Fatalf("the pane does not show its cursor's row:\n%s", drawn(m))
+	}
+	for range 20 {
+		m = wheel(m, 10, tea.MouseWheelDown)
+	}
+	for _, when := range []string{"after the wheel", "after a survey"} {
+		if !strings.Contains(screen(m), "last word") || home(m) {
+			t.Errorf("the pane does not stand at its last line %s:\n%s", when, drawn(m))
+		}
+		m = survey(m)
+	}
+	if m, _ = press(m, "down"); !home(m) {
+		t.Errorf("a key does not bring the cursor's row back:\n%s", drawn(m))
+	}
+}
+
+// A click on a row of a pane the wheel scrolled puts the cursor there, and the
+// row stays under the second click.
+func TestAClickInAScrolledPaneLeavesItWhereItIs(t *testing.T) {
+	m := resize(terraformWorld(t, []revier.ProgramStatus{{State: "blocked", App: "terraform", Msg: strings.Repeat(question+" ", 4)}}), 60, 24)
+	m, _ = press(m, "alt+t")
+	m = wheel(m, 10, tea.MouseWheelDown)
+	m = wheel(m, 10, tea.MouseWheelDown)
+	x, y := cellOf(t, m, "at rest")
+	m = clickAt(m, x, y)
+	if _, after := cellOf(t, m, "at rest"); after != y {
+		t.Errorf("the row clicked moved from line %d to %d:\n%s", y, after, drawn(m))
 	}
 }
 

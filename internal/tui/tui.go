@@ -146,6 +146,7 @@ type Model struct {
 	keys         keyMap
 	help         help.Model
 	detail       viewport.Model
+	detailRead   bool                              // the wheel scrolled the project pane: it stays where the user put it until the next key, or a click that moves its cursor
 	detailMore   bool                              // the project pane holds more below than it shows, and its last line says so
 	bodyUnder    string                            // the text under the rows (shape.under), with the blank line over it; "" for none
 	bodyMore     bool                              // the text the reader scrolls in the rows' place holds more below than the body shows, and its last line says so
@@ -1562,6 +1563,7 @@ func (m *Model) acted() {
 // keyIn is a press or a paste, which a drag in progress holds back.
 func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
 	m.copied, m.said, m.closeNote = 0, "", heldNote{}
+	m.detailRead = false
 	// The logs key opens the logs on what the footer shows, and hides it there.
 	if !key.Matches(msg, m.keys.Logs) {
 		m.hush()

@@ -97,8 +97,8 @@ func newDetail(th theme.Theme) viewport.Model {
 // every message, because the cursor moves on a keypress and the content
 // changes on a survey. The wheel scrolls the pane; a survey keeps that
 // scroll, and a different project starts at its top. The pane's own cursor
-// is kept on a row that exists, and on the screen, and in a section that
-// exists: an agent that exits takes its section with it, and the cursor goes
+// is kept on a row that exists, and on the screen (followCursor), and in a
+// section that exists: an agent that exits takes its section with it, and the cursor goes
 // back to the list, where Tab would have taken it.
 func (m *Model) syncDetail() {
 	if !slices.Contains(m.sections(), m.focus) {
@@ -188,9 +188,11 @@ func (m *Model) textBelow(lines []string) bool {
 	return false
 }
 
-// followCursor keeps the row of the pane's cursor on the screen.
+// followCursor keeps the row of the pane's cursor on the screen, until the
+// wheel scrolls the pane past it to what stands under the last row.
 func (m *Model) followCursor() {
 	switch {
+	case m.detailRead:
 	case m.focus == focusTargets && m.tcursor < len(m.tlines):
 		m.followPane(m.tlines[m.tcursor])
 	case m.focus == focusAgents && m.acursor < len(m.alines):
