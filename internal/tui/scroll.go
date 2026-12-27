@@ -50,7 +50,7 @@ func (m *Model) syncBody() {
 	// back too from a screen with no pane, which was wider.
 	m.body.SetWidth(m.listWidth())
 	m.plist.SetWidth(m.listWidth())
-	m.plist.SetDelegate(projectDelegate{theme: m.spun(), hover: row, rest: m.focus != focusList}.measured(m.plist))
+	m.plist.SetDelegate(projectDelegate{theme: m.spun(), hover: row, rest: m.focus != focusList, busy: m.busy()}.measured(m.plist))
 	m.agents.list.SetDelegate(agentDelegate{theme: m.spun(), hover: row})
 	l, itemHeight := m.bodyList(), m.itemHeight()
 

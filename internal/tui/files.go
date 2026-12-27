@@ -516,10 +516,11 @@ func (m Model) clone(p core.Project) (Model, tea.Cmd) {
 	ctx, stop := context.WithCancel(m.life)
 	m.stopClone = stop
 	ledger := m.core.Ledger
-	return m, func() tea.Msg {
+	spin := m.startSpin()
+	return m, tea.Batch(func() tea.Msg {
 		_, err := app.Clone(ctx, ledger, p.Project, io.Discard)
 		return clonedMsg{project: p, err: err, cancelled: ctx.Err() != nil || checkout.Cancelled(ctx, err)}
-	}
+	}, spin)
 }
 
 // onClone reports the cursor on the row of the project whose clone runs, and

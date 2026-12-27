@@ -1231,7 +1231,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The spinner stops when nothing works, so an idle surface does not
 		// redraw, and while hidden or without the focus, where nobody watches
 		// it; the next survey that finds a working agent where somebody
-		// watches, or the next close walk, starts it again.
+		// watches, or the next close walk or clone, starts it again.
 		if m.sched.hidden || m.sched.blurred || !m.anySpins() {
 			m.spinning = false
 			return m, nil
@@ -2045,16 +2045,27 @@ func (m Model) goTargetPressed(p core.Project, name revier.TargetName, errands i
 	}
 }
 
+// busy is the projects revier is at work on, whose rows show the spinner in
+// place of the mark: the one a clone runs for.
+func (m Model) busy() map[revier.ProjectName]bool {
+	busy := map[revier.ProjectName]bool{}
+	if m.cloning != "" {
+		busy[m.cloning] = true
+	}
+	return busy
+}
+
 // anySpins reports a spinner on the surface: an agent in a turn anywhere,
 // which every row that counts one draws, and so does the pane, a program at
 // work, which the pane draws on its row among the Programs, or a close
 // walk that runs, whose pane draws it on the step it runs or waits for, or a
 // save from the sessions screen, whose footer and empty list draw it, or a pause
-// that runs, whose plan keeps the agents it asks as they were.
+// that runs, whose plan keeps the agents it asks as they were, or a clone, which
+// its project's row draws.
 // A walk ends no survey, so without it a walk where no agent works stood on
 // one frame from its first step to its last.
 func (m Model) anySpins() bool {
-	if m.shut.running || m.ending() {
+	if m.shut.running || m.ending() || m.cloning != "" {
 		return true
 	}
 	for _, v := range m.views {
@@ -2082,7 +2093,7 @@ func working(v revier.ProjectView) bool {
 }
 
 // redrawSpin redraws what a spinner frame changes, and nothing else: the
-// rows while one on the screen has a working agent or program, the pane
+// rows while one on the screen has a working agent or program or is busy, the pane
 // while its project has one, the shutdown pane alone while a close walk runs,
 // and the plan of a pause, a close or a restore that holds a working agent. A
 // frame comes eight times a second, and a working agent behind the filter or a
@@ -2124,8 +2135,9 @@ func (m *Model) redrawSpin() {
 		return
 	}
 	if m.hasRows() {
+		busy := m.busy()
 		for _, item := range m.bodyList().VisibleItems() {
-			if row, ok := item.(projectItem); ok && working(row.view) {
+			if row, ok := item.(projectItem); ok && (working(row.view) || busy[row.view.Project.Name]) {
 				m.syncBody()
 				break
 			}

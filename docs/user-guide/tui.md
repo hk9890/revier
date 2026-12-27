@@ -90,7 +90,7 @@ then alt+l, to read all of it on the logs screen.
 
 When the project directory is missing and the project has a `git_url`, Enter
 clones it, and the footer says `clone and open`. While the clone runs, the
-project's status is `cloning`, and the footer names the clone in front of the
+project's mark is a spinner, its status is `cloning`, and the footer names the clone in front of the
 keys, where it has room. To cancel the clone, press del on the project's row. git cannot ask
 for a password or a host key in the TUI: for a repository that needs one, use
 a credential helper or an ssh agent, or run `revier open <project>` in a

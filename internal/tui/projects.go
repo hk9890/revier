@@ -72,11 +72,15 @@ func newProjectList(th theme.Theme) list.Model {
 // the pane shows, and no band, because one band on the screen says where
 // Enter acts. column is the width of the project column, measured over every
 // row once for the draw (measured); zero measures it on each ask.
+//
+// busy is the projects with a clone at work (Model.busy). It is no field of the
+// row, as it changes between two reloads of the list.
 type projectDelegate struct {
 	theme  theme.Theme
 	hover  int
 	rest   bool
 	column int
+	busy   map[revier.ProjectName]bool
 }
 
 // measured is the delegate with the project column of the list measured
@@ -109,14 +113,18 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 
 	v := it.view
 	width := m.Width()
-	// The mark says whether the project is open, and nothing else: what its
-	// agents are doing is the right-hand side's, as counts by state.
+	// The mark says whether the project is open, or that revier is at work on
+	// it, and nothing else: what its agents are doing is the right-hand side's,
+	// as counts by state.
 	mark, markStyle, name := th.Glyphs.Stopped, th.Path, th.NameDim
 	switch {
 	case it.unsurveyed, it.unknown:
 		mark = strings.Repeat(" ", lipgloss.Width(mark))
 	case v.Held():
 		mark, markStyle, name = th.Glyphs.Running, th.Open, th.ProjectName
+	}
+	if d.busy[v.Project.Name] {
+		mark, markStyle = th.Glyphs.Working, th.Path
 	}
 	if it.outside {
 		name = th.Outside
