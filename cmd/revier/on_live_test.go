@@ -204,7 +204,7 @@ func farWindowOf(t *testing.T, ref revier.TargetRef, panel revier.PanelID) (keys
 }
 
 // A window of another machine outlives its line: it says that the line is lost
-// and why, drops what is typed meanwhile, and shows the same program again once
+// and why, and that Enter tries now, drops what is typed meanwhile, and shows the same program again once
 // the machine answers. It ends with its terminal alone.
 func TestAWindowOfAnotherMachineOutlivesItsLine(t *testing.T) {
 	_, down := farMachine(t)
@@ -236,7 +236,8 @@ func TestAWindowOfAnotherMachineOutlivesItsLine(t *testing.T) {
 		t.Fatalf("pkill: %v: %s", err, out)
 	}
 	testenv.Eventually(t, "the window says that box does not answer", func() bool {
-		return strings.Contains(shown.String(), "The connection to box is lost") && strings.Contains(shown.String(), "no answer on port 22")
+		return strings.Contains(shown.String(), "The connection to box is lost") && strings.Contains(shown.String(), "no answer on port 22") &&
+			strings.Contains(shown.String(), "Enter tries now")
 	})
 	if _, err := io.WriteString(keys, "dropped\x03\x04"); err != nil {
 		t.Fatal(err)
