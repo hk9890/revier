@@ -105,7 +105,7 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.detail, _ = m.detail.Update(msg)
-		m.detailRead = true
+		m.detailRead = m.detailRead || turned != 0
 		return m, nil
 	}
 	switch {
