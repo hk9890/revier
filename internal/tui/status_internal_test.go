@@ -348,8 +348,12 @@ func TestTheEditHintFollowsTheProjectLineStatus(t *testing.T) {
 
 // What stands in the key's place for a project with no file to edit is a
 // fact, and gives way to no status.
-func TestABuiltInKeepsItsHintOverTheProjectLineStatus(t *testing.T) {
+func TestAFactInTheKeysPlaceGivesWayToNoStatus(t *testing.T) {
 	m := lineSurface(t, "search-index", 104, statusrun.Segment{Text: "crit 92%"})
+	m.assistant = m.projects[0]
+	if got := ansi.Strip(m.nameLine("search-index", m.factsWidth())); !strings.Contains(got, "built in, in no file") {
+		t.Errorf("first pane line = %q, want it to say that the project is built in", got)
+	}
 	m.projects[0].Unparsed = true
 	if got := ansi.Strip(m.nameLine("search-index", m.factsWidth())); !strings.Contains(got, "does not load") {
 		t.Errorf("first pane line = %q, want it to say that the file does not load", got)

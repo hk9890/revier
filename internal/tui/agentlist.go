@@ -892,8 +892,9 @@ func (al *agentList) pane(sf surface, mi *mirror, now time.Time, rows, lit int, 
 	facts, copies := agentFacts(sf.spun, it, now, sf.pane, lit)
 	at = lineCount(facts)
 	facts += actions(it)
-	// The heading comes with a row for the screen under it, as the project
-	// pane's does (agentScreen).
+	// The heading comes with a row for the screen under it. One is enough here,
+	// where the screen is what the pane is for; the project pane asks for more
+	// (minMirrorRows).
 	room := rows - strings.Count(facts, "\n") - 2
 	if room < 1 {
 		return facts, at, copies
