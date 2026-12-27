@@ -496,7 +496,7 @@ func TestThePageKeysMoveTheConfigScreensCursor(t *testing.T) {
 	m = resize(m, 80, 15)
 	m, _ = press(m, "alt+c")
 	for _, tc := range []struct{ key, row string }{
-		{"end", "For the employer."}, {"home", "Theme"}, {"pgdown", "editor"}, {"pgdown", "Who the work is for."}, {"pgup", "editor"}, {"pgup", "Theme"}, {"pgup", "Theme"},
+		{"end", "rust"}, {"home", "Theme"}, {"pgdown", "editor"}, {"pgdown", "The language it is written in."}, {"pgup", "editor"}, {"pgup", "Theme"}, {"pgup", "Theme"},
 	} {
 		m, _ = press(m, tc.key)
 		if row := cursorOn(m); !strings.Contains(row, tc.row) {

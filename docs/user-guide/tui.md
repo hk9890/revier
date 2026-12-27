@@ -31,8 +31,8 @@ the `revier list` table and exits.
 - **The project list** is on the left. **The pane** on the right shows the
   project under the cursor.
 - **The footer** shows the keys for where the cursor is. Beside the pane, it
-  leaves out the target keys: the pane shows each target's key. An error replaces
-  them until the next key press; the [logs screen](#screens) has the full
+  leaves out the target keys: the pane shows each target's key. It also leaves out alt+f where the filter button shows it. An error replaces
+  the keys until the next key press; the [logs screen](#screens) has the full
   error. While hc or the window host does not answer, the footer of the project
   list and of the agent list says so in the same way. A footer too narrow for all
   keys ends in `…` and the key that quits; on a screen it keeps Esc too.
@@ -192,7 +192,7 @@ The filter shows only the projects whose tags match an expression, such as
 agents of those projects. The TUI starts with your default filter, if you
 set one, and the filter button at the right of the query line shows the
 filter in force. The button takes the room your query leaves; a filter too
-long for it is cut after a whole word.
+long for it is cut after a whole word, and its key, alt+f, shows only where there is room for it.
 
 Click the button, or press the filter screen's key (see [Screens](#screens)),
 to change it. The screen lists the tag keys on the left, each with what you
@@ -367,7 +367,7 @@ kitty, and GNOME with the Window Control extension. See
 Each screen takes the place of the list. Esc goes back one step. When you
 scrolled the choice of a question out of view, the first Enter shows it again
 and runs nothing. When the text
-of the config, project or help screen, of an opened log line or of a question, or
+of the config, project, new-project or help screen, of an opened log line or of a question, or
 the choices of the start dialog, do not fit, the line above the footer says `↓ more`.
 
 | Key | Screen | Does |

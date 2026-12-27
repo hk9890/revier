@@ -78,7 +78,7 @@ func TestTheNewScreenPromisesOnlyWhatEnterDoes(t *testing.T) {
 	}
 	for _, typed := range []string{t.TempDir(), filepath.Join(t.TempDir(), "new")} {
 		m := pathInto(newScreen(t, 1, 100), typed)
-		if s := screen(m); !strings.Contains(s, "Enter writes") || strings.Contains(s, "nothing") || !strings.Contains(footer(m), "enter") {
+		if s := screen(m); !strings.Contains(s, "Enter adds the project") || strings.Contains(s, "nothing") || !strings.Contains(footer(m), "enter") {
 			t.Errorf("%s: the screen does not promise its file:\n%s", typed, s)
 		}
 	}
@@ -224,6 +224,107 @@ func TestAListedFolderTakesThePointer(t *testing.T) {
 	}
 }
 
+// A step with no folder to choose says that more is below only while a line of
+// its text is, and never over the last one.
+func TestTheNewScreensTextSaysMoreOnlyOverText(t *testing.T) {
+	for name, open := range map[string]func(h int) tui.Model{
+		"nothing typed": func(h int) tui.Model { return resize(newScreen(t, 1, 80), 80, h) },
+		"a name":        func(h int) tui.Model { return resize(typeInto(newScreen(t, 1, 80), "newthing"), 80, h) },
+		"the question": func(h int) tui.Model {
+			return resize(step(pathInto(newScreen(t, 1, 80), filepath.Join(t.TempDir(), "absent")), "enter"), 80, h)
+		},
+	} {
+		last := ""
+		tall := rows(open(40))
+		for _, line := range tall[:len(tall)-1] {
+			if line = strings.TrimSpace(line); line != "" {
+				last = line
+			}
+		}
+		// The root of the configuration is another in each model, and its path
+		// can wrap: the end of the last line is the same.
+		last = last[max(0, len(last)-9):]
+		for h := 7; h < 16; h++ {
+			m := open(h)
+			if shown := strings.Contains(screen(m), last); shown == saysMore(m) {
+				t.Errorf("%s at height %d: the last line %q shows = %v, and more is said to be below = %v:\n%s", name, h, last, shown, saysMore(m), screen(m))
+			}
+		}
+	}
+}
+
+// A terminal too narrow for a value beside its label has it under the label,
+// whole.
+func TestTheNewScreenSaysWhatItWritesOnANarrowTerminal(t *testing.T) {
+	for _, width := range []int{13, 15, 16, 17, 20, 27, 28, 40} {
+		m := resize(typeInto(newScreen(t, 1, 80), "newthing"), width, 60)
+		s := strings.Join(strings.Fields(screen(m)), "")
+		for _, want := range []string{"File", "newthing.toml", "Targets", "anagent,ashellandaneditor"} {
+			if !strings.Contains(s, want) {
+				t.Errorf("at %d the screen does not say %q:\n%s", width, want, screen(m))
+			}
+		}
+		fits(t, m, width)
+	}
+}
+
+// Folders under the last line in view are said there, until the last folder is
+// in view, and the folder chosen is never under that mark: down the list, back
+// up, and after a resize. A double click still takes the row it lands on.
+func TestTheFoldersBelowTheLastLineAreSaid(t *testing.T) {
+	base := t.TempDir()
+	for i := range 26 {
+		if err := os.Mkdir(filepath.Join(base, fmt.Sprintf("folder-%02d", i)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := newScreenAt(t, base+"/", 60, 20, "/p/other")
+	if !saysMore(m) {
+		t.Fatalf("the screen does not say that more folders are below:\n%s", screen(m))
+	}
+	chosen := func(m tui.Model, i int) {
+		t.Helper()
+		if name := fmt.Sprintf("folder-%02d", i); !strings.Contains(cursorOn(m), name) {
+			t.Errorf("the cursor is on %q, want %s in view:\n%s", cursorOn(m), name, screen(m))
+		}
+	}
+	for i := range 26 {
+		m, _ = press(m, "down")
+		chosen(m, i)
+		if more := !strings.Contains(screen(m), "folder-25"); saysMore(m) != more {
+			t.Errorf("on folder %d the screen says more = %v, want %v:\n%s", i, !more, more, screen(m))
+		}
+	}
+	for i := 24; i >= 0; i-- {
+		m, _ = press(m, "up")
+		chosen(m, i)
+	}
+	if !saysMore(m) {
+		t.Errorf("back on the first folder the mark is gone:\n%s", screen(m))
+	}
+	for range 11 {
+		m, _ = press(m, "down")
+	}
+	for _, h := range []int{12, 9, 20, 50} {
+		m = resize(m, 60, h)
+		chosen(m, 11)
+	}
+	if saysMore(m) {
+		t.Errorf("the screen says more with every folder in view:\n%s", screen(m))
+	}
+	m = resize(m, 60, 20)
+	all := lines(m)
+	last := strings.TrimSpace(strings.Trim(all[len(all)-3], " ▌"))
+	x, y := cellOf(t, m, last)
+	m = clickAt(m, x, y)
+	if !strings.Contains(cursorOn(m), last) {
+		t.Fatalf("a click on the row over the mark chose %q, want %q", cursorOn(m), last)
+	}
+	if m = clickAt(m, x, y); strings.Contains(barLine(m), "Add a project") || !strings.Contains(selectedRow(t, m), filepath.Base(last)) {
+		t.Errorf("a double click on the row over the mark does not add %s:\n%s", last, screen(m))
+	}
+}
+
 // The text over the rows, which says what Enter writes, comes back with the
 // first row and with a key typed.
 func TestTheTextOverTheFoldersComesBack(t *testing.T) {
@@ -234,7 +335,7 @@ func TestTheTextOverTheFoldersComesBack(t *testing.T) {
 		}
 	}
 	m := downs(newScreenAt(t, base+"/", 100, 20, "/p/other"), 30)
-	if strings.Contains(screen(m), "Enter writes") {
+	if strings.Contains(screen(m), " File ") {
 		t.Fatalf("the rows do not scroll at this size:\n%s", screen(m))
 	}
 	typed := typeInto(m, "folder")
@@ -242,7 +343,7 @@ func TestTheTextOverTheFoldersComesBack(t *testing.T) {
 		m, _ = press(m, "up")
 	}
 	for name, m := range map[string]tui.Model{"a key typed": typed, "up to the first row": m} {
-		if !strings.Contains(screen(m), "Enter writes") {
+		if !strings.Contains(screen(m), " File ") {
 			t.Errorf("%s does not bring the text over the rows back:\n%s", name, screen(m))
 		}
 	}

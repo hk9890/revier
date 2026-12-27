@@ -990,7 +990,7 @@ func TestBesideThePaneTheFooterLeavesTheTargetKeysOut(t *testing.T) {
 	if strings.Contains(f, "ctrl+shift+o") || !strings.Contains(pane(m), "ctrl+shift+o") {
 		t.Errorf("footer = %q; want the editor's key in the pane and not in the footer", f)
 	}
-	for _, want := range []string{"del close", "alt+q shut down project", "alt+e edit", "alt+del delete", "alt+f filter", "ctrl+c quit"} {
+	for _, want := range []string{"del close", "alt+q shut down project", "alt+e edit", "alt+del delete", "ctrl+c quit"} {
 		if !strings.Contains(f, want) {
 			t.Errorf("footer = %q, want %q", f, want)
 		}

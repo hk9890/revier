@@ -4,16 +4,19 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/ledger"
 	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/theme"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // The new-project screen runs with no root model: a path typed into the
@@ -113,6 +116,68 @@ func TestAFolderThatIsThereKeepsTheURLInSight(t *testing.T) {
 	}
 	if res.err == nil || !strings.Contains(res.err.Error(), url) {
 		t.Errorf("err = %v, want the footer to name the URL that is ignored", res.err)
+	}
+}
+
+// The project file stands on a line that says it is one, in the same place
+// whatever is typed: with no label it read as the folder the line over it names.
+func TestTheNewProjectScreenLabelsWhatItWrites(t *testing.T) {
+	th := theme.Default()
+	inherited := config.Inherited{Targets: []map[string]any{{"name": "home", "home": true, "runtime": map[string]any{"launch": []any{"sh"}}}, {"name": "editor"}}}
+	sf := surface{
+		theme: th, spun: th, keys: newKeyMap(), configRoot: "/cfg", list: 100,
+		usable: inherited, targets: []revier.Target{{Name: "home"}, {Name: "editor"}},
+	}
+	there := filepath.Join(t.TempDir(), "newthing")
+	if err := os.Mkdir(there, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	absent := filepath.Join(t.TempDir(), "newthing")
+	for _, tc := range []struct {
+		name, typed string
+		step        newStep
+		verb        string
+		targets     bool
+	}{
+		{"a name", "newthing", newField, "Enter chooses the folder for newthing", true},
+		{"a clone URL", "https://example.com/o/newthing.git", newField, "Enter chooses the folder to clone newthing into", true},
+		{"a full path", there, newField, "Enter adds the project newthing", true},
+		{"the folder of a name", "newthing", newRoot, "Enter puts newthing in the folder chosen below", true},
+		{"the folder of a clone", "https://example.com/o/newthing.git", newRoot, "Enter clones https://example.com/o/newthing.git into the folder chosen below", true},
+		{"a folder to create", absent, newMkdir, "Enter creates it and adds the project newthing", false},
+	} {
+		s := newCreateScreen(th)
+		s.open()
+		s.path.SetValue(tc.typed)
+		s.step, s.dir = tc.step, tc.typed
+		var got []string
+		for line := range strings.SplitSeq(ansi.Strip(s.body(sf).text), "\n") {
+			got = append(got, strings.TrimRight(line, " "))
+		}
+		want := []string{" " + tc.verb, " File          /cfg/projects/newthing.toml"}
+		if tc.targets {
+			want = append(want, " Targets       home, editor")
+		}
+		at := slices.Index(got, want[0])
+		if at < 0 || at+len(want) > len(got) || !slices.Equal(got[at:at+len(want)], want) {
+			t.Errorf("%s: body =\n%s\nwant the lines\n%s", tc.name, strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+	}
+}
+
+// A value too long for its line goes on under itself and not under its label.
+func TestALongValueOnTheNewProjectScreenHangsUnderItself(t *testing.T) {
+	th := theme.Default()
+	sf := surface{theme: th, spun: th, keys: newKeyMap(), configRoot: "/a-configuration/that-is/some-levels/deep", list: 40}
+	s := newCreateScreen(th)
+	s.open()
+	s.path.SetValue("newthing")
+	_, facts, _ := strings.Cut(ansi.Strip(s.body(sf).text), "newthing")
+	for _, line := range strings.Split(strings.TrimSpace(facts), "\n") {
+		label, _, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if hangs := strings.HasPrefix(line, strings.Repeat(" ", 1+configLabelWidth)+label); !hangs && label != "File" && label != "Targets" {
+			t.Errorf("line %q stands under a label:\n%s", line, facts)
+		}
 	}
 }
 
