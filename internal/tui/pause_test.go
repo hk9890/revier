@@ -95,8 +95,8 @@ func TestThePauseQuestionQuotesOnlyWhatTheSurveySees(t *testing.T) {
 	}
 }
 
-// A question too long for its line cuts the project's name in its middle, on the
-// pause as on the close. With no room for that, the line's end is cut, once.
+// A question too long for its line cuts what the agent is on, down to 24 cells, and
+// then the project's name in its middle, on the pause as on the close. With no room for that, the line's end is cut, once.
 func TestAQuestionTooLongForItsLineCutsTheProject(t *testing.T) {
 	m, _, _ := listedWorld(t, 200, 36, listed{project: "customer-portal-frontend", status: revier.StatusWorking, on: "Terraform: move DNS to the new zone"})
 	for _, tc := range []struct {

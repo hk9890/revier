@@ -61,8 +61,8 @@ const (
 var logPathFields = map[string]bool{"path": true, "git_url": true, "file": true, "dir": true}
 
 // logItem is one row of the screen. err is the row's error: its first line,
-// with a mark where more lines follow, without the file it names first where
-// the line's file field is that file, since the project column names the project
+// with a mark where more lines follow, without the file it names first, and the
+// parser after it, where the line's file field is that file, since the project column names the project
 // the file is, and with the home directory written ~, as the reading view
 // writes it.
 type logItem struct {
