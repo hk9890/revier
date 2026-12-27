@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -53,8 +54,8 @@ func TestAltPOpensTheConfirmOfWhereItIsPressed(t *testing.T) {
 func TestEnterAsksTheWorkingAgentAlone(t *testing.T) {
 	m, rt := pauseWorld(t, "agent idle")
 	m, _ = press(m.WithRefresh(time.Millisecond), "alt+p")
-	if s := pane(m); !strings.Contains(s, "paused") || !strings.Contains(s, "home:2") {
-		t.Errorf("pane = %q, want the idle agent left", s)
+	if s := pane(m); !strings.Contains(s, "keep") || !strings.Contains(s, "home:2") {
+		t.Errorf("pane = %q, want the idle agent kept", s)
 	}
 
 	m, cmd := press(m, "enter")
@@ -126,6 +127,26 @@ func TestThePausePlanSaysWhyItSkipsAnAgent(t *testing.T) {
 	}
 	if s := screen(m); !strings.Contains(s, "asks 1 · 1 you stop yourself") {
 		t.Errorf("screen = %q, want the skip counted", s)
+	}
+}
+
+// The plan's first column says what the pause does to each agent: ask, skip, or
+// keep for one out of a turn, a failed one too. "asks" over the choices counts
+// the rows that say ask.
+func TestThePausePlanSaysWhatItDoesToEachAgent(t *testing.T) {
+	m, _ := pauseWorld(t, "agent ask", "agent idle", "agent error", "agent busy")
+	m, _ = press(m, "alt+p")
+	var ops []string
+	for _, line := range strings.Split(pane(m), "\n") {
+		if f := strings.Fields(line); len(f) > 2 && strings.HasPrefix(f[2], "home:") {
+			ops = append(ops, f[1]+" "+f[2])
+		}
+	}
+	if want := []string{"ask home:1", "skip home:2", "keep home:3", "keep home:4", "ask home:5"}; !slices.Equal(ops, want) {
+		t.Errorf("plan = %q, want %q in:\n%s", ops, want, pane(m))
+	}
+	if s := screen(m); !strings.Contains(s, "asks 2 ·") {
+		t.Errorf("screen = %q, want the two agents it asks counted", s)
 	}
 }
 
@@ -208,8 +229,8 @@ func TestThePauseButtonOfAnAgentItCannotAskIsDim(t *testing.T) {
 		t.Errorf("pane = %q, want no line about the pause", s)
 	}
 	m, _ = press(m, "alt+p")
-	if s := pane(m); !strings.Contains(s, "paused") {
-		t.Errorf("confirm pane = %q, want the idle agent left as it is", s)
+	if s := pane(m); !strings.Contains(s, "keep") {
+		t.Errorf("confirm pane = %q, want the idle agent kept as it is", s)
 	}
 }
 

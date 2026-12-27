@@ -359,7 +359,7 @@ func (p *pauseScreen) none(sf surface) string {
 }
 
 // blocks is the plan a block per project: ask, skip with its reason on
-// the line under it, or leave, each with the agent's state.
+// the line under it, or keep, each with the agent's state.
 func (p *pauseScreen) blocks(th theme.Theme, w int) []planBlock {
 	names, projects := make([]string, len(p.rows)), make([]string, len(p.rows))
 	for i, r := range p.rows {
@@ -374,14 +374,14 @@ func (p *pauseScreen) blocks(th theme.Theme, w int) []planBlock {
 		var must []string
 		switch r.Verb {
 		case core.PauseAsk:
-			op = startOp(th, "running")
+			op = startOp(th, "ask")
 			rows = planRow(th, op, name, state, r.Harness, th.Path, column, w)
 		case core.PauseSkip:
 			op, must = skipOp(th, "skip"), []string{mustSkip}
 			rows = planRow(th, op, name, state, r.Harness, th.Path, column, w) + "\n" +
 				hang(strings.Repeat(" ", planRestIndent), r.Reason, w, th.NameDim)
 		default:
-			op = keepOp(th, "paused")
+			op = keepOp(th, "keep")
 			rows = planRow(th, op, name, state, r.Harness, th.Path, column, w)
 		}
 		blocks.add(r.Project, name, op, rows, r.Verb != core.PauseSkip, must...)
