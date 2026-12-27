@@ -114,7 +114,7 @@ func TestOrphansGetTheirOwnBlock(t *testing.T) {
 	out := printed(r)
 	// The name is what finds the entry in the desktop's settings, and the
 	// command is what says what it still does. Both are needed to remove it.
-	for _, want := range []string{"ORPHANED  no target wants these; revier setup install removes them", "ctrl+shift+y", "revier: diff", `sh -lc "revier go diff --picker"`} {
+	for _, want := range []string{"ORPHANED  no target wants these; revier setup install removes those it wrote", "ctrl+shift+y", "revier: diff", `sh -lc "revier go diff --picker"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output does not carry %q:\n%s", want, out)
 		}

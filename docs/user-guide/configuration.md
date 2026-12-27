@@ -637,8 +637,8 @@ other programs need or that opens the popup ([Keys](#keys)). A file that was bro
 can be repaired one target at a time.
 
 A target whose key is the `trigger_key` still opens from the TUI, but `revier
-setup install` writes no desktop key until you change one of the two. Only
-`revier doctor` names it.
+setup install` writes no desktop key until you change one of the two. `revier
+doctor` and `revier setup status` name it.
 
 Run `revier doctor` to see every problem, with the fix where it knows one. See
 [troubleshooting.md](troubleshooting.md).

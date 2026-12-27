@@ -1140,15 +1140,22 @@ func TestADroppedDelLeavesTheScreenOfItsOwnRowAlone(t *testing.T) {
 }
 
 // diffProjects is the surface over one project file for each of keys, by name,
-// with a home and a diff target of its own on that key, or on none.
+// with a home and a diff target of its own on that key, or on none. A key with a
+// "!" after it is of a target that the configuration refuses.
 func diffProjects(t *testing.T, rt *hosttest.FakeRuntime, keys map[string]string) (tui.Model, []core.Project) {
 	t.Helper()
 	dir := t.TempDir()
 	for name, key := range keys {
+		key, refused := strings.CutSuffix(key, "!")
+		prefer := "runtime"
+		if refused {
+			prefer = "nothing"
+		}
 		body := strings.NewReplacer("%PATH%", t.TempDir(), "%GIT%", "").Replace(fileProject) + `
 [[target]]
 name = "diff"
 key = "` + key + `"
+prefer = "` + prefer + `"
   [target.runtime]
   name = "diff {{.Name}}"
   launch = ["less"]
@@ -1172,7 +1179,7 @@ func TestADeleteThatTakesADesktopKeyNamesTheInstall(t *testing.T) {
 	for _, keys := range []struct {
 		alpha, beta string
 		says        bool
-	}{{"f9", "", true}, {"f9", "f8", true}, {"f9", "F9", false}, {"", "f9", false}} {
+	}{{"f9", "", true}, {"f9", "f8", true}, {"f9", "F9", false}, {"", "f9", false}, {"f9!", "", true}, {"f9", "f9!", false}} {
 		for _, whole := range []bool{false, true} {
 			for _, open := range []bool{false, true} {
 				rt := hosttest.NewRuntime("rt")
@@ -1185,12 +1192,10 @@ func TestADeleteThatTakesADesktopKeyNamesTheInstall(t *testing.T) {
 					m, _ = press(m, "down")
 				}
 				m, cmd := press(m, "alt+delete")
-				answer := "y"
-				if open {
-					m, answer = run(m, cmd), "enter"
-				}
-				m, cmd = press(m, answer)
-				if open {
+				if cmd == nil {
+					m, _ = press(m, "y")
+				} else {
+					m, cmd = press(run(m, cmd), "enter")
 					m = run(m, cmd)
 				}
 				f := strings.TrimSpace(footer(m))
@@ -1205,13 +1210,21 @@ func TestADeleteThatTakesADesktopKeyNamesTheInstall(t *testing.T) {
 	}
 }
 
-// The file deleted gives way to the install, so that a narrow terminal has it.
+// The file deleted and a long name give way to the install, so that a narrow
+// terminal has it.
 func TestANarrowDeleteNoteKeepsTheInstall(t *testing.T) {
-	for width, want := range map[int]string{80: "alpha: deleted; " + setupNote, 60: "alpha: deleted; run revier setup install to update the de…"} {
-		m, _ := diffProjects(t, hosttest.NewRuntime("rt"), map[string]string{"alpha": "f9"})
-		m, _ = press(resize(m, width, 20), "alt+delete")
-		if m, _ = press(m, "y"); strings.TrimSpace(footer(m)) != want {
-			t.Errorf("at %d: footer = %q, want %q", width, footer(m), want)
+	for _, tc := range []struct {
+		width      int
+		name, want string
+	}{
+		{80, "alpha", "alpha: deleted; " + setupNote},
+		{60, "alpha", "alpha: deleted; run revier setup install to update the de…"},
+		{60, "customer-portal-frontend-v2", ": deleted; run revier setup install to"},
+	} {
+		m, _ := diffProjects(t, hosttest.NewRuntime("rt"), map[string]string{tc.name: "f9"})
+		m, _ = press(resize(m, tc.width, 20), "alt+delete")
+		if m, _ = press(m, "y"); !strings.Contains(footer(m), tc.want) {
+			t.Errorf("%s at %d: footer = %q, want %q", tc.name, tc.width, footer(m), tc.want)
 		}
 	}
 }

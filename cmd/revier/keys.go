@@ -37,7 +37,7 @@ func printOrphans(w io.Writer, orphans []core.KeyRow) {
 	if len(orphans) == 0 {
 		return
 	}
-	_, _ = fmt.Fprintln(w, "\nORPHANED  no target wants these; revier setup install removes them")
+	_, _ = fmt.Fprintln(w, "\nORPHANED  no target wants these; revier setup install removes those it wrote")
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(tw, "KEY\tSTATUS\tNAME\tCOMMAND")
 	for _, r := range orphans {

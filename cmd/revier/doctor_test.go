@@ -703,6 +703,8 @@ func TestDoctorReportsASharedKeyThatIsNoKeyUnderConfigToml(t *testing.T) {
 			map[string]texts{"alpha.toml": {taken: 1}}},
 		"a project writes the trigger key again": {trigger + good + run, good, "",
 			map[string]texts{"config.toml": {taken: 1}, "alpha.toml": {taken: 1}}},
+		"a refused target on the trigger key": {trigger, good + launch, "",
+			map[string]texts{"alpha.toml": {empty: 1, "ui.trigger_key share key": 1}}},
 		"a shared template no project can fill": {good + vars, "", "",
 			map[string]texts{"alpha.toml": {novar: 1}, "beta.toml": {novar: 1}}},
 	} {

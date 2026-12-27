@@ -144,7 +144,7 @@ func RemoveMachine(root, host string) error {
 				lines = dropLines(lines, entries[i].header, min(entries[i].end, len(lines)))
 			}
 		}
-		return lines, want, nil
+		return endingInNewline(lines), want, nil
 	})
 }
 

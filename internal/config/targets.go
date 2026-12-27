@@ -161,7 +161,7 @@ func SharedKeyRefusals(projects []core.Project, inh Inherited, ui UI) (refused [
 		reasons[n] = make([]string, len(p.Targets))
 		keyed, err := keysWritten(p.File)
 		for i, t := range p.Targets {
-			reason := cmp.Or(p.TargetErr(i), ui.SharesTrigger(t))
+			reason := errors.Join(p.TargetErr(i), ui.SharesTrigger(t))
 			if reason == nil {
 				continue
 			}

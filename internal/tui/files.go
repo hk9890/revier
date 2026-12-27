@@ -347,12 +347,13 @@ func (m *Model) removeProject(name revier.ProjectName) error {
 	m.reloadViews()
 	// The file's directories give way from their middle, so the name of the
 	// file deleted stays in the footer. A note after it takes the file's place.
-	said := string(name) + ": deleted"
-	after := joined(rekeyedBy(m.surface(), was, m.projects), m.said)
-	if after == "" {
-		said += " " + elide(config.ContractHome(p.File), m.help.Width()-2-lipgloss.Width(said))
+	if after := joined(rekeyedBy(m.surface(), was, m.projects), m.said); after != "" {
+		rest := joined(": deleted", after)
+		m.said = m.nameBeside(string(name), rest) + rest
+		return nil
 	}
-	m.said = joined(said, after)
+	said := string(name) + ": deleted "
+	m.said = said + elide(config.ContractHome(p.File), m.help.Width()-1-lipgloss.Width(said))
 	return nil
 }
 
