@@ -74,7 +74,7 @@ type Config struct {
 	Removed []string `toml:"-"`
 
 	statuses []core.Status  // Status without the tables a rule refused
-	termKeys []core.TermKey // the terminal keys no rule refused
+	termKeys []core.TermKey // the terminal keys, a refused one with its reason
 	machines []string       // the hosts of the machines no rule refused
 	filter   core.Filter    // Filter.Default parsed; empty where it does not parse
 }

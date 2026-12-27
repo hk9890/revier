@@ -22,9 +22,11 @@ var ErrNoTermKeys = errors.New("no terminal revier writes keys for on this machi
 // ErrNoTermKeyWriter means the terminal's keys can be read but not written.
 var ErrNoTermKeyWriter = errors.New("this terminal's keys cannot be changed by revier")
 
-// TermKey is one terminal key config.toml declares, its chord parsed: the
-// shell's, the default agent's, a named agent's, or the close key's.
+// TermKey is one terminal key config.toml declares: the shell's, the default
+// agent's, a named agent's, or the close key's.
 type TermKey struct {
+	// Chord is parsed, unless Refused is set: then it is as config.toml writes
+	// it.
 	Chord Chord
 	// Shell is the key that opens a shell, and Close the key that closes a
 	// tab. Agent names the named agent the key opens; empty, with Shell and
@@ -35,6 +37,9 @@ type TermKey struct {
 	// Label is what config.toml calls the key, as a problem names it:
 	// terminal.agent_key, or agent "dtop" key.
 	Label string
+	// Refused is why a rule of config.toml's refuses the key, empty for one
+	// none does.
+	Refused string
 }
 
 // Args is the revier command the key runs, after "revier".
@@ -88,9 +93,9 @@ const (
 	// TermKeyMissing: revier's key file does not hold it, or runs another
 	// command on it. `revier setup install` writes it.
 	TermKeyMissing TermKeyStatus = "missing"
-	// TermKeyRefused: a desktop key revier wants is on the same chord, and the
-	// desktop takes a press before the terminal does, so
-	// revier writes no map of it.
+	// TermKeyRefused: a rule of config.toml's refuses the key, or a desktop key
+	// revier wants is on the same chord, and the desktop takes a press before
+	// the terminal does. revier writes no map of it.
 	TermKeyRefused TermKeyStatus = "refused"
 )
 
@@ -138,14 +143,24 @@ type TermKeyRow struct {
 	// workspace.
 	ViewOnly bool          `json:"view_only,omitempty"`
 	Status   TermKeyStatus `json:"status"`
-	// Refused names the desktop key on the chord, when Status is refused.
+	// Refused, when Status is refused, names the desktop key on the chord, or is
+	// why config.toml's rules refuse the key.
 	Refused string `json:"refused,omitempty"`
 	// Shadowed is every map of the main configuration that wins over
 	// revier's on this chord, with the include where it is or, while there
 	// is none, where install puts it.
 	Shadowed []TermKeyShadow `json:"shadowed,omitempty"`
 
-	binding revier.TermBinding
+	binding   revier.TermBinding
+	onDesktop bool // Refused names a desktop key
+}
+
+// WhyRefused is the reason of a refused key as a report prints it.
+func (r TermKeyRow) WhyRefused() string {
+	if r.onDesktop {
+		return r.Refused + " is on it, and the desktop takes the press first"
+	}
+	return r.Refused
 }
 
 // TermKeyReport is the answer to "which keys does the terminal hold for
@@ -181,9 +196,9 @@ func (c *Core) TermKeyReport(ctx context.Context, keys []TermKey, projects []Pro
 	return report, err
 }
 
-// wantedTermRows is one row per key, in config.toml's order, with the ones a
-// desktop key is on refused. The rest have no status yet: that is what the
-// terminal holds.
+// wantedTermRows is one row per key, in config.toml's order, with the ones its
+// rules refuse and the ones a desktop key is on refused. The rest have no
+// status yet: that is what the terminal holds.
 func wantedTermRows(keys []TermKey, projects []Project, trigger Chord) []TermKeyRow {
 	desktop := map[Chord]string{}
 	for _, r := range wantedChords(projects, trigger) {
@@ -204,8 +219,10 @@ func wantedTermRows(keys []TermKey, projects []Project, trigger Chord) []TermKey
 	for _, k := range keys {
 		b := k.binding()
 		row := TermKeyRow{Chord: k.Chord, Opens: k.Opens(), Args: b.Args, ViewOnly: b.ViewOnly, binding: b}
-		if held, ok := desktop[k.Chord]; ok {
-			row.Status, row.Refused = TermKeyRefused, held
+		if k.Refused != "" {
+			row.Status, row.Refused = TermKeyRefused, k.Refused
+		} else if held, ok := desktop[k.Chord]; ok {
+			row.Status, row.Refused, row.onDesktop = TermKeyRefused, held, true
 		}
 		rows = append(rows, row)
 	}
@@ -213,7 +230,7 @@ func wantedTermRows(keys []TermKey, projects []Project, trigger Chord) []TermKey
 }
 
 // InstalledTermKeys is the keys of keys that `revier setup install` writes:
-// every one no desktop key is on.
+// every one no rule refuses and no desktop key is on.
 func InstalledTermKeys(keys []TermKey, projects []Project, trigger Chord) []TermKey {
 	rows := wantedTermRows(keys, projects, trigger)
 	var out []TermKey
@@ -292,8 +309,8 @@ func termReport(name string, state revier.TermKeyState, wanted []TermKeyRow) Ter
 	return report
 }
 
-// termBindings is what revier's key file holds for the rows: every key the
-// desktop does not take, in order.
+// termBindings is what revier's key file holds for the rows: every key not
+// refused, in order.
 func termBindings(rows []TermKeyRow) []revier.TermBinding {
 	out := []revier.TermBinding{}
 	for _, r := range rows {
@@ -375,8 +392,8 @@ func refusal(r TermKeyReport) string {
 }
 
 // PlanInstallTermKeys works out what writing the terminal keys would do, and
-// changes nothing. A key the desktop takes is left out of the file; the rest
-// are written.
+// changes nothing. A refused key is left out of the file; the rest are
+// written.
 func (c *Core) PlanInstallTermKeys(ctx context.Context, keys []TermKey, projects []Project, trigger Chord) (TermKeyPlan, error) {
 	report, wanted, err := c.termState(ctx, keys, projects, trigger)
 	if err != nil {

@@ -89,6 +89,45 @@ func TestTermInstallOfAKeyTheDesktopHoldsIsIncomplete(t *testing.T) {
 	}
 }
 
+// A key config.toml's own rules refuse has its row, with the reason, in status
+// and in install, which leaves the map out of revier.conf and says that it is
+// incomplete. The key loses its map there, so the user must see why.
+func TestTermInstallShowsAKeyConfigRefuses(t *testing.T) {
+	a, dir := termApp(t, `
+[terminal]
+agent_key = "Ctrl-Shift-T"
+close_key = "ctrl+quotedbl"
+`, "")
+	out, err := runSetup(t, a, "install")
+	if !errors.Is(err, errSetupIncomplete) {
+		t.Errorf("err = %v, want errSetupIncomplete", err)
+	}
+	status, err := runSetup(t, a, "status")
+	if err != nil {
+		t.Errorf("status: %v", err)
+	}
+	fields := func(said, chord string) string {
+		_, line, _ := strings.Cut(terminalPart(said), chord)
+		line, _, _ = strings.Cut(line, "\n")
+		return strings.Join(strings.Fields(line), " ")
+	}
+	for chord, want := range map[string][2]string{
+		"ctrl+quotedbl": {"close tab refused: a terminal key cannot be on the double quote", "close tab refused a terminal key cannot be on the double quote"},
+		"Ctrl-Shift-T":  {"agent refused: it is held by terminal.shell_key already", "agent refused it is held by terminal.shell_key already"},
+	} {
+		if got := fields(out, "! "+chord); got != want[0] {
+			t.Errorf("install says %q of %s, want %q:\n%s", got, chord, want[0], out)
+		}
+		if got := fields(status, chord); got != want[1] {
+			t.Errorf("status says %q of %s, want %q:\n%s", got, chord, want[1], status)
+		}
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "revier.conf"))
+	if strings.Count(string(b), "\nmap ") != 1 || !strings.Contains(string(b), "map ctrl+shift+t") {
+		t.Errorf("revier.conf =\n%s\nwant the shell's key alone", b)
+	}
+}
+
 // A kitty.conf, or a kitty directory, that is a link to nothing is named by
 // status and by the dry run, and refuses the install whole: revier.conf is
 // not written either.
