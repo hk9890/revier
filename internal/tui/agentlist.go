@@ -76,6 +76,9 @@ const (
 	cacheExpiring              // red: at most expiringFrom left
 )
 
+// coldMinutes is what the row says for the minutes of a cache that is cold.
+const coldMinutes = "--"
+
 // coolingFrom and expiringFrom are how long before the cache goes cold the row
 // warns of it, in yellow and then in red.
 const (
@@ -145,7 +148,7 @@ func cacheLeft(now, until time.Time) (text string, urgency cacheUrgency) {
 	left := until.Sub(now)
 	switch {
 	case left <= 0:
-		return "--", cacheCalm
+		return coldMinutes, cacheCalm
 	case left <= expiringFrom:
 		urgency = cacheExpiring
 	case left <= coolingFrom:
@@ -173,18 +176,38 @@ func (i agentItem) usage(th theme.Theme, style func(lipgloss.Style) lipgloss.Sty
 	column := func(s lipgloss.Style, text string, w int) string {
 		return style(s).Width(w).Align(lipgloss.Right).Render(text)
 	}
-	minutes := th.Path
-	switch i.urgency {
-	case cacheCooling:
-		minutes = th.Warning
-	case cacheExpiring:
-		minutes = th.Expiring
-	}
 	glyph := ""
 	if i.cache != "" {
 		glyph = th.Glyphs.Cache + " "
 	}
-	return column(th.Path, i.tokens, tokensWidth) + column(th.Path, glyph, gridGap+2) + column(minutes, i.cache, minutesWidth)
+	return column(th.Path, i.tokens, tokensWidth) + column(th.Path, glyph, gridGap+2) + column(i.cacheStyle(th), i.cache, minutesWidth)
+}
+
+// cacheStyle is the colour of the cache's minutes, on the row and in the pane.
+func (i agentItem) cacheStyle(th theme.Theme) lipgloss.Style {
+	switch i.urgency {
+	case cacheCooling:
+		return th.Warning
+	case cacheExpiring:
+		return th.Expiring
+	}
+	return th.Path
+}
+
+// cacheFact is what the pane says of the cache in words, in the characters of
+// the row, which has no room for them. No cache is no text.
+func (i agentItem) cacheFact() string {
+	if i.cache == "" {
+		return ""
+	}
+	out := "cold"
+	if i.cache != coldMinutes {
+		out = "cold in " + i.cache
+	}
+	if i.tokens != "" {
+		out += " · " + i.tokens + " tokens"
+	}
+	return out
 }
 
 // worktree is the directory the agent works in when it is not the project's
@@ -970,6 +993,9 @@ func agentFacts(th theme.Theme, it agentItem, now time.Time, w, lit int) (string
 	}
 	if at := it.detail.At; !at.IsZero() {
 		line("Last", spokeAt(now, at), th.Path)
+	}
+	if cache := it.cacheFact(); cache != "" {
+		line("Cache", cache, it.cacheStyle(th))
 	}
 	return b.String(), copies
 }

@@ -289,7 +289,8 @@ answered or you set one with `/model`. A switch with `/model` while the
 agent is at rest shows at once, any other change with the agent's next answer.
 For a Claude Code agent, the Message row gives the name as a prompt writes it,
 such as `@"release notes"`: type it in another Claude Code session to send this agent
-a message. The Session row is the id `claude --resume` takes. A click on the
+a message. The Session row is the id `claude --resume` takes. The Cache row
+says in words what the right end of the agent's row says in short. A click on the
 copy icon after the address, the message or the session puts it on the
 clipboard. Under them, the pane's Actions line has a
 pause and a close button: a click does what alt+p or alt+q does. The pause
