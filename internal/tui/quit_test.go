@@ -12,6 +12,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/session"
+	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/tui"
 )
@@ -223,17 +224,21 @@ func TestEscInThePopupHidesWhileACloneRuns(t *testing.T) {
 	}
 }
 
-// A raise of the popup is a new errand: the warning of before the hide is gone,
-// and one ctrl+c ends no clone.
-func TestARaiseEndsTheWarningOfAQuit(t *testing.T) {
+// Who comes back to the surface is not taken at their first press for one who
+// read the warning before they left.
+func TestAFocusRegainedEndsTheWarningOfAQuit(t *testing.T) {
 	_, _, m := cloningWorld(t, emptyState(t))
-	m, _ = send(m.WithPopup(), ctrlC)
-	m = m.Raised()
-	if f := footer(m); strings.Contains(f, "again quits") {
-		t.Errorf("footer = %q after a raise, want the warning gone", f)
-	}
-	if m, cmd := send(m, ctrlC); quits(cmd) || !strings.Contains(footer(m), "ctrl+c again quits") {
-		t.Errorf("quits = %v, footer = %q; want ctrl+c to warn again", quits(cmd), footer(m))
+	help, _ := press(m.WithPopup(), "alt+h")
+	for what, m := range map[string]tui.Model{"the list": m.WithPopup(), "the help": help} {
+		m, _ = send(m, ctrlC)
+		m, _ = update(m, tea.BlurMsg{})
+		m, _ = update(m, tea.FocusMsg{})
+		if f := footer(m); strings.Contains(f, "again quits") {
+			t.Errorf("%s: footer = %q once the focus is back, want the warning gone", what, f)
+		}
+		if m, cmd := send(m, ctrlC); quits(cmd) || !strings.Contains(footer(m), "ctrl+c again quits") {
+			t.Errorf("%s: quits = %v, footer = %q; want ctrl+c to warn again", what, quits(cmd), footer(m))
+		}
 	}
 }
 
@@ -245,6 +250,33 @@ func TestAFailureTakesThePlaceOfTheWarningOfAQuit(t *testing.T) {
 	m, _ = update(m, tui.SaveFailed(errors.New("disk full")))
 	if f := footer(m); !strings.Contains(f, "session save failed: disk full") {
 		t.Errorf("footer = %q, want the failure", f)
+	}
+	if m, cmd := press(m, "esc"); quits(cmd) || !strings.Contains(footer(m), "esc again quits") {
+		t.Errorf("quits = %v, footer = %q after esc on the failure; want the warning again", quits(cmd), footer(m))
+	}
+}
+
+// A quit confirmed while a save runs cancels the clone at once: done in the
+// wait, the clone would open its project.
+func TestAConfirmedQuitThatWaitsCancelsTheClone(t *testing.T) {
+	rt, _, m := cloningWorld(t, emptyState(t))
+	rt.Add("session:cloneable", "kitty")
+	m, _ = press(survey(m), "alt+s")
+	m, _ = press(m, "alt+s")
+	m, save := press(typeInto(m, "two"), "enter")
+	m, _ = send(m, ctrlC)
+	m, _ = send(m, ctrlC)
+	if !strings.Contains(footer(m), "then quitting") {
+		t.Fatalf("footer = %q, want the quit waiting for the save", footer(m))
+	}
+	if _, opens := m.ClonedAfterCancel(m.Projects()[0], nil); opens != nil {
+		t.Error("the clone's end opened something under a quit")
+	}
+	if !m.CloneCancelled() {
+		t.Error("the confirmed quit left the clone running")
+	}
+	if _, done := deliver(m, save); !quits(done) {
+		t.Error("the end of the save did not quit")
 	}
 }
 
@@ -320,5 +352,11 @@ func TestNotNowWhileACloneRunsIsPressedTwice(t *testing.T) {
 	}
 	if _, cmd := press(m, "enter"); !quits(cmd) {
 		t.Error("the second enter did not quit")
+	}
+	if err := (&state.State{}).Save(root); err != nil {
+		t.Fatal(err)
+	}
+	if m = survey(m); strings.Contains(barLine(m), "Welcome back") || strings.Contains(footer(m), "again quits") {
+		t.Errorf("screen = \n%s\nwant neither the dialog nor its warning once its shutdown is off the record", screen(m))
 	}
 }

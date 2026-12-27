@@ -124,6 +124,22 @@ func TestAPressThatAnswersAtOnceDrawsNoSign(t *testing.T) {
 	}
 }
 
+// A workspace that opened keeps the sign until a survey can say that it runs: the
+// row does not read as stopped in between, as if the press had failed.
+func TestAnOpenedTargetGoesFromOpeningToRunning(t *testing.T) {
+	m, now, _ := goingWorld(t)
+	m, answer := press(m, "enter")
+	m = run(spunAfter(m, now, time.Second), answer)
+	if got := opening(m); !slices.Equal(got, []string{"home"}) || !slices.Equal(atRest(m), []string{"play"}) {
+		t.Errorf("opening %v, stopped %v before the next survey; want the sign kept", got, atRest(m))
+	}
+	*now = now.Add(time.Second)
+	m = survey(m)
+	if len(opening(m)) != 0 || !strings.Contains(pane(m), theme.Default().Glyphs.Running+" running") {
+		t.Errorf("the pane after the survey:\n%s\nwant home running", pane(m))
+	}
+}
+
 // Presses that run at one time each show their own sign, on one project and on
 // two, and one that ends takes its own alone. A second press of one target
 // keeps the sign until both have ended.

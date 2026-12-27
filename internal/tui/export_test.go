@@ -248,6 +248,9 @@ func (m Model) ClonedAfterCancel(p core.Project, err error) (Model, tea.Cmd) {
 	return next.(Model), cmd
 }
 
+// CloneCancelled reports a clone that was asked to end and has not answered.
+func (m Model) CloneCancelled() bool { return m.cloning != "" && m.stopClone == nil }
+
 // Selected is the text the selection a drag stands over would copy.
 func (m Model) Selected() string { return m.sel.text() }
 

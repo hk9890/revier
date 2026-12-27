@@ -141,75 +141,76 @@ type Model struct {
 	// The project list. Cursor, paging and filtering are the component's;
 	// the order of the rows a query leaves is ranked's, and what a row looks
 	// like is the delegate's.
-	plist        list.Model
-	filter       string // the query, held here so a refresh can re-apply it
-	keys         keyMap
-	help         help.Model
-	detail       viewport.Model
-	detailMore   bool                              // the project pane holds more below than it shows, and its last line says so
-	bodyUnder    string                            // the text under the rows (shape.under), with the blank line over it; "" for none
-	bodyMore     bool                              // the text the reader scrolls in the rows' place holds more below than the body shows, and its last line says so
-	shown        revier.ProjectName                // the project the pane holds, so a new one starts at its top
-	tkeys        map[core.Chord]revier.TargetName  // press to target name, over every project
-	unfolds      bool                              // the terminal reports key disambiguation, so a target key binds its chord as pressed
-	consoleF     bool                              // the Linux console's start of F1 to F5 came, so the next press is the key's letter
-	start        revier.ProjectName                // the project to open on, from the working directory
-	placing      bool                              // the cursor was put on the starting project; the next body sync places the list around it
-	popup        bool                              // the surface is the popup: Esc or the desktop hides it, and the next press raises it
-	nextPress    func() (core.PopupMessage, error) // waits for the next press of a desktop key over the popup; nil for none
-	machine      string                            // what this machine is called, "" with no list of machines
-	others       bool                              // the list has another machine
-	reach        Reach                             // shows another machine in this surface's place, nil for none
-	leaves       func()                            // on another machine's desktop: the surface is about to end for its list of machines
-	redial       string                            // the machine that the next raise tries again: its line was lost, or this desktop could not begin the visit
-	pick         popupPick                         // what `revier popup` asked the popup to open on, until it shows it (popuppick.go)
-	raisedOver   revier.ProjectName                // the project of the window the key that raises the hidden popup was pressed over, until the raise opens on it
-	raiseWaits   revier.ProjectName                // the project a raise was pressed over that the files read before the hide do not name, until the files are read again
-	raisedOn     revier.ProjectName                // the project the last raise opened on, listed whatever the filter says until a raise opens on another or the filter changes
-	resized      resizedView                       // the list's view as a run of resizes began, and as the last one left it
-	resizing     bool                              // the terminal took another size since the rows were drawn
-	shifted      bool                              // a reload moved the cursor's row; the next body sync places the list around it if the row left the view
-	endHung      func()                            // ends the host command of a step that hangs, as the second ctrl+c quits; nil to leave it
-	curtain      curtainArgv                       // the launch of a curtain a full shutdown or a restore runs under; nil for none
-	curtainLift  time.Duration                     // how long the curtains show a walk that went well; a test shortens it
-	quitWait     time.Duration                     // how long the result of a full shutdown stays before the surface quits; a test shortens it
-	errands      int                               // the raises, presses, pastes, clicks and wheel turns so far; a go hides the popup only when none came since its own press
-	moves        int                               // the clicks so far, and the presses that typed into no field: each can leave the field the cursor is in, and a paste of the clipboard lands only when none came since its ctrl+v
-	raisedAt     int                               // errands at the last press of the popup's key, a raise or a switch; a go pressed before it brings the popup back when it lands
-	acts         int                               // the presses, pastes, clicks, wheel turns and picks so far; a close asks its question only when none came since its own press
-	closeAsks    []closeAsk                        // the closes whose surveys are out, the last one last
-	underWait    bool                              // the wait of a close stood in the footer at the last act, over a failed survey
-	raises       int                               // the times the popup was raised; a close a del planned before the last raise asks nothing
-	report       core.Report                       // the last survey
-	cloneFailed  map[revier.ProjectName]cloneFail  // the last clone of each project that failed, until one succeeds
-	cloning      revier.ProjectName                // the project a clone runs for, which the footer names until it ends
-	stopClone    context.CancelFunc                // ends the clone that runs; nil once del asked it to end, while git cleans up
-	cloneErrands int                               // errands at the Enter that started the clone; the go after the clone carries it, as a go carries its press's
-	goes         []going                           // the goes to a target that run, each until its answer
-	lastGo       int                               // the id of the last go
-	quitWarned   quitWarning                       // the last quit held back because it would cancel the clone
-	life         context.Context                   // ends when the surface does, and the clone that runs with it
-	seen         session.Session                   // what the surface last wrote as what it saw (seen.go)
-	shrink       session.Session                   // a survey that holds less than seen, written when the next survey agrees
-	checking     bool                              // the check for an end with no shutdown is out
-	recovered    bool                              // that check has answered, so what the surface sees is written
-	uncleanOffer *resumeScreen                     // the dialog that check offers, until the surface is plain to show it
-	onRecord     bool                              // a full shutdown, or an end with no shutdown set aside, is on record, from state: what is seen is not written
-	input        textinput.Model                   // the filter query, with its own cursor
-	over         hovered                           // what the pointer is on
-	cell         *pointerCell                      // where the pointer last was, nil before it moved
-	body         viewport.Model                    // the scrolling window over the list
-	last         click                             // the last click on a row, for telling a double click
-	pclick       paneClick                         // the last click on a pane row, the same for the pane's targets and agents
-	sclick       surfaceClick                      // the last click on a button or a pane target
-	pane         agentPane                         // the agent pane's asks, answers and choice (agentpane.go)
-	mirror       mirror                            // the screen of the agent the pane shows, beside either list (mirror.go)
-	barTurn      int                               // the page of the bar in view, where a narrow terminal splits its buttons into pages
-	press        *press                            // where the left button went down, while it is down
-	sel          selection                         // the box a drag is selecting
-	copied       int                               // the characters the last selection or copy button copied, shown until the next press
-	said         string                            // what the last close del asked for came to, the file a delete removed, a clone that opened nothing being done, a clone being cancelled, or the session a save made; shown until the next press
-	closeNote    heldNote                          // a close's note, held until a survey that started after the close answers
+	plist         list.Model
+	filter        string // the query, held here so a refresh can re-apply it
+	keys          keyMap
+	help          help.Model
+	detail        viewport.Model
+	detailMore    bool                              // the project pane holds more below than it shows, and its last line says so
+	bodyUnder     string                            // the text under the rows (shape.under), with the blank line over it; "" for none
+	bodyMore      bool                              // the text the reader scrolls in the rows' place holds more below than the body shows, and its last line says so
+	shown         revier.ProjectName                // the project the pane holds, so a new one starts at its top
+	tkeys         map[core.Chord]revier.TargetName  // press to target name, over every project
+	unfolds       bool                              // the terminal reports key disambiguation, so a target key binds its chord as pressed
+	consoleF      bool                              // the Linux console's start of F1 to F5 came, so the next press is the key's letter
+	start         revier.ProjectName                // the project to open on, from the working directory
+	placing       bool                              // the cursor was put on the starting project; the next body sync places the list around it
+	popup         bool                              // the surface is the popup: Esc or the desktop hides it, and the next press raises it
+	nextPress     func() (core.PopupMessage, error) // waits for the next press of a desktop key over the popup; nil for none
+	machine       string                            // what this machine is called, "" with no list of machines
+	others        bool                              // the list has another machine
+	reach         Reach                             // shows another machine in this surface's place, nil for none
+	leaves        func()                            // on another machine's desktop: the surface is about to end for its list of machines
+	redial        string                            // the machine that the next raise tries again: its line was lost, or this desktop could not begin the visit
+	pick          popupPick                         // what `revier popup` asked the popup to open on, until it shows it (popuppick.go)
+	raisedOver    revier.ProjectName                // the project of the window the key that raises the hidden popup was pressed over, until the raise opens on it
+	raiseWaits    revier.ProjectName                // the project a raise was pressed over that the files read before the hide do not name, until the files are read again
+	raisedOn      revier.ProjectName                // the project the last raise opened on, listed whatever the filter says until a raise opens on another or the filter changes
+	resized       resizedView                       // the list's view as a run of resizes began, and as the last one left it
+	resizing      bool                              // the terminal took another size since the rows were drawn
+	shifted       bool                              // a reload moved the cursor's row; the next body sync places the list around it if the row left the view
+	endHung       func()                            // ends the host command of a step that hangs, as the second ctrl+c quits; nil to leave it
+	curtain       curtainArgv                       // the launch of a curtain a full shutdown or a restore runs under; nil for none
+	curtainLift   time.Duration                     // how long the curtains show a walk that went well; a test shortens it
+	quitWait      time.Duration                     // how long the result of a full shutdown stays before the surface quits; a test shortens it
+	errands       int                               // the raises, presses, pastes, clicks and wheel turns so far; a go hides the popup only when none came since its own press
+	moves         int                               // the clicks so far, and the presses that typed into no field: each can leave the field the cursor is in, and a paste of the clipboard lands only when none came since its ctrl+v
+	raisedAt      int                               // errands at the last press of the popup's key, a raise or a switch; a go pressed before it brings the popup back when it lands
+	acts          int                               // the presses, pastes, clicks, wheel turns and picks so far; a close asks its question only when none came since its own press
+	closeAsks     []closeAsk                        // the closes whose surveys are out, the last one last
+	underWait     bool                              // the wait of a close stood in the footer at the last act, over a failed survey
+	raises        int                               // the times the popup was raised; a close a del planned before the last raise asks nothing
+	report        core.Report                       // the last survey
+	cloneFailed   map[revier.ProjectName]cloneFail  // the last clone of each project that failed, until one succeeds
+	cloning       revier.ProjectName                // the project a clone runs for, which the footer names until it ends
+	stopClone     context.CancelFunc                // ends the clone that runs; nil once del asked it to end, while git cleans up
+	cloneErrands  int                               // errands at the Enter that started the clone; the go after the clone carries it, as a go carries its press's
+	goes          []going                           // the goes to a target that run, each until its answer
+	lastGo        int                               // the id of the last go
+	quitWarned    quitWarning                       // the last quit held back because it would cancel the clone
+	quitConfirmed bool                              // the warning of that stood in the footer at the last act
+	life          context.Context                   // ends when the surface does, and the clone that runs with it
+	seen          session.Session                   // what the surface last wrote as what it saw (seen.go)
+	shrink        session.Session                   // a survey that holds less than seen, written when the next survey agrees
+	checking      bool                              // the check for an end with no shutdown is out
+	recovered     bool                              // that check has answered, so what the surface sees is written
+	uncleanOffer  *resumeScreen                     // the dialog that check offers, until the surface is plain to show it
+	onRecord      bool                              // a full shutdown, or an end with no shutdown set aside, is on record, from state: what is seen is not written
+	input         textinput.Model                   // the filter query, with its own cursor
+	over          hovered                           // what the pointer is on
+	cell          *pointerCell                      // where the pointer last was, nil before it moved
+	body          viewport.Model                    // the scrolling window over the list
+	last          click                             // the last click on a row, for telling a double click
+	pclick        paneClick                         // the last click on a pane row, the same for the pane's targets and agents
+	sclick        surfaceClick                      // the last click on a button or a pane target
+	pane          agentPane                         // the agent pane's asks, answers and choice (agentpane.go)
+	mirror        mirror                            // the screen of the agent the pane shows, beside either list (mirror.go)
+	barTurn       int                               // the page of the bar in view, where a narrow terminal splits its buttons into pages
+	press         *press                            // where the left button went down, while it is down
+	sel           selection                         // the box a drag is selecting
+	copied        int                               // the characters the last selection or copy button copied, shown until the next press
+	said          string                            // what the last close del asked for came to, the file a delete removed, a clone that opened nothing being done, a clone being cancelled, or the session a save made; shown until the next press
+	closeNote     heldNote                          // a close's note, held until a survey that started after the close answers
 	// tdeclared is every chord a target of any project declares as itself.
 	// It comes from targetKeys with the vocabulary, because the footer asks
 	// it for every target of every row it draws.
@@ -541,6 +542,8 @@ type going struct {
 	project revier.ProjectName
 	target  revier.TargetName
 	since   time.Time
+	command bool      // the target runs a command, whose row no survey changes
+	landed  time.Time // when it ended well, zero while it runs
 }
 
 // goShows is how long a go runs before the surface shows it: one that only
@@ -676,6 +679,8 @@ func (m Model) focused(pressed bool) (tea.Model, tea.Cmd) {
 	if pressed && m.takesHide() {
 		m.hiddenByDesktop()
 	}
+	// Who comes back does not remember the warning they went away from.
+	m.quitWarned = quitWarning{}
 	over := m.raisedOver
 	m.raisedOver = ""
 	raised, aged := m.sched.focus()
@@ -698,14 +703,12 @@ func (m Model) focused(pressed bool) (tea.Model, tea.Cmd) {
 		// window it was pressed over. A press that picked
 		// an agent or a project opens on it, below (takePick). A
 		// delete, or a close a del planned, still asked from before the
-		// hide is not asked again, nor once a plan still out lands, and a quit
-		// warned of before it is warned of again.
+		// hide is not asked again, nor once a plan still out lands.
 		m.agents.shown = false
 		m.clearForRaise()
 		m.raises++
 		m.closeAsks = nil
 		m.confirm, m.ctarget = "", ""
-		m.quitWarned = quitWarning{}
 		if m.shut.one && !m.shut.running {
 			m.shut.leave().apply(&m)
 		}
@@ -763,31 +766,33 @@ func (m *Model) leave() tea.Cmd {
 }
 
 // quitWarning is a press of a key that would have quit, held back: the key, and
-// Model.acts at the press.
+// Model.acts and Model.screen at the press.
 type quitWarning struct {
-	key  string
-	acts int
+	key    string
+	acts   int
+	screen screen
 }
 
 // holdsQuit holds back a press of quit while a clone runs, which the end of the
 // surface would cancel, and warns in the footer in place of a question that
-// stood there. The next press quits, by either key that does.
+// stood there. A press that comes while the warning shows quits, by either key
+// that does. After a full shutdown the surface quits by itself, and nothing is
+// held back.
 func (m *Model) holdsQuit(quit key.Binding) bool {
-	w := m.quitWarned
-	if m.stopClone == nil || w.key != "" && m.acts == w.acts+1 {
+	if m.stopClone == nil || m.quitConfirmed || m.shut.quitting {
 		return false
 	}
-	m.quitWarned = quitWarning{key: quit.Help().Key, acts: m.acts}
+	m.quitWarned = quitWarning{key: quit.Help().Key, acts: m.acts, screen: m.screen}
 	m.err, m.confirm, m.ctarget = nil, "", ""
 	m.sel, m.press = selection{}, nil
 	return true
 }
 
 // quitWarningLine is the warning of holdsQuit, until the next act, the end of
-// the clone, or an error that came since, and "" without one. The name is last, as the cut takes the end.
+// the clone, or an error or another screen that came since, and "" without one. The name is last, as the cut takes the end.
 func (m Model) quitWarningLine() string {
 	w := m.quitWarned
-	if m.stopClone == nil || w.key == "" || m.acts != w.acts || m.err != nil {
+	if m.stopClone == nil || w.key == "" || m.acts != w.acts || m.screen != w.screen || m.err != nil {
 		return ""
 	}
 	return w.key + " again " + m.keys.quits() + " and cancels the clone of " + string(m.cloning)
@@ -800,10 +805,14 @@ func (m Model) ending() bool { return m.pause.asking || m.sessions.saving }
 
 // quitOnceDone is a quit that waits for a pause or a save that runs. The
 // footer says so in place of a question that stood there, and until the end
-// the surface takes nothing but a second ctrl+c, which does not wait (keyIn).
+// the surface takes nothing but a second ctrl+c, which does not wait (keyIn). A
+// clone ends now, or it would open its project in the wait.
 func (m *Model) quitOnceDone() tea.Cmd {
 	if !m.ending() {
 		return m.quit()
+	}
+	if m.stopClone != nil {
+		*m = m.cancelClone()
 	}
 	m.quits, m.err = true, nil
 	m.confirm, m.ctarget = "", ""
@@ -1211,6 +1220,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// written by another process.
 		m.keep(m.core.Settle(msg.report, m.projects, m.now()))
 		m.report, m.surveyed = msg.report, true
+		m.goes = slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool { return !g.landed.IsZero() && !msg.asked.Before(g.landed) })
 		if !m.pick.IsZero() && !msg.asked.Before(m.pick.at) {
 			m.pick.surveyed = true
 		}
@@ -1368,7 +1378,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// its reason on the logs screen: the user is back to read what
 			// the assistant wrote, and a config.toml that no longer loads is
 			// the first thing to know.
-			m.err = fail("config load", "", msg.err)
+			m.err = &failed{what: "config load", file: config.File(m.configRoot), err: msg.err}
 		default:
 			// The old list stands: a file broken while hidden must not
 			// empty the popup. Logs "reload on raise" at Warn with err: the
@@ -1414,7 +1424,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.err = msg.err
 		}
-		m.goes = slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool { return g.id == msg.id })
+		m.goEnded(msg.id, msg.err == nil)
 		m.takeState()
 		// A press that brought a target or an agent to the front is done
 		// with the popup: it leaves the screen, and with it the refresh. A
@@ -1516,7 +1526,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // acted counts a press, a paste, a click or a wheel turn: an errand that the
 // person meant for this surface.
 func (m *Model) acted() {
-	m.underWait = m.waitShown()
+	m.underWait, m.quitConfirmed = m.waitShown(), m.quitWarningLine() != ""
 	m.errands++
 	m.acts++
 }
@@ -2055,7 +2065,7 @@ func (m *Model) goTarget(p core.Project, name revier.TargetName) tea.Cmd {
 func (m *Model) goTargetPressed(p core.Project, name revier.TargetName, errands int, since time.Time) tea.Cmd {
 	m.lastGo++
 	c, id := m.core, m.lastGo
-	m.goes = append(slices.Clone(m.goes), going{id: id, project: p.Name, target: name, since: since})
+	m.goes = append(slices.Clone(m.goes), going{id: id, project: p.Name, target: name, since: since, command: commandTarget(p, name)})
 	return tea.Batch(m.startSpin(), func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*core.BindWait)
 		defer cancel()
@@ -2069,6 +2079,30 @@ func (m *Model) goTargetPressed(p core.Project, name revier.TargetName, errands 
 		}
 		return actedMsg{err: err, errands: errands, id: id}
 	})
+}
+
+// commandTarget reports a target of p that runs a command.
+func commandTarget(p core.Project, name revier.TargetName) bool {
+	return slices.ContainsFunc(p.Targets, func(t revier.Target) bool { return t.Name == name && t.Command != nil })
+}
+
+// goEnded takes the go id out. The sign of one that shows and ended well stays
+// until a survey that started since says what is open: the row would read as
+// stopped in between, as if the open had failed.
+func (m *Model) goEnded(id int, well bool) {
+	shown := m.shownGoes()
+	m.goes = slices.Clone(m.goes)
+	for i, g := range m.goes {
+		if g.id != id {
+			continue
+		}
+		if well && !g.command && slices.Contains(shown, g) {
+			m.goes[i].landed = time.Now() // the clock of surveyMsg.asked
+			return
+		}
+		m.goes = slices.Delete(m.goes, i, i+1)
+		return
+	}
 }
 
 // shownGoes is the goes that have run long enough to show.

@@ -414,7 +414,7 @@ pause runs shows the pause; the next raise after it shows the dialog.
 - **Not now**, or Esc, quits the TUI, or hides the popup, and changes
   nothing: the shutdown stays, and the next start, or the next
   raise of the popup, shows the dialog again. While a clone runs, a quit
-  takes a second press, as ctrl+c does.
+  takes a second press, of the key the footer names.
 
 Anything you open before that, with a desktop key, `revier go` or
 `revier open`, ends the shutdown, and the dialog does not show. A project that
