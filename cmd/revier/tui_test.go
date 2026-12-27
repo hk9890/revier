@@ -14,6 +14,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
+	"golang.org/x/sys/unix"
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
@@ -153,6 +155,69 @@ func TestNoColorWithAnyValueDrawsNoColour(t *testing.T) {
 	}
 	if opts := colourOf(func(string) string { return "" }); opts != nil {
 		t.Errorf("colourOf(no NO_COLOR) = %v, want no option", opts)
+	}
+}
+
+// moving is a surface of a line over a row with an icon and a name, that changes
+// the line and recolours the name, then quits.
+type moving struct{ on bool }
+
+func (moving) Init() tea.Cmd {
+	return tea.Sequence(
+		tea.Tick(50*time.Millisecond, func(time.Time) tea.Msg { return true }),
+		tea.Tick(50*time.Millisecond, func(time.Time) tea.Msg { return tea.QuitMsg{} }),
+	)
+}
+
+func (m moving) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if on, ok := msg.(bool); ok {
+		m.on = on
+	}
+	return m, nil
+}
+
+func (m moving) View() tea.View {
+	mark := lipgloss.NewStyle().Bold(m.on)
+	v := tea.NewView(mark.Render("over it") + "\n      " + lipgloss.NewStyle().Faint(true).Render("\uf07b ") + mark.Render("name"))
+	v.AltScreen = true
+	return v
+}
+
+// The surface moves the cursor with no tab character. kitty draws an icon two
+// cells wide only where a space follows it, and a tab over that space takes the
+// space's place: the icon then shrinks to one cell. The terminal has its own tabs
+// back at the end.
+func TestTheSurfaceMovesTheCursorWithNoTab(t *testing.T) {
+	master, tty, err := openTerminal()
+	if err != nil {
+		t.Skip("no terminal here:", err)
+	}
+	defer func() { _ = master.Close() }()
+	if err := unix.IoctlSetWinsize(int(tty.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Col: 100, Row: 5}); err != nil {
+		t.Fatal(err)
+	}
+	drawn := make(chan string)
+	go func() {
+		b, _ := io.ReadAll(master)
+		drawn <- string(b)
+	}()
+	stdin, stdout := os.Stdin, os.Stdout
+	os.Stdin, os.Stdout = tty, tty
+	err = runSurface(moving{}, tea.WithColorProfile(colorprofile.TrueColor))
+	os.Stdin, os.Stdout = stdin, stdout
+	if err != nil {
+		t.Errorf("runSurface = %v", err)
+	}
+	after, err := unix.IoctlGetTermios(int(tty.Fd()), unix.TCGETS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Oflag&unix.TABDLY != unix.TAB0 {
+		t.Error("the terminal does not have its tabs back")
+	}
+	_ = tty.Close()
+	if got := <-drawn; !strings.Contains(got, "\uf07b") || strings.Contains(got, "\t") {
+		t.Errorf("the surface drew %q, want the icon and no tab", got)
 	}
 }
 
