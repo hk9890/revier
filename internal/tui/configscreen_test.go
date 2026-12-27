@@ -40,18 +40,40 @@ func TestAltCOpensTheConfigScreen(t *testing.T) {
 	}
 }
 
-// The screen takes the pane's width while it is up, and Esc gives the list
-// its own width back: the surface renders as it did before the screen.
+// The screen takes the pane's width while it is up, and Esc or a second alt+c
+// gives the list its own width back: the surface renders as it did before the
+// screen.
 func TestLeavingTheConfigScreenRestoresTheListWidth(t *testing.T) {
-	configRoot(t, "")
-	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, emptyState(t)), 140, 30)
-	before := drawn(m)
+	for _, leave := range []string{"esc", "alt+c"} {
+		configRoot(t, "")
+		_, _, c, projects := world(t, 2)
+		m := resize(refreshed(t, c, projects, emptyState(t)), 140, 30)
+		before := drawn(m)
 
+		m, _ = press(m, "alt+c")
+		m, _ = press(m, leave)
+		if got := drawn(m); got != before {
+			t.Errorf("surface after the config screen and %s =\n%s\nwant\n%s", leave, got, before)
+		}
+	}
+}
+
+// alt+c closes the screen only from its rows: a field and a form keep what is
+// typed, and a delete question takes it as any other key.
+func TestAltCOverAnOpenFieldKeepsTheConfigScreen(t *testing.T) {
+	for name, row := range map[string]int{"field": -1, "form": 3} {
+		m, _ := targetsSurface(t)
+		m, _ = press(onTargetRow(m, row), "enter")
+		m, _ = press(typeInto(clearField(m), "typed"), "alt+c")
+		if !strings.Contains(cursorOn(m), "typed") {
+			t.Errorf("alt+c in an open %s loses its text:\n%s", name, screen(m))
+		}
+	}
+	m, _ := targetsSurface(t)
+	m, _ = press(onTargetRow(m, 1), "alt+d")
 	m, _ = press(m, "alt+c")
-	m, _ = press(m, "esc")
-	if got := drawn(m); got != before {
-		t.Errorf("surface after the config screen =\n%s\nwant\n%s", got, before)
+	if !strings.Contains(barLine(m), "Configuration") || strings.Contains(footer(m), "delete target") {
+		t.Errorf("alt+c over the delete question =\n%s\nwant the question dropped and the screen kept", screen(m))
 	}
 }
 

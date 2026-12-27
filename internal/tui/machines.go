@@ -32,6 +32,9 @@ import (
 // enough that a host that is down is a message, not a wait.
 const askWait = 15 * time.Second
 
+// machinesKey opens the machines, and goes back from them as Esc does.
+const machinesKey = "alt+r"
+
 // addMachineKey is the machines screen's "new".
 const addMachineKey = "alt+n"
 
@@ -433,11 +436,9 @@ func (s *machinesScreen) stepKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
-	case key.Matches(msg, sf.keys.Back):
-		if s.adds {
-			s.adds = false
-			return res, nil
-		}
+	case key.Matches(msg, sf.keys.Back) && s.adds:
+		s.adds = false
+	case key.Matches(msg, sf.keys.Back), msg.String() == machinesKey && !s.adds:
 		res.then = s.leave()
 	case key.Matches(msg, sf.keys.Enter):
 		if s.adds {

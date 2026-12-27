@@ -145,12 +145,15 @@ func leftFor(t *testing.T) *visitor {
 	return v
 }
 
-// Esc on the list goes back to the machine the list was opened from.
+// Esc on the list goes back to the machine the list was opened from, and so does
+// the key that opened it.
 func TestEscOnTheMachinesGoesBackToTheOneTheyWereOpenedFrom(t *testing.T) {
-	v := leftFor(t)
-	v.press(keyEsc)
-	if got := strings.Join(v.reached, " "); got != "buildbox buildbox" || !v.m.visit.is() {
-		t.Errorf("reached %q, want buildbox shown again", got)
+	for _, k := range []tea.KeyPressMsg{keyEsc, keyAltR} {
+		v := leftFor(t)
+		v.press(k)
+		if got := strings.Join(v.reached, " "); got != "buildbox buildbox" || !v.m.visit.is() {
+			t.Errorf("reached %q after %s, want buildbox shown again", got, k)
+		}
 	}
 }
 

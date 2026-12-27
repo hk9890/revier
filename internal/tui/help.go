@@ -176,14 +176,14 @@ func helpSections(sf surface) []helpSection {
 			{key: "enter", desc: "change the theme or the glyphs, type any other value, edit the target, or add one on its +; in a form, save it, edit the panel, or add one on its row"},
 			{key: k.Delete.Help().Key + " / alt+d", desc: "delete the target from every project, after a question that y answers; in a form, delete the panel"},
 			{key: "tab / shift+tab", desc: "in a form, the next or the previous field"},
-			{key: "esc", desc: "leave the value or the form as it was, or back to the projects"},
+			{key: "esc", desc: "leave the value or the form as it was, or back to the projects, as " + configKey + " does"},
 			{key: k.Quit.Help().Key, desc: k.quitWord()},
 		}},
 		{title: "Machines", entries: []helpEntry{
-			{key: "enter", desc: "show the machine in place of this one: its projects and agents, with their windows on this desktop. alt+r there comes back to the machines"},
+			{key: "enter", desc: "show the machine in place of this one: its projects and agents, with their windows on this desktop. " + machinesKey + " there comes back to the machines"},
 			{key: addMachineKey, desc: "add a machine from the ssh configuration"},
 			{key: "alt+d", desc: "take the machine off the list"},
-			{key: "esc", desc: "back to the machine you came from, or to the projects"},
+			{key: "esc", desc: "back to the machine you came from, or to the projects, as " + machinesKey + " does"},
 		}},
 		{title: "Sessions", entries: []helpEntry{
 			{key: "enter", desc: "restore the session: open what it recorded and is not running, and close nothing. While anything is open, or hc does not answer, a confirm asks first"},

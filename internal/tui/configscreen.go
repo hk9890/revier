@@ -23,6 +23,9 @@ import (
 // glyphs repaint the surface. The window host is shown and not offered: which one a
 // machine has is its desktop's, not a choice. The Tags section is configtags.go's.
 
+// configKey opens the config screen, and closes it from its rows.
+const configKey = "alt+c"
+
 // configRow is a row of the screen the cursor can be on.
 type configRow int
 
@@ -155,7 +158,7 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
-	case key.Matches(msg, sf.keys.Back):
+	case key.Matches(msg, sf.keys.Back), msg.String() == configKey:
 		// The screen took the pane's width; the list gets its own back.
 		res.then = goes{layout: true}
 	case cs.row == int(rowTheme) && len(cs.problems) > 0 && key.Matches(msg, sf.keys.Up):
