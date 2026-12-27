@@ -118,7 +118,7 @@ func (m Model) mirrored() (listedKey, revier.AgentView, bool) {
 	return listedKey{project: v.Project.Name, agent: keyOf(a)}, a, true
 }
 
-// mirroring is mirrored for a pane that had a row for the mirror when it was
+// mirroring is mirrored for a pane that had room for the mirror when it was
 // last drawn. A pane with none shows no mirror: nothing is read for it, and
 // the wheel over it scrolls the pane. Nothing is read either for an agent the
 // project pane has not settled on (chooseAgent).

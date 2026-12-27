@@ -32,6 +32,10 @@ const (
 	minMirrorWidth = 100
 )
 
+// minMirrorRows is the least of an agent's screen the project pane shows: its
+// last rows are the agent's input box, and fewer show nothing but that.
+const minMirrorRows = 8
+
 // widePaneWidth is the pane width at which the pane lays the mirror beside
 // the facts: the least that holds the facts and a mirror minMirrorWidth wide.
 const widePaneWidth = paneChrome + maxFactsWidth + gridGap + minMirrorWidth
@@ -220,7 +224,8 @@ func (m *Model) followPane(line int) {
 // are doing, then the screen of the agent under the pane's cursor, mirrored
 // as the agent list's pane mirrors it.
 //
-// A narrow pane stacks them, and the mirror takes the rows the others leave.
+// A narrow pane stacks them, and the mirror takes the rows the others leave,
+// where they are enough for it (agentScreen).
 // A wide pane puts the mirror beside the rest, so it has the whole height;
 // widePaneWidth is the least pane that gives it minMirrorWidth there.
 func (m *Model) detailContent(v revier.ProjectView) string {
@@ -266,10 +271,14 @@ func (m Model) factsWidth() int {
 // agentScreen is the project pane's part below the facts: the mirror of the
 // agent under the pane's cursor, under its heading. The agent's name and
 // state are on its row above and are not repeated. rows counts the heading,
-// and a pane with no row for the mirror under it shows neither.
+// and a pane with fewer than minMirrorRows under it shows neither.
 func (m *Model) agentScreen(key listedKey, w, rows int) string {
-	body := m.mirror.view(*m.theme, key, w, rows-2) // the heading and the blank line before it
-	if rows-2 < 1 {
+	room := rows - 2 // the heading and the blank line before it
+	if room < minMirrorRows {
+		room = 0
+	}
+	body := m.mirror.view(*m.theme, key, w, room)
+	if room == 0 {
 		return ""
 	}
 	return heading(*m.theme, "Screen", w) + body

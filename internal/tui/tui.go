@@ -1114,7 +1114,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	mm.syncBody()
 	// The mirror is asked for once the pane is drawn: beside the project list
 	// the pane chooses the agent as it is drawn (chooseAgent), and only a
-	// drawn pane says whether it has a row for the mirror.
+	// drawn pane says whether it has room for the mirror.
 	var read tea.Cmd
 	if key, a, ok := mm.mirroring(); ok {
 		read = mm.mirror.ask(mm.core, key, a, msg, mm.mirrorEvery())

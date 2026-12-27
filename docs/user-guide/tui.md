@@ -69,7 +69,9 @@ Under it the pane shows the project's status, path, git URL and
   without the project. What the agent does wraps to as many lines as it
   needs. The second line is left out when it would be empty, but stays under an
   agent that has a name, so that its row does not grow when its tokens come.
-  Under the list is the terminal of the selected agent, as it is now.
+  Under the list is the terminal of the selected agent, as it is now. A pane
+  with fewer than 8 lines left for it leaves it out: the agent list
+  (alt+space) shows it.
 - **Programs**: each panel that runs a program which is no agent and
   reports its state with OSC 7501, such as `terraform  blocked  apply?`: the
   name the program reports, else the panel's command, else its title; its
