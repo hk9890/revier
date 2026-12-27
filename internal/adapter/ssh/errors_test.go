@@ -21,6 +21,7 @@ func TestClassifyNamesTheCauseAndTheRemedy(t *testing.T) {
 	}{
 		{"host key", "Host key verification failed.", "run `ssh router` once", status255},
 		{"changed host key", "@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed.", "not the one this machine knows", status255},
+		{"revoked keys file", "Error checking host key ED25519 SHA256:o/gl58Dk in revoked keys file /etc/ssh/revoked_keys: No such file or directory\nHost key verification failed.", "cannot read its file of revoked host keys", status255},
 		{"auth", "user@desk: Permission denied (publickey,password).", "key auth", status255},
 		{"dns", "ssh: Could not resolve hostname nope: Name or service not known", "does not resolve", status255},
 		{"timeout", "ssh: connect to host router port 22: Connection timed out", "no answer on port 22", status255},

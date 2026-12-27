@@ -41,7 +41,8 @@ func New(host string) *Remote {
 // give up; and the keepalives end a connection whose network went away within a
 // minute. LogLevel has ssh write why it failed, which classify reads, also
 // where the user's ssh configuration silences it. INFO is the default of ssh:
-// at ERROR it leaves out some reasons, such as "Unable to negotiate".
+// at ERROR it leaves out some reasons, such as "Unable to negotiate". The ssh
+// that it starts for a ProxyJump does not get the option.
 //
 // The calls to one host share one connection, whose master outlives the process
 // that opened it by ControlPersist: a handshake is a quarter of a second where

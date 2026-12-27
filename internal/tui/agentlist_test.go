@@ -284,6 +284,16 @@ func TestAQueryGoesToTheAgentThatHoldsItWhole(t *testing.T) {
 		t.Errorf("selected = %q, want the agent of infra", row)
 	}
 
+	// No project's name, so that the row that holds it whole decides alone.
+	m, _, _ = listedWorld(t, 140, 30, working, apart)
+	m = typeInto(m, "nfra")
+	if rows := listedRows(m); len(rows) != 2 {
+		t.Fatalf("rows = %q, want both agents matched", rows)
+	}
+	if row := selectedRow(t, m); !strings.Contains(row, "move the zone") {
+		t.Errorf("selected = %q, want the agent that holds the query whole", row)
+	}
+
 	m, _, _ = listedWorld(t, 140, 30, working, apart,
 		listed{project: "infra", status: revier.StatusIdle, on: "the rester"})
 	m, _ = press(m, "infra")

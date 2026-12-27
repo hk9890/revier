@@ -206,7 +206,11 @@ func (s *createScreen) rootKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		s.syncRows()
 		return res, s.path.Focus()
 	case key.Matches(msg, sf.keys.Enter):
-		return s.addOrMake(sf, s.fieldDir()), nil
+		res = s.addOrMake(sf, s.fieldDir())
+		if res.err != nil && s.saysRefusal(sf, res.err) {
+			return outcome{}, nil
+		}
+		return res, nil
 	case key.Matches(msg, sf.keys.Down):
 		return s.choose(+1), nil
 	case key.Matches(msg, sf.keys.Up):
@@ -417,8 +421,8 @@ func newFaultsOf(shared []map[string]any, inh config.Inherited) newFaults {
 
 // refusal is why Enter refuses what the field holds, or the folder chosen for
 // it, nil when it takes it, and what has to change first: the field, the folder
-// or the field, or config.toml when no path, no name and no clone URL makes a
-// project.
+// or the field, or config.toml, alone when no path, no name and no clone URL makes
+// a project.
 //
 // A shared target can need the project's git URL. A clone has one, and a folder
 // that is there can have one, which Enter reads: only a folder that is not there
@@ -441,7 +445,7 @@ func (s *createScreen) refusal(projects []core.Project, faults newFaults) (until
 	}
 	if folderKnown && !isCloneURL(s.typed()) {
 		if there, _ := folderThere(s.fieldDir()); !there {
-			return until, faults.bare
+			return until + " or config.toml", faults.bare
 		}
 	}
 	return "", nil

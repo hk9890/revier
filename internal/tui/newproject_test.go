@@ -277,6 +277,8 @@ func TestTheFolderStepPromisesOnlyWhatEnterWrites(t *testing.T) {
 	const web = "\n[[target]]\nname = \"web\"\n  [target.command]\n  run = [\"repo-web\", \"{{.GitURL}}\"]\n"
 	for name, tc := range map[string]struct {
 		typed, shared, reason string
+		// or is what else can change so that Enter takes the folder.
+		or string
 		// refuse makes Enter refuse what is typed in the folder refused.
 		refuse func(t *testing.T, refused string)
 		// taken is typed in place of what Enter refuses in every folder.
@@ -303,7 +305,7 @@ func TestTheFolderStepPromisesOnlyWhatEnterWrites(t *testing.T) {
 			refuse: func(*testing.T, string) {},
 		},
 		"a shared target that needs the git URL": {
-			typed: "fresh", shared: web, reason: "{{.GitURL}}", taken: "https://example.com/owner/fresh.git",
+			typed: "fresh", shared: web, reason: "{{.GitURL}}", or: " or config.toml", taken: "https://example.com/owner/fresh.git",
 			refuse: func(*testing.T, string) {},
 		},
 	} {
@@ -327,7 +329,7 @@ func TestTheFolderStepPromisesOnlyWhatEnterWrites(t *testing.T) {
 				if got := strings.Contains(s, "the folder chosen below"); got != want {
 					t.Errorf("the body promises the project = %v, want %v:\n%s", got, want, screen(m))
 				}
-				if got := strings.Contains(s, "Enter writes nothing until the folder or the field changes") && strings.Contains(s, tc.reason); got == want {
+				if got := strings.Contains(s, "Enter writes nothing until the folder or the field"+tc.or+" changes") && strings.Contains(s, tc.reason); got == want {
 					t.Errorf("the body gives the reason %q = %v, want %v:\n%s", tc.reason, got, !want, screen(m))
 				}
 				if got := strings.Contains(footer(m), "enter"); got != want {
@@ -342,6 +344,10 @@ func TestTheFolderStepPromisesOnlyWhatEnterWrites(t *testing.T) {
 			promises(m, false)
 			if m = step(m, "enter"); projectFiles() != was {
 				t.Fatalf("Enter writes a project on a folder it refuses:\n%s", screen(m))
+			}
+			promises(m, false)
+			if !strings.Contains(footer(m), "choose") {
+				t.Errorf("footer = %q after Enter on a refused folder, want its keys: the body gives the reason", footer(m))
 			}
 			if tc.taken != "" {
 				promises(step(m, "down"), false)
@@ -461,7 +467,7 @@ func TestTheNewScreenRefusesForTheURLOnlyWhatHasNone(t *testing.T) {
 	} {
 		m = pathInto(clearField(m), typed)
 		s := oneLine(m)
-		if got := strings.Contains(s, "Enter writes nothing until the field changes") && strings.Contains(s, "{{.GitURL}}"); got != refused {
+		if got := strings.Contains(s, "Enter writes nothing until the field or config.toml changes") && strings.Contains(s, "{{.GitURL}}"); got != refused {
 			t.Errorf("%s: refused = %v, want %v:\n%s", typed, got, refused, screen(m))
 		}
 		if got := !strings.Contains(footer(m), "enter"); got != refused {
