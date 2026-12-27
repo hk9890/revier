@@ -253,3 +253,17 @@ func TestTheLogLineOfAFailureOnNoProjectKeepsItsFileInTheError(t *testing.T) {
 		t.Errorf("log = %q, want the path in the error alone", log.String())
 	}
 }
+
+// A file that the system refused stands after the word open in the error: its row
+// leaves that out too, and its log line has the file for it.
+func TestTheRowOfAFileThatCannotBeReadHasNoPath(t *testing.T) {
+	const file = "/cfg/projects/shop.toml"
+	log := testenv.CaptureLog(t)
+	logFailure(failOn("open", core.Project{Project: revier.Project{Name: "shop"}, File: file}, &fs.PathError{Op: "open", Path: file, Err: fs.ErrPermission}))
+	if !strings.Contains(log.String(), `"file":"`+file+`"`) {
+		t.Errorf("log = %q, want the file", log.String())
+	}
+	if got := withoutFile("open "+file+": permission denied", file); got != "permission denied" {
+		t.Errorf("row = %q, want the system's reason alone", got)
+	}
+}

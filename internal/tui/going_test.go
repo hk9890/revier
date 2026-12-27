@@ -215,10 +215,16 @@ func TestATargetThatClosedSinceTheLastSurveyOpens(t *testing.T) {
 	rt.Add("work", "kitty")
 	m = survey(m)
 	closeAll(t, rt)
-	m, _ = press(m, "enter")
-	m = spunAfter(survey(m), now, time.Second)
-	if got := opening(m); !slices.Equal(got, []string{"home"}) || !slices.Equal(atRest(m), []string{"play"}) {
-		t.Errorf("opening %v, stopped %v; want the home of work opening:\n%s", got, atRest(m), screen(m))
+	m, answer := press(m, "enter")
+	early := m.Survey()()
+	for name, m := range map[string]tui.Model{
+		"while it opens":                  first(update(m, early)),
+		"as it answers before the survey": first(update(first(deliver(spunAfter(m, now, time.Second), answer)), early)),
+	} {
+		m = spunAfter(m, now, time.Second)
+		if got := opening(m); !slices.Equal(got, []string{"home"}) || !slices.Equal(atRest(m), []string{"play"}) {
+			t.Errorf("%s: opening %v, stopped %v; want the home of work opening:\n%s", name, got, atRest(m), screen(m))
+		}
 	}
 }
 

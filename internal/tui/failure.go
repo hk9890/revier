@@ -78,9 +78,10 @@ func reasonOf(err error, project revier.ProjectName, file string) string {
 }
 
 // withoutFile is the line of an error without the project's file and the parser in
-// front, which say no more than the project beside it.
+// front, which say no more than the project beside it. A file that the system
+// refused stands after the word open.
 func withoutFile(line, file string) string {
-	rest, ok := strings.CutPrefix(line, file+": ")
+	rest, ok := strings.CutPrefix(strings.TrimPrefix(line, "open "), file+": ")
 	if !ok || file == "" {
 		return line
 	}

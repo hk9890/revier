@@ -36,7 +36,6 @@ import (
 	"log/slog"
 	"net"
 	"slices"
-	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/help"
@@ -547,7 +546,7 @@ type going struct {
 	project revier.ProjectName
 	target  revier.TargetName
 	since   time.Time
-	ended   time.Time // when it ended well with its sign on the screen, zero while it runs
+	ended   time.Time // when it ended well after it ran long enough to show, zero while it runs
 	runs    bool      // the last survey that says found the target running: a sign would take its state back from running to opening
 }
 
@@ -1156,7 +1155,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // operation that failed is named as the footer names it, "open failed",
 // "edit failed", "config load failed", "assist failed" or "machine failed",
 // with its error in err, the project it was on, if any, in project, and that one's
-// file, where the error starts with it, in file. Any other error, such as a form
+// file, where the error starts with it (withoutFile), in file. Any other error, such as a form
 // refused, has the msg "tui" and err alone.
 func logFailure(err error) {
 	f, ok := errors.AsType[*failed](err)
@@ -1167,7 +1166,7 @@ func logFailure(err error) {
 	attrs := []any{"err", err}
 	if f.project != "" {
 		attrs = append(attrs, "project", f.project)
-		if f.file != "" && strings.HasPrefix(f.Error(), f.file+": ") {
+		if withoutFile(f.Error(), f.file) != f.Error() {
 			attrs = append(attrs, "file", f.file)
 		}
 	}
@@ -1447,8 +1446,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.err = msg.err
 		}
-		// What opened reads as stopped until a survey has seen it, so a sign on
-		// the screen stands until one that starts from now on has. The popup asks
+		// What opened reads as stopped until a survey has seen it, so the sign of a
+		// go that ran long enough for one stands until a survey that starts from now
+		// on has. The popup asks
 		// for none: it is on its way off the screen, and a survey between its hide
 		// and its raise would take the desktop for what hid it.
 		var follow tea.Cmd
@@ -1457,7 +1457,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			follow = m.Survey()
 		}
 		at := slices.IndexFunc(m.goes, func(g going) bool { return g.id == msg.id })
-		if surveys && msg.opened && at >= 0 && slices.Contains(m.shownGoes(), m.goes[at]) {
+		if surveys && msg.opened && at >= 0 && m.lasts(m.goes[at]) {
 			m.goes = slices.Clone(m.goes)
 			m.goes[at].ended = time.Now() // the clock of surveyMsg.asked
 			follow = tea.Batch(follow, tea.Tick(m.signHold, func(time.Time) tea.Msg { return goGoneMsg{msg.id} }))
@@ -2151,8 +2151,11 @@ func (m *Model) goGone(id int) {
 // shownGoes is the goes that have run long enough to show, to a target not known to
 // run.
 func (m Model) shownGoes() []going {
-	return slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool { return g.runs || m.now().Sub(g.since) < goShows })
+	return slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool { return g.runs || !m.lasts(g) })
 }
+
+// lasts reports a go that has run long enough to show.
+func (m Model) lasts(g going) bool { return m.now().Sub(g.since) >= goShows }
 
 // opening is the targets of a project that a go shown opens.
 func (m Model) opening(project revier.ProjectName) []revier.TargetName {

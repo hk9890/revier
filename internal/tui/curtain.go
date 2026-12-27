@@ -349,8 +349,8 @@ func (m curtainModel) problems(room int) []string {
 // inline is text on one line, each run of spaces and newlines one space.
 func inline(text string) string { return strings.Join(strings.Fields(text), " ") }
 
-// runs is the line that says what runs now. It is blank before the first
-// report, so that the block keeps its height.
+// runs is the line that says what runs now. It is blank before the first report
+// of a shutdown, so that the block keeps its height.
 func (m curtainModel) runs() string {
 	if m.state.Line == "" {
 		return ""
