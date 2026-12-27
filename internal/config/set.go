@@ -223,7 +223,8 @@ func deleteKey(lines []string, t table, key string) []string {
 // dropLines removes lines[from:to] - headers, keys and their values - and
 // keeps every comment in them: a comment line as it is, and a comment after a
 // header or inside a value on a line of its own. A stretch left with nothing
-// but blank lines goes whole.
+// but blank lines goes whole, and one at the end of the file leaves the file
+// ending in one newline.
 func dropLines(lines []string, from, to int) []string {
 	var kept []string
 	for j := from; j < to; j++ {
@@ -247,7 +248,20 @@ func dropLines(lines []string, from, to int) []string {
 	if strings.TrimSpace(strings.Join(kept, "")) == "" {
 		kept = nil
 	}
+	if to == len(lines) {
+		return endingInNewline(slices.Concat(lines[:from], kept))
+	}
 	return slices.Concat(lines[:from], kept, lines[to:])
+}
+
+// endingInNewline is a file's lines with one newline after the last that is not
+// blank, so that a table a shell appends starts on a line of its own.
+func endingInNewline(lines []string) []string {
+	end := len(lines)
+	for end > 0 && strings.TrimSpace(lines[end-1]) == "" {
+		end--
+	}
+	return append(lines[:end], "")
 }
 
 // leading is the whitespace a line starts with.

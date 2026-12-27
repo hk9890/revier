@@ -137,10 +137,11 @@ func RemoveMachine(root, host string) error {
 			return nil, nil, fmt.Errorf("%s is not on the list", host)
 		}
 		// From the last, so each drop leaves the lines of the ones before
-		// it where entries found them.
+		// it where entries found them. A drop at the end of the file can take
+		// the blank lines that end the one before it.
 		for i := len(have) - 1; i >= 0; i-- {
 			if have[i].Host == host {
-				lines = dropLines(lines, entries[i].header, entries[i].end)
+				lines = dropLines(lines, entries[i].header, min(entries[i].end, len(lines)))
 			}
 		}
 		return lines, want, nil

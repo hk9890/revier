@@ -195,3 +195,16 @@ func TestAMachineWriteRefusesAnInlineArray(t *testing.T) {
 		t.Errorf("AddMachine = %v, want a refusal to change them by hand", err)
 	}
 }
+
+// Two tables of one host at the end of the file go with the blank lines
+// between them.
+func TestRemoveMachineTakesTheBlankLinesOfTwoTables(t *testing.T) {
+	const machine = "[[machine]]\nhost = \"buildbox\"\n"
+	root := writeConfig(t, "[ui]\ntheme = \"dracula\"\n"+machine+"\n\n"+machine+"\n\n")
+	if err := config.RemoveMachine(root, "buildbox"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := readConfig(t, root), "[ui]\ntheme = \"dracula\"\n"; got != want {
+		t.Errorf("config.toml = %q, want %q", got, want)
+	}
+}
