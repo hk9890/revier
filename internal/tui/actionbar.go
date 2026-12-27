@@ -30,7 +30,7 @@ type barAction struct {
 }
 
 var barActions = []barAction{
-	{label: "new", key: "alt+n", run: Model.openCreate},
+	{label: "new", key: newBarKey, run: Model.openCreate},
 	{label: "machines", key: machinesKey, run: Model.openMachines},
 	{label: "sessions", key: sessionsBarKey, run: Model.openSessions},
 	{label: "config", key: configKey, run: Model.openConfig},

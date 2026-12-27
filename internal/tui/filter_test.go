@@ -35,7 +35,7 @@ func TestTheSurfaceStartsWithTheDefaultFilter(t *testing.T) {
 func TestTheFilterButtonSaysFilterWithNoFilter(t *testing.T) {
 	m, _ := taggedWorld(t, "")
 	q := strings.TrimSpace(strings.Split(query(m), "│")[0])
-	if !strings.HasSuffix(q, " filter") {
+	if !strings.HasSuffix(q, " filter alt+f") {
 		t.Errorf("query line = %q, want it to end in the filter button", q)
 	}
 	for _, name := range []string{"alpha", "beta", "gamma", "delta"} {
@@ -384,8 +384,48 @@ func TestEscLeavesTheFilterAsItWas(t *testing.T) {
 	}
 }
 
+// The config screen and the filter screen list the tag keys in one order: as
+// tags.md writes them, then the others by name. A key that gets its first
+// description moves among those of tags.md, and the cursor stays on it.
+func TestTheTagKeysStandInTheOrderOfTagsMd(t *testing.T) {
+	m, root := taggedWorld(t, "")
+	project := "path = \"/tmp/alpha\"\n\n[tags]\nkind = \"app\"\nlang = \"go\"\ntype = \"work\"\nvisibility = \"public\"\nstage = \"beta\"\nteam = \"core\"\n"
+	if err := os.WriteFile(config.ProjectFile(root, "alpha"), []byte(project), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m = docWritten(t, m, root, "---\nkind:\n  description: What it is.\nlang:\n  description: The language.\ntype:\n  description: Who it is for.\n---\n")
+	m = resize(survey(m), 140, 60)
+	keys := func(m tui.Model) []string {
+		var out []string
+		for _, line := range lines(m)[chromeLines:] {
+			fields := strings.Fields(strings.TrimLeft(line, " ▌▏"))
+			if len(fields) > 0 && slices.Contains([]string{"kind", "lang", "stage", "team", "type", "visibility"}, fields[0]) {
+				out = append(out, fields[0])
+			}
+		}
+		return out
+	}
+	want := []string{"kind", "lang", "type", "stage", "team", "visibility"}
+	filter, _ := press(m, "alt+f")
+	if got := keys(filter); !slices.Equal(got, want) {
+		t.Errorf("keys of the filter screen = %q, want %q:\n%s", got, want, screen(filter))
+	}
+	m, _ = press(step(filter, "esc"), "alt+c")
+	if got := keys(m); !slices.Equal(got, want) {
+		t.Errorf("keys of the config screen = %q, want %q:\n%s", got, want, screen(m))
+	}
+
+	m, _ = press(configOn(t, m, "team"), "enter")
+	m, _ = press(typeInto(m, "Who owns it."), "enter")
+	want = []string{"kind", "lang", "type", "team", "stage", "visibility"}
+	if got := keys(m); !slices.Equal(got, want) || !strings.Contains(cursorOn(m), "Who owns it.") {
+		t.Errorf("keys = %q with the cursor on %q, want %q and the tag described:\n%s", got, cursorOn(m), want, screen(m))
+	}
+}
+
 // The save key applies the filter and writes it as [filter] default, from
-// the choices and from the expression typed.
+// the choices and from the expression typed. The footer says so until the next
+// press, and nothing of a filter that is only applied or was not written.
 func TestTheSaveKeyWritesTheDefaultFilter(t *testing.T) {
 	m, root := taggedWorld(t, "")
 	m = filterScreen(m)
@@ -395,12 +435,34 @@ func TestTheSaveKeyWritesTheDefaultFilter(t *testing.T) {
 	if got := fileText(t, config.File(root)); !strings.Contains(got, "[filter]\ndefault = \"lang=go\"") {
 		t.Errorf("config.toml =\n%s\nwant the default filter", got)
 	}
+	if f := footer(m); strings.TrimSpace(f) != "saved as the default filter" {
+		t.Errorf("footer = %q, want the save said", f)
+	}
 	if listedName(m, "beta") || !listedName(m, "alpha") {
 		t.Errorf("the saved filter is not applied:\n%s", screen(m))
 	}
 	press(typeInto(filterText(m), "lang=rust"), "alt+s")
 	if got := fileText(t, config.File(root)); !strings.Contains(got, "default = \"lang=rust\"") {
 		t.Errorf("config.toml =\n%s\nwant the typed default filter", got)
+	}
+	m, _ = press(filterScreen(m), "alt+s")
+	if got := fileText(t, config.File(root)); !strings.Contains(got, "default = \"\"") {
+		t.Errorf("config.toml =\n%s\nwant no default filter", got)
+	}
+	if f := footer(m); strings.TrimSpace(f) != "saved: no default filter" {
+		t.Errorf("footer = %q, want the save of no filter said", f)
+	}
+	if m, _ = press(m, "down"); strings.Contains(footer(m), "saved") {
+		t.Errorf("footer = %q after the next press, want its keys", footer(m))
+	}
+	if m, _ = press(filterScreen(m), "enter"); strings.Contains(footer(m), "saved") {
+		t.Errorf("footer = %q after Enter, want no save said", footer(m))
+	}
+	if err := os.WriteFile(config.File(root), []byte("[filter\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ = press(filterScreen(m), "alt+s"); strings.Contains(footer(m), "saved") || !strings.Contains(screen(m), "Filter the projects by their tags") {
+		t.Errorf("a save that failed is said to be done, or closes the screen:\n%s", screen(m))
 	}
 }
 
@@ -512,6 +574,89 @@ func TestTheConfigScreenSaysAFilterProblemUnderANarrowRow(t *testing.T) {
 	}
 	if m = typeInto(m, "type=work)"); strings.Contains(screen(m), "expected a tag key") {
 		t.Errorf("the problem is still said once the filter parses:\n%s", screen(m))
+	}
+}
+
+// The filter button shows its key while the query leaves room for it beside the
+// whole filter. A query that needs the room drops the key and is not cut for it.
+func TestTheFilterButtonShowsItsKeyWhereItHasRoom(t *testing.T) {
+	button := func(m tui.Model) string {
+		return strings.TrimRight(strings.Split(query(m), "│")[0], " ")
+	}
+	for _, tc := range []struct {
+		filter, want string
+		size         [2]int
+	}{
+		{"", " filter alt+f", [2]int{140, 40}},
+		{"", " filter alt+f", [2]int{100, 30}},
+		{"", " filter alt+f", [2]int{60, 20}},
+		{"", "❯ filter projects     filter", [2]int{30, 20}},
+		{"type=private", " filter: type=private alt+f", [2]int{140, 40}},
+		{"type=private", " filter: type=…", [2]int{40, 20}},
+	} {
+		m, _ := taggedWorldAt(t, tc.filter, "gamma")
+		m = resize(m, tc.size[0], tc.size[1])
+		if got := button(m); !strings.HasSuffix(got, tc.want) {
+			t.Errorf("under the filter %q at %v: query line = %q, want %q", tc.filter, tc.size, got, tc.want)
+		}
+	}
+	agents, _ := taggedWorld(t, "")
+	if got := button(switched(agents)); !strings.HasSuffix(got, " filter alt+f") {
+		t.Errorf("on the agent list: query line = %q, want the key", got)
+	}
+
+	m, _ := taggedWorld(t, "")
+	m = resize(m, 70, 24)
+	keyed, unkeyed := false, false
+	for typed := "x"; !unkeyed; typed += "x" {
+		m = typeInto(m, "x")
+		line := button(m)
+		if !strings.Contains(line, "❯ "+typed+" ") {
+			t.Fatalf("query line = %q, want the whole query %q", line, typed)
+		}
+		keyed = keyed || strings.HasSuffix(line, " filter alt+f")
+		unkeyed = strings.HasSuffix(line, " filter")
+	}
+	if !keyed {
+		t.Error("the first letter typed takes the key off the button")
+	}
+}
+
+// The footer of a project leaves alt+f to the button where the button shows it
+// with no query typed. It goes by that and not by the query, so no letter typed
+// changes the footer.
+func TestTheFooterNamesTheFilterKeyWhereTheButtonHasNoRoom(t *testing.T) {
+	for filter, onButton := range map[string]bool{"": true, "type=private": true, longFilter: false} {
+		m, _ := taggedWorldAt(t, filter, "gamma")
+		m = resize(m, 175, 40)
+		if got := strings.Contains(query(m), "alt+f"); got != onButton {
+			t.Fatalf("under the filter %q the button shows its key = %v, want %v: %q", filter, got, onButton, query(m))
+		}
+		before := footer(m)
+		if got := strings.Contains(before, "alt+f"); got == onButton {
+			t.Errorf("under the filter %q, footer = %q, want alt+f in it = %v", filter, before, !onButton)
+		}
+	}
+
+	_, c, projects := named(t, strings.Repeat("a", 90))
+	m := typeInto(resize(refreshed(t, c, projects, emptyState(t)), 70, 24), "a")
+	want := footer(m)
+	for range 60 {
+		if m = typeInto(m, "a"); footer(m) != want {
+			t.Fatalf("footer = %q after a letter more, want %q", footer(m), want)
+		}
+	}
+	if q := query(m); strings.Contains(q, "alt+f") {
+		t.Errorf("query line = %q, want no room for the key", q)
+	}
+}
+
+// A click on the key opens the filter screen, as one on the word does.
+func TestAClickOnTheFilterButtonsKeyOpensTheScreen(t *testing.T) {
+	m, _ := taggedWorld(t, "")
+	x, y := cellOf(t, m, "alt+f")
+	if m = clickAt(m, x+len("alt+f")-1, y); !strings.Contains(screen(m), "Filter the projects by their tags") {
+		t.Errorf("a click on the key does not open the screen:\n%s", screen(m))
 	}
 }
 

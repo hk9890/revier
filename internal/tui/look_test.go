@@ -71,6 +71,33 @@ func TestNoProjectsWrapsTheDirectoryAfterItsSlashes(t *testing.T) {
 	}
 }
 
+// With no project of the user's, the list names the key that adds one and the
+// directory to write one in, with the built-in's row over it or none.
+func TestTheEmptyListNamesTheKeyThatAddsAProject(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "cfg")
+	t.Setenv("REVIER_CONFIG_HOME", root)
+	_, _, c, _ := world(t, 1)
+	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
+	for name, m := range map[string]tui.Model{
+		"no row":       refreshed(t, c, nil, emptyState(t)),
+		"the built-in": refreshed(t, c, nil, emptyState(t)).WithAssistant(builtin),
+	} {
+		for _, size := range [][2]int{{140, 40}, {80, 24}, {40, 10}} {
+			m := resize(m, size[0], size[1])
+			read := listColumn(m)
+			for range 10 {
+				m, _ = press(m, "down")
+				read += listColumn(m)
+			}
+			for _, want := range []string{"alt+n adds", "or write", "projects/", "<name>.toml"} {
+				if !strings.Contains(read, want) {
+					t.Errorf("%s at %v, the list does not say %q:\n%s", name, size, want, screen(m))
+				}
+			}
+		}
+	}
+}
+
 // Where to add a project runs past a short terminal's body under the
 // built-in's row: ↓ and the wheel scroll it to its end, and ↑ back to the
 // row.
@@ -116,7 +143,7 @@ func TestANarrowTerminalWrapsToItsWidth(t *testing.T) {
 	_, _, c, projects := world(t, 1)
 	for _, width := range []int{13, 16, 19} {
 		m := resize(refreshed(t, c, nil, emptyState(t)), width, 30)
-		if s := strings.Join(strings.Fields(screen(m)), " "); !strings.Contains(s, "No projects configured. Add one as") {
+		if s := strings.Join(strings.Fields(screen(m)), " "); !strings.Contains(s, "No projects configured. alt+n adds one, or write") {
 			t.Errorf("at %d, the sentence lost words:\n%s", width, screen(m))
 		}
 		fits(t, m, width)

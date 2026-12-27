@@ -84,20 +84,6 @@ type pointing struct {
 	twice bool    // the second click of a double click on it
 }
 
-// followed is the first line in view of a text body that keeps line at on the
-// screen, scrolled from offset by the least that does it. room is the lines
-// the body shows.
-func followed(text string, offset, at, room int) int {
-	offset = min(offset, lastOffset(text, room))
-	switch {
-	case at < offset:
-		return at
-	case at >= offset+room:
-		return at + 1 - room
-	}
-	return offset
-}
-
 // inViewOverMore is the first line in view of a text body whose last line says
 // that more is below (markMore), scrolled from offset by the least that keeps
 // the lines top to at in view and off that mark. Lines more than the body

@@ -541,7 +541,7 @@ func (m Model) noProjects() string {
 	where := config.ContractHome(config.ProjectsDir(m.configRoot)) + "/<name>.toml"
 	// The directory wraps after its slashes, as a path in the pane does: a
 	// break at a hyphen in a directory's name read as two names.
-	lines := []string{say(th.NameDim, "No projects configured. Add one as")}
+	lines := []string{say(th.NameDim, "No projects configured. "+newBarKey+" adds one, or write")}
 	for _, part := range wrapPath(where, m.listWidth()-2) {
 		lines = append(lines, say(th.Path, part))
 	}
@@ -756,7 +756,12 @@ func (m Model) footer() string {
 			keys = append(keys, m.keys.Delete)
 		}
 	}
-	return m.listKeys(append(keys, m.keys.Filter, m.keys.Quit))
+	// The button names its key where it has room. A query typed takes that room
+	// and must not change the footer, so the one with none decides.
+	if !m.filterKeyFits("") {
+		keys = append(keys, m.keys.Filter)
+	}
+	return m.listKeys(append(keys, m.keys.Quit))
 }
 
 // enterDoes is what Enter does on the project's row or on a row of its pane,
