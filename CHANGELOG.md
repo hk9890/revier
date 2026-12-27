@@ -9,14 +9,15 @@ Each section is also the text of its release on the
 ## v0.48.0
 
 This release closes the gaps that a full test of the TUI found. A shutdown closes
-every project also when hc is slow, a failure says why, and the desktop keeps no
-key of a target you deleted.
+every project also when hc is slow, a failure says why, and
+`revier setup install` takes the key of a deleted target off the desktop.
 
 - **Action required: after the upgrade, quit the popup with ctrl+c and open it
   again.** Until then it runs the old release.
 - **Action required where you deleted a target, or cleared its `key`: run
   `revier setup install` once.** It now removes the desktop shortcut that was left
-  over. Before, the key still ran revier and failed, and no other program got it.
+  over. Before, the old key still ran revier, and no other program got it: the key
+  of a deleted target failed, and a key you had cleared still opened its target.
   A shortcut you made yourself stays. While a part of the configuration does not
   load, the install removes none and says which part.
 - **Action required where a target has the same key as the popup: run
@@ -41,14 +42,17 @@ key of a target you deleted.
   shutdown then saved a session of only those.
 - **A session save names the agents that have no conversation id**, in the TUI and
   on the command line. A restore cannot continue their conversation, so you can
-  find them before a reboot. A terminal too small for the pane names no agent: its
+  find them before a reboot. The TUI ends a long list with how many more there are,
+  and `revier session save` names all. A terminal too small for the pane names no agent: its
   footer says that not every conversation was saved.
 - The start dialog names the projects of the session it offers, also on a terminal
   too narrow for the pane.
 - A restore no longer asks first when only a window, such as an editor, is open.
-- While hc does not answer, the plan of a restore says `unknown` for a project it
-  cannot see, and the curtain says that revier surveys what is open. It showed
-  `0 / 0`.
+- While hc does not answer, a long plan of a restore says `unknown` also for a
+  project that it shows on one line. It said that the restore opens the project, also
+  when it ran.
+- At the start of a restore, the curtain says that revier surveys what is open. It
+  showed `0 / 0`.
 - At the end of a restore or a shutdown, the curtain keeps its last picture until it
   closes. An empty black screen could show for a moment.
 - While a close that failed checks what is still open, the TUI says so. It said
@@ -57,7 +61,8 @@ key of a target you deleted.
 **Pause and close**
 
 - The plan of a pause says `ask`, `skip` or `keep` for each agent, and counts the
-  agents it skips. It said `paused` for agents that nobody paused.
+  agents it skips. It said `paused` for agents that nobody paused, and told
+  you to stop an agent yourself that already waited for you.
 - The question before the pause of one agent names the agent: its harness, what it
   is on and its project. Where the line has room, the question before a pause or a
   close shows the whole title.
@@ -92,19 +97,22 @@ key of a target you deleted.
 - The filter button at the end of the query line shows its key, alt+f, where it has
   room. The footer of a project then leaves that key out.
 - With no project configured, the TUI names alt+n, which adds one.
+- The help says that Esc clears the query. It said `clear the filter`, but Esc does
+  not change the tag filter.
 
 **Forms, config and filter screens**
 
 - **A click in the form of a target goes to the field you click.** It did nothing.
 - **alt+s saves a target from every row of its form.** On the row of a panel, Enter
-  opens the panel, and the footer named only Esc, which dropped the target.
+  opens the panel, and the only way out that the footer named was Esc,
+  which dropped the target.
 - On a narrow terminal, the footer of a panel's form shows Enter, which keeps the
-  panel. It showed only Esc, which drops the change.
+  panel. It left that key out and showed Esc, which drops the change.
 - **The TUI refuses a plain key, such as `x` or `enter`, as the trigger key or the
   key of a target.** The desktop would take it from every program. Add ctrl, alt or
   super, or take a function key. A configuration that holds such a key still loads.
-- After you change a key, or delete a target or a project that has one, the TUI
-  names `revier setup install`, which puts the change on the desktop.
+- After you change a key, or delete a target or a project whose key no other project
+  uses, the TUI names `revier setup install`, which puts the change on the desktop.
 - ctrl+v in a form gives up after two seconds when the clipboard does not answer, as
   on GNOME in a plain terminal, and names ctrl+shift+v. It hung in silence.
 - The form of a target is easier to read: its parts have headings, and a blank line
