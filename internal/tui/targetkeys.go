@@ -120,7 +120,7 @@ func rekeyed(sf surface, was, is revier.Target) string {
 func typedDesktopKey(typed string) error {
 	c, err := core.ParseChord(typed)
 	if err == nil && c.TakesPlainKey() {
-		err = fmt.Errorf("%s alone would take the key from every program; add ctrl, alt or super", typed)
+		err = fmt.Errorf("%s needs ctrl, alt or super, else every program loses it", typed)
 	}
 	return err
 }

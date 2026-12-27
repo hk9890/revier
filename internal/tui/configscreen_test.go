@@ -336,7 +336,7 @@ func TestTheTriggerKeyTakesNoPlainKey(t *testing.T) {
 		if written := strings.Contains(fileText(t, config.File(root)), typed); written == refused {
 			t.Errorf("config.toml holds %q: %v, want refused: %v", typed, written, refused)
 		}
-		if said := strings.Contains(footer(m), " "+typed+" alone would take the key from every program; add ctrl, alt or super"); said != refused {
+		if said := strings.Contains(footer(m), " "+typed+" needs ctrl, alt or super, else every program loses it"); said != refused {
 			t.Errorf("footer after %q = %q, want refused: %v", typed, footer(m), refused)
 		}
 		if refused && !strings.Contains(cursorOn(m), "Trigger key   "+typed) {

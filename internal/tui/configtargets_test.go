@@ -979,8 +979,8 @@ func TestATargetsNewKeyIsNoPlainKey(t *testing.T) {
 	for name, open := range targetScreens(t) {
 		m, _ := press(downs(open(), 1), "enter")
 		m = typeInto(clearField(downs(m, 1)), "x")
-		m, _ = press(m, "enter")
-		if f := footer(m); !strings.Contains(f, "x alone would take the key from every program") || !strings.Contains(cursorOn(m), "key           x") {
+		m, _ = press(resize(m, 60, 20), "enter")
+		if f := footer(m); !strings.Contains(f, "x needs ctrl, alt or super, else every program loses it") || !strings.Contains(cursorOn(m), "key           x") {
 			t.Errorf("%s screen: footer = %q, want x refused and the form open:\n%s", name, f, screen(m))
 		}
 	}
