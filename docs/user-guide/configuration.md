@@ -478,7 +478,8 @@ outside   = "tab"
   plain tab. An agent whose `command` uses a [template](#templates) opens no
   tab there, because no project fills it in; the error names the agent.
 - revier refuses a key that another terminal key already holds, or that it
-  cannot read. The other keys still work.
+  cannot read. The other keys still work. `revier setup status` and `revier
+  setup install` give the reason beside the key, and the install then exits 4.
 - `revier setup install` leaves out a key on the same chord as `trigger_key`
   or a target's `key`: the desktop takes that press first.
 

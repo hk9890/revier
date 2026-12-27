@@ -86,6 +86,25 @@ func TestATermKeyADesktopKeyHoldsIsRefusedAlone(t *testing.T) {
 	}
 }
 
+// A key config.toml's rules refuse keeps their reason, also where a desktop
+// key is on its chord, and an install writes the others alone.
+func TestATermKeyConfigRefusesIsLeftOutWithItsReason(t *testing.T) {
+	const why = "it is held by terminal.shell_key already"
+	keys := append(slices.Clone(termKeys), core.TermKey{Chord: "alt+space", Close: true, Refused: why})
+	w := hosttest.NewTermKeyWriter(revier.TermKeyState{ConfigExists: true})
+	c := &core.Core{TermKeys: w}
+	plan, err := c.PlanInstallTermKeys(t.Context(), keys, nil, "alt+space")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row := termRow(t, plan.Report, "alt+space"); row.Status != core.TermKeyRefused || row.Refused != why || row.WhyRefused() != why {
+		t.Errorf("row = %+v, want it refused with the reason of config.toml", row)
+	}
+	if c.ApplyTermKeys(t.Context(), plan); !reflect.DeepEqual(w.State.Bindings, written) {
+		t.Errorf("written %+v, want %+v", w.State.Bindings, written)
+	}
+}
+
 // A refused target's key is no desktop key revier wants, so it refuses no
 // terminal key.
 func TestARefusedTargetsKeyRefusesNoTermKey(t *testing.T) {
@@ -141,7 +160,7 @@ func TestRevierFileIsStaleWhenItHoldsOtherKeys(t *testing.T) {
 	}
 }
 
-// An install writes the keys the desktop does not take, adds the include,
+// An install writes the keys that are not refused, adds the include,
 // and reads the terminal again; a second install writes nothing.
 func TestInstallWritesOnceAndASecondInstallWritesNothing(t *testing.T) {
 	w := hosttest.NewTermKeyWriter(revier.TermKeyState{

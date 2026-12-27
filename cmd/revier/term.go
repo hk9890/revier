@@ -68,12 +68,12 @@ func termIncludeNote(r core.TermKeyReport) string {
 	return fmt.Sprintf("includes revier.conf at line %d, a line of yours", r.IncludeLine)
 }
 
-// termRowNote is why a key is not what it looks like: a desktop key on it,
-// a key that holds only in the windows of the view, or a map of the user's
-// that wins over revier's.
+// termRowNote is why a key is not what it looks like: a rule or a desktop key
+// that refuses it, a key that holds only in the windows of the view, or a map
+// of the user's that wins over revier's.
 func termRowNote(r core.TermKeyReport, row core.TermKeyRow) string {
 	if row.Status == core.TermKeyRefused {
-		return row.Refused + " is on it, and the desktop takes the press first"
+		return row.WhyRefused()
 	}
 	var notes []string
 	if row.ViewOnly {
