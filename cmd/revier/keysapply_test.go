@@ -132,6 +132,9 @@ func TestTakingAKeyRevierAlreadyHoldsDoesNotSayCreated(t *testing.T) {
 	if out := plan(p, "install", false, true); !strings.Contains(out, "command rewritten, start-session-selector switched off") {
 		t.Errorf("stale shortcut:\n%s", out)
 	}
+	if out := plan(p, "install", true, true); !strings.Contains(out, "command would be rewritten, start-session-selector switched off") {
+		t.Errorf("stale shortcut, dry run:\n%s", out)
+	}
 }
 
 // Clearing a GNOME setting is the one action nothing else puts back, so the

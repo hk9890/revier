@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/hk9890/revier/internal/core"
@@ -93,10 +94,13 @@ func displaced(s core.KeyStep, what string, dryRun bool) string {
 }
 
 func wouldBe(verb string, dryRun bool) string {
-	if dryRun {
-		return "would be " + verb
+	if !dryRun {
+		return verb
 	}
-	return verb
+	if done, ok := strings.CutPrefix(verb, "command "); ok {
+		return "command would be " + done
+	}
+	return "would be " + verb
 }
 
 func heldBy(s core.KeyStep) string {

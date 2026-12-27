@@ -155,7 +155,7 @@ func TestASpawnFailureIsThePanelsStartFailureWithHcsReason(t *testing.T) {
 	_, err := (&hc.Host{Socket: sock}).Open(t.Context(), revier.Realization{Name: "home", Panels: []revier.PanelSpec{
 		{Kind: revier.PanelAgent, Command: []string{"sh"}},
 	}})
-	want := `the agent panel's command "sh" did not start: hc terminal.run: cannot start "sh": No such file or directory (os error 2) (spawn_failed)`
+	want := `the agent panel's command did not start: hc terminal.run: cannot start "sh": No such file or directory (os error 2) (spawn_failed): "sh"`
 	if err == nil || err.Error() != want {
 		t.Errorf("Open = %v, want %s", err, want)
 	}
@@ -242,7 +242,7 @@ func TestATerminalWithABadPanelLabelIsNoneOfThePanels(t *testing.T) {
 		_, err := (&hc.Host{Socket: sock}).Open(t.Context(), revier.Realization{Name: "home", Panels: []revier.PanelSpec{
 			{Kind: revier.PanelShell}, {Kind: revier.PanelAgent, Command: []string{"sh"}},
 		}})
-		if err == nil || !strings.Contains(err.Error(), "the agent panel's command \"sh\" exited as soon as it started") {
+		if err == nil || !strings.Contains(err.Error(), "the agent panel's command exited as soon as it started: \"sh\"") {
 			t.Errorf("Open with revier.panel=%s = %v, want the agent panel named as exited", label, err)
 		}
 	}
@@ -294,7 +294,7 @@ func TestAPanelThatExitedAtOnceFailsTheOpen(t *testing.T) {
 	_, err := (&hc.Host{Socket: sock}).Open(t.Context(), revier.Realization{Name: "home", Panels: []revier.PanelSpec{
 		{Kind: revier.PanelShell}, {Kind: revier.PanelAgent, Command: []string{"sh", "-c", "exit 1"}}, {Kind: revier.PanelShell},
 	}})
-	if err == nil || !strings.Contains(err.Error(), `the agent panel's command "sh -c exit 1" exited as soon as it started`) {
+	if err == nil || !strings.Contains(err.Error(), `the agent panel's command exited as soon as it started: "sh -c exit 1"`) {
 		t.Errorf("Open = %v, want the agent panel named as exited", err)
 	}
 	if records := c.records(); len(records) != 0 {

@@ -61,12 +61,12 @@ func TestAFailureSaysWhyInTheFooter(t *testing.T) {
 // project and the whole hint of the logs key stay.
 func TestTheReasonOfAFailureIsCutToTheFooter(t *testing.T) {
 	for width, want := range map[int]string{
-		140: `open failed: shop: hc: open home: the agent panel's command "false" exited as soon as it started (alt+l for details)`,
+		140: `open failed: shop: hc: open home: the agent panel's command exited as soon as it started: "false" (alt+l for details)`,
 		60:  "open failed: shop: hc: open home: the… (alt+l for details)",
 		40:  "open failed: shop… (alt+l for details)",
 	} {
 		m := onTerminal(t, nil, t.TempDir(), width, 20)
-		m.err = fail("open", "shop", errors.New("hc: open home: the agent panel's command \"false\" exited as soon as it started\nmore"))
+		m.err = fail("open", "shop", errors.New("hc: open home: the agent panel's command exited as soon as it started: \"false\"\nmore"))
 		if got := strings.TrimSpace(ansi.Strip(m.footer())); got != want {
 			t.Errorf("at %d: footer = %q, want %q", width, got, want)
 		}
