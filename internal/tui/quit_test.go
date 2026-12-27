@@ -2,12 +2,17 @@ package tui_test
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/session"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/tui"
 )
 
@@ -111,5 +116,174 @@ func TestEscInThePopupHidesWhileASaveRuns(t *testing.T) {
 	m, cmd := press(m, "esc")
 	if cmd == nil || strings.Contains(footer(m), "then quitting") {
 		t.Errorf("command %v, footer = %q; want the hide and no quit", cmd != nil, footer(m))
+	}
+}
+
+// A quit while a clone runs cancels the clone, so the first press of the key
+// says so and the second quits: from the list Enter left, from the agent list,
+// from a screen, a question and the start dialog.
+func TestAQuitWhileACloneRunsIsPressedTwice(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		keys []string
+		quit string
+	}{
+		{"esc on the project list", nil, "esc"},
+		{"esc on the agent list", []string{"alt+ "}, "esc"},
+		{"ctrl+c on the project list", nil, "ctrl+c"},
+		{"ctrl+c on the agent list", []string{"alt+ "}, "ctrl+c"},
+		{"ctrl+c on the help", []string{"alt+h"}, "ctrl+c"},
+		{"ctrl+c on the config screen", []string{"alt+c"}, "ctrl+c"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, m := cloningWorld(t, emptyState(t))
+			for _, k := range tc.keys {
+				m, _ = press(m, k)
+			}
+			m, first := pressQuit(m, tc.quit)
+			want := tc.quit + " again quits and cancels the clone of cloneable"
+			if quits(first) || strings.TrimSpace(footer(m)) != want {
+				t.Fatalf("quits = %v, footer = %q; want %q", quits(first), footer(m), want)
+			}
+			if again := survey(m); strings.TrimSpace(footer(again)) != want {
+				t.Errorf("footer = %q after a survey, want the warning kept", footer(again))
+			}
+			if _, second := pressQuit(m, tc.quit); !quits(second) {
+				t.Error("the second press did not quit")
+			}
+		})
+	}
+}
+
+// pressQuit presses key, which can be ctrl+c.
+func pressQuit(m tui.Model, key string) (tui.Model, tea.Cmd) {
+	if key == "ctrl+c" {
+		return send(m, ctrlC)
+	}
+	return press(m, key)
+}
+
+// Anything the person does between the two presses ends the warning, and the
+// next quit warns again. Esc and ctrl+c are one intent.
+func TestAnotherPressEndsTheWarningOfAQuit(t *testing.T) {
+	_, _, m := cloningWorld(t, emptyState(t))
+	warned, _ := press(m, "esc")
+	if _, cmd := send(warned, ctrlC); !quits(cmd) {
+		t.Error("ctrl+c after the warning of esc did not quit")
+	}
+	for what, between := range map[string]func(tui.Model) tui.Model{
+		"a key":        func(m tui.Model) tui.Model { m, _ = press(m, "down"); return m },
+		"a paste":      func(m tui.Model) tui.Model { m, _ = update(m, tea.PasteMsg{Content: ""}); return m },
+		"a click":      func(m tui.Model) tui.Model { return clickAt(m, 5, 5) },
+		"a wheel turn": func(m tui.Model) tui.Model { return wheel(m, 5, tea.MouseWheelDown) },
+	} {
+		m := between(warned)
+		if strings.Contains(footer(m), "again quits") {
+			t.Errorf("footer = %q after %s, want the warning gone", footer(m), what)
+		}
+		if m, cmd := press(m, "esc"); quits(cmd) || !strings.Contains(footer(m), "esc again quits") {
+			t.Errorf("esc after %s: quits = %v, footer = %q; want the warning again", what, quits(cmd), footer(m))
+		}
+	}
+}
+
+// With no clone to lose one press quits: with none started, once it has ended,
+// also under the warning, and once del cancelled it.
+func TestAQuitWithNoCloneToLoseIsOnePress(t *testing.T) {
+	testenv.NoTools(t)
+	_, _, c, projects := world(t, 2)
+	if _, cmd := press(refreshed(t, c, projects, emptyState(t)), "esc"); !quits(cmd) {
+		t.Error("esc with no clone did not quit")
+	}
+	_, _, m := cloningWorld(t, emptyState(t))
+	cancelled, _ := press(m, "delete")
+	if _, cmd := press(cancelled, "esc"); !quits(cmd) {
+		t.Error("esc while git cleans up did not quit")
+	}
+	m, _ = press(m, "esc")
+	m, _ = m.Cloned(m.Projects()[0], errors.New("boom"))
+	if f := footer(m); strings.Contains(f, "again quits") || !strings.Contains(f, "clone failed") {
+		t.Errorf("footer = %q after the clone failed under the warning, want the failure", f)
+	}
+	if _, cmd := press(m, "esc"); !quits(cmd) {
+		t.Error("esc after the clone ended did not quit")
+	}
+}
+
+// Esc in the popup hides it and the clone goes on; ctrl+c there ends the popup,
+// and warns.
+func TestEscInThePopupHidesWhileACloneRuns(t *testing.T) {
+	_, _, m := cloningWorld(t, emptyState(t))
+	m = m.WithPopup()
+	if m, cmd := press(m, "esc"); cmd == nil || quits(cmd) || strings.Contains(footer(m), "again") {
+		t.Errorf("command %v, footer = %q; want the hide and no warning", cmd != nil, footer(m))
+	}
+	if m, cmd := send(m, ctrlC); quits(cmd) || !strings.Contains(footer(m), "ctrl+c again quits") {
+		t.Errorf("quits = %v, footer = %q; want ctrl+c to warn", quits(cmd), footer(m))
+	}
+}
+
+// The warning says the key, what it does and to what, also where the project's
+// name is longer than the line: the name is what the cut takes. The surface of
+// another machine goes back instead.
+func TestTheWarningOfAQuitKeepsWhatItDoes(t *testing.T) {
+	testenv.NoTools(t)
+	name := "a-project-with-a-name-longer-than-the-line"
+	projects, _ := onDisk(t, []string{name}, map[string]string{name: filepath.Join(t.TempDir(), "gone")}, map[string]string{name: "/srv/git/a.git"})
+	rt := hosttest.NewRuntime("rt")
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 60, 20)
+	m, _ = press(m, "enter")
+	for want, m := range map[string]tui.Model{
+		"esc again quits and cancels the clone of a-project":     m,
+		"esc again goes back and cancels the clone of a-project": m.WithReturn("laptop"),
+	} {
+		m, _ = press(m, "esc")
+		if f := strings.TrimSpace(footer(m)); !strings.HasPrefix(f, want) || !strings.HasSuffix(f, "…") {
+			t.Errorf("footer = %q, want %q and the name cut", f, want)
+		}
+		fits(t, m, 60)
+	}
+}
+
+// ctrl+c on a delete question keeps the project, as any key but y does, and the
+// warning stands where the question stood.
+func TestAQuitOnADeleteQuestionWarnsInItsPlace(t *testing.T) {
+	testenv.NoTools(t)
+	projects, dir := onDisk(t, []string{"other", "cloneable"}, map[string]string{"cloneable": filepath.Join(t.TempDir(), "gone")}, map[string]string{"cloneable": "/srv/git/a.git"})
+	rt := hosttest.NewRuntime("rt")
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 120, 30)
+	m = typeInto(m, "cloneable")
+	m, _ = press(m, "enter")
+	m, _ = press(typeInto(m, "other"), "alt+delete")
+	if !strings.Contains(footer(m), "delete other?") {
+		t.Fatalf("footer = %q, want the question", footer(m))
+	}
+	m, _ = send(m, ctrlC)
+	if !strings.Contains(footer(m), "ctrl+c again quits") {
+		t.Errorf("footer = %q, want the warning", footer(m))
+	}
+	m, _ = press(m, "y")
+	if fileText(t, filepath.Join(dir, "other.toml")) == "" || !listedName(m, "other") {
+		t.Error("y after the warning deleted the project")
+	}
+}
+
+// Not now on the start dialog ends the surface too: the dialog stays up under
+// the warning, and the second press ends it.
+func TestNotNowWhileACloneRunsIsPressedTwice(t *testing.T) {
+	root := emptyState(t)
+	_, _, m := cloningWorld(t, root)
+	s := saved(t, root, "work", 10, homeOf("cloneable"))
+	shutDownAt(t, root, time.Now(), s.ID)
+	m = survey(m)
+	if !strings.Contains(barLine(m), "Welcome back") {
+		t.Fatalf("screen = \n%s\nwant the start dialog", screen(m))
+	}
+	m, cmd := press(m, "esc")
+	if quits(cmd) || !strings.Contains(footer(m), "esc again quits and cancels the clone of cloneable") || !strings.Contains(barLine(m), "Welcome back") {
+		t.Fatalf("quits = %v, screen = \n%s\nwant the dialog under the warning", quits(cmd), screen(m))
+	}
+	if _, cmd := press(m, "esc"); !quits(cmd) {
+		t.Error("the second esc did not quit")
 	}
 }

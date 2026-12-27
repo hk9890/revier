@@ -185,6 +185,7 @@ type Model struct {
 	cloning      revier.ProjectName                // the project a clone runs for, which the footer names until it ends
 	stopClone    context.CancelFunc                // ends the clone that runs; nil once del asked it to end, while git cleans up
 	cloneErrands int                               // errands at the Enter that started the clone; the go after the clone carries it, as a go carries its press's
+	quitWarned   quitWarning                       // the last quit held back because it would cancel the clone
 	life         context.Context                   // ends when the surface does, and the clone that runs with it
 	seen         session.Session                   // what the surface last wrote as what it saw (seen.go)
 	shrink       session.Session                   // a survey that holds less than seen, written when the next survey agrees
@@ -736,7 +737,41 @@ func (m *Model) leave() tea.Cmd {
 	if m.popup {
 		return m.hide(false)
 	}
+	if m.holdsQuit(m.keys.Back) {
+		return nil
+	}
 	return m.quitOnceDone()
+}
+
+// quitWarning is a press of a key that would have quit, held back: the key, and
+// Model.acts at the press.
+type quitWarning struct {
+	key  string
+	acts int
+}
+
+// holdsQuit holds back a press of quit while a clone runs, which the end of the
+// surface would cancel, and warns in the footer in place of a question that
+// stood there. The next press quits, by either key that does.
+func (m *Model) holdsQuit(quit key.Binding) bool {
+	w := m.quitWarned
+	if m.stopClone == nil || w.key != "" && m.acts == w.acts+1 {
+		return false
+	}
+	m.quitWarned = quitWarning{key: quit.Help().Key, acts: m.acts}
+	m.confirm, m.ctarget = "", ""
+	m.sel, m.press = selection{}, nil
+	return true
+}
+
+// quitWarningLine is the warning of holdsQuit, until the next act or the end of
+// the clone, and "" without one. The name is last, as the cut takes the end.
+func (m Model) quitWarningLine() string {
+	w := m.quitWarned
+	if m.stopClone == nil || w.key == "" || m.acts != w.acts {
+		return ""
+	}
+	return w.key + " again " + m.keys.quits() + " and cancels the clone of " + string(m.cloning)
 }
 
 // ending reports a pause or a save that runs, which the surface's end would cut
@@ -1475,6 +1510,9 @@ func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
 	}
 	if m.walking() {
 		return m.lockedKey(msg)
+	}
+	if key.Matches(msg, m.keys.Quit) && !m.quits && m.holdsQuit(m.keys.Quit) {
+		return m, nil
 	}
 	switch {
 	case m.ending() && key.Matches(msg, m.keys.Quit):

@@ -198,6 +198,11 @@ func (startFresh) apply(m *Model) tea.Cmd {
 type notNow struct{}
 
 func (notNow) apply(m *Model) tea.Cmd {
+	// Held back, the dialog stays: on the list an Enter pressed again would open
+	// a project.
+	if !m.popup && m.holdsQuit(m.keys.Back) {
+		return nil
+	}
 	slog.Info("start dialog: not now", m.resume.said()...)
 	if r := m.resume; r.unclean {
 		app.SetUncleanAside(m.core, r.at, r.session.ID)

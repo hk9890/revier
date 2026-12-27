@@ -150,8 +150,8 @@ func TestTheEndOfTheSurfaceEndsTheClone(t *testing.T) {
 		os.Exit(0)
 	}
 	for how, end := range map[string]func(p *os.Process, keys *os.File) error{
-		"ctrl+c": func(_ *os.Process, keys *os.File) error {
-			_, err := keys.WriteString("\x03")
+		"ctrl+c, and ctrl+c again on the warning": func(_ *os.Process, keys *os.File) error {
+			_, err := keys.WriteString("\x03\x03")
 			return err
 		},
 		"a closed terminal": func(p *os.Process, _ *os.File) error { return p.Signal(syscall.SIGHUP) },

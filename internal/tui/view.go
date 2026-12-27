@@ -574,10 +574,10 @@ func (m Model) quitLine() string {
 	return m.theme.Meta.Render(" " + ellipsis(what+", then "+then+"; ctrl+c "+m.keys.quits()+" now", m.help.Width()-1))
 }
 
-// footerPrompt is the footer's line while a walk runs, a quit waits, a
-// question waits for its answer, or a close waits for its survey: the first two
-// say how to stop, so no error hides them. The last gives way to an error or a
-// note that came since its press.
+// footerPrompt is the footer's line while a walk runs, a quit waits or is held
+// back, a question waits for its answer, or a close waits for its survey: the
+// first three say how to stop, so no error hides them. The last gives way to an
+// error or a note that came since its press.
 func (m Model) footerPrompt() (string, bool) {
 	switch {
 	case m.sessions.restoring != "":
@@ -586,6 +586,8 @@ func (m Model) footerPrompt() (string, bool) {
 		return m.theme.Meta.Render(" " + m.shut.walk.line("", m.keys.quits(), m.help.Width()-1)), true
 	case m.quits:
 		return m.quitLine(), true
+	case m.quitWarningLine() != "":
+		return m.theme.Attention.Render(" " + ellipsis(m.quitWarningLine(), m.help.Width()-1)), true
 	case m.confirm != "":
 		return m.deletePrompt(), true
 	}
