@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -76,12 +75,10 @@ func TestACurtainKeepsItsPictureWhenTheSocketEnds(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(client.Close)
-	life, end := context.WithCancel(context.Background())
-	t.Cleanup(end)
 	var out lockedBuffer
 	ended := make(chan error, 1)
 	go func() {
-		ended <- runCurtain(client, true, tea.WithContext(life), tea.WithInput(nil), tea.WithOutput(&out), tea.WithWindowSize(100, 30))
+		ended <- runCurtain(client, true, tea.WithContext(t.Context()), tea.WithInput(nil), tea.WithOutput(&out), tea.WithWindowSize(100, 30))
 	}()
 	server.Send(curtain.State{Mode: "restore", End: &curtain.End{OK: true, Title: "Restore done"}})
 	testenv.Eventually(t, "the end of the restore on the curtain", func() bool { return strings.Contains(out.String(), "Restore done") })

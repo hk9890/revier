@@ -110,7 +110,8 @@ func popupBorder() string {
 //
 // A line of one pixel in the colour border marks where the popup ends over a
 // dark window. A kitty before 0.44 does not know the option that draws it for a
-// single window, logs that, and opens the popup without the line.
+// single window, logs that, and opens the popup without the line; one before
+// 0.51.1 can leave the line out.
 //
 // listenOn is the control socket of this kitty, a file only the user can
 // reach, in place of the one `listen_on` in kitty.conf names, and remote
