@@ -633,6 +633,7 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 		marked(int(configRows)+i, keyCell(keyLabel(t.Key), keys), names[i], marks[i], notes[i], noteStyles[i], true)
 		if tat == i {
 			tform()
+			b.WriteString("\n")
 		}
 	}
 	row(cs.addTargetRow(sf), keyCell("+", keys), add, addNote, true)

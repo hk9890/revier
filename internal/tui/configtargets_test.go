@@ -799,3 +799,53 @@ func TestTheNotesOfTheTargetsStandInOneColumn(t *testing.T) {
 		}
 	}
 }
+
+// targetScreens opens each of the two screens with a target form, over the same
+// shared targets, with the cursor on the first one.
+func targetScreens(t *testing.T) map[string]func() tui.Model {
+	t.Helper()
+	return map[string]func() tui.Model{
+		"config": func() tui.Model {
+			m, _ := targetsSurface(t)
+			return onTargetRow(m, 0)
+		},
+		"project": func() tui.Model {
+			m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+			m, _ = press(m, "alt+e")
+			return downs(m, 3)
+		},
+	}
+}
+
+// The names of a form's sections stand out from the labels of its fields, in
+// the colour of the screen's headings.
+func TestTheSectionsOfATargetFormAreHeadings(t *testing.T) {
+	inColour(t)
+	th := theme.Default()
+	for name, open := range targetScreens(t) {
+		m, _ := press(open(), "enter")
+		if !strings.Contains(drawn(m), th.Heading.Render("Targets")) {
+			t.Fatalf("%s screen: the Targets heading is not in the heading's style", name)
+		}
+		for _, section := range []string{"runtime", "window", "command"} {
+			if !strings.Contains(drawn(m), th.Heading.Render(section)) {
+				t.Errorf("%s screen: the section %s is not in the style of the headings:\n%s", name, section, drawn(m))
+			}
+		}
+	}
+}
+
+// One blank line stands between a form and the row after it. A form that ends the
+// section has the blank line of the next heading.
+func TestABlankLineEndsATargetForm(t *testing.T) {
+	for name, open := range targetScreens(t) {
+		for row, next := range []string{"editor", "agent in home", "add a target", "Tags"} {
+			m, _ := press(downs(open(), row), "enter")
+			all := lines(m)
+			last := slices.IndexFunc(all, func(l string) bool { return strings.Contains(l, "timeout") })
+			if last < 0 || len(all) < last+3 || all[last+1] != "" || !strings.Contains(all[last+2], next) {
+				t.Errorf("%s screen, form of row %d: want one blank line, then %q:\n%s", name, row, next, screen(m))
+			}
+		}
+	}
+}

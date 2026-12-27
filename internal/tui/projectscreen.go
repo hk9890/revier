@@ -722,6 +722,7 @@ func (ps *projectScreen) screen(sf surface) (text string, top, at int) {
 		marked(base+i, keyCell(keyLabel(pt.Target.Key), keys), names[i], marks[i], targetNotes[i], noteStyles[i], true)
 		if ps.tform.open && ps.formAt == i {
 			form()
+			b.WriteString("\n")
 		}
 	}
 	row(ps.addTargetRow(), keyCell("+", keys), add, addNote, true)

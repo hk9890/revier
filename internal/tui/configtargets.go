@@ -837,7 +837,7 @@ func (f targetForm) lines(th theme.Theme, w int) ([]string, int) {
 	at := 0
 	for r, row := range f.rows() {
 		if row.section != "" {
-			out = append(out, th.Path.Render("  ")+th.NameDim.Render(row.section))
+			out = append(out, th.Path.Render("  ")+th.Heading.Render(row.section))
 		}
 		sel := r == f.cursor
 		if sel {

@@ -36,7 +36,7 @@ type Theme struct {
 	Spinner []string
 
 	Header      lipgloss.Style // the name a dialog gives itself, the session the start dialog's pane offers, and the label of the setting the cursor is on
-	Heading     lipgloss.Style // a section title in the detail pane
+	Heading     lipgloss.Style // a section title in the detail pane and on a screen, and the name over the fields of a target form's runtime, window or command
 	Count       lipgloss.Style // a count that says nothing is wrong (a zero, an agent count's digits beside its state's glyph), and the quiet marks: a target's kind and its tree, the target a tab opens inside after its name on the project and config screens, a checkout's folder, how long ago an agent spoke, what a session holds on its row, and the box of a tag value not chosen on the filter screen
 	Match       lipgloss.Style // the letters of a name the filter matched
 	Accent      lipgloss.Style // the filter mark, the text cursor, the tag expression on the filter button and on the filter screen, the icon of the project revier builds in, the done part of the curtain's progress bar, and what the filter screen chooses: a chosen value's box and a key's choice
