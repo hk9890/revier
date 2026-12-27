@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"slices"
@@ -48,6 +49,8 @@ func note(s core.KeyStep, dryRun, force bool) string {
 		return "ok"
 	case core.KeyAbsent:
 		return "not installed"
+	case core.KeyKeep:
+		return "kept: " + s.Kept + " did not load whole and may want it; run `revier doctor`"
 	}
 	if !acts(s, force) {
 		return "skipped: " + heldBy(s) + " holds it"
@@ -113,12 +116,15 @@ func printPlan(w io.Writer, plan core.KeyPlan, sub string, dryRun, force bool) {
 }
 
 func printSummary(w io.Writer, plan core.KeyPlan, sub string, dryRun, force bool) {
-	total := len(plan.Steps)
-
 	// A dry run has nothing done, so it counts what it said it would do.
-	// Counting only Done would report every dry run as nothing installed.
-	settled := 0
+	// Counting only Done would report every dry run as nothing installed. A
+	// shortcut that no target wants is no key to install.
+	total, settled := 0, 0
 	for _, s := range plan.Steps {
+		if s.Action == core.KeyRemove || s.Action == core.KeyKeep {
+			continue
+		}
+		total++
 		switch {
 		case s.Action == core.KeyOK, s.Done:
 			settled++
@@ -192,10 +198,11 @@ func plural(n int, one, many string) string {
 	return many
 }
 
-// bindingName is what the desktop's settings window will show for the key.
+// bindingName is what the desktop's settings window shows for the key: for one
+// that no target wants, the name it was given.
 func bindingName(s core.KeyStep) string {
 	if s.Target == "" {
-		return "revier"
+		return cmp.Or(s.HeldBy, "revier")
 	}
 	return "revier: " + s.Target
 }

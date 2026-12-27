@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 )
 
@@ -127,11 +128,14 @@ func (p partResults) print(w io.Writer, part string) {
 // carries it out.
 func (r setupRun) applyKeys(ctx context.Context) (core.KeyPlan, error) {
 	a := r.a
-	planFor := a.core.PlanInstallKeys
+	var plan core.KeyPlan
+	var err error
 	if r.sub == "uninstall" {
-		planFor = a.core.PlanUninstallKeys
+		plan, err = a.core.PlanUninstallKeys(ctx, a.projects, r.trigger)
+	} else {
+		sharedWhole := len(config.Usable(a.cfg.Targets)) == len(a.cfg.Targets)
+		plan, err = a.core.PlanInstallKeys(ctx, a.projects, r.trigger, sharedWhole)
 	}
-	plan, err := planFor(ctx, a.projects, r.trigger)
 	if err != nil || r.dryRun {
 		return plan, err
 	}

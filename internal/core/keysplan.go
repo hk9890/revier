@@ -37,8 +37,12 @@ const (
 	// KeyClear: a desktop default holds the chord. Needs force, and changes a
 	// setting of the desktop rather than another program's shortcut.
 	KeyClear KeyAction = "clear"
-	// KeyRemove: uninstalling, and revier's own shortcut is there.
+	// KeyRemove: revier's own shortcut is there, and an uninstall gives its
+	// chord back or an install finds that no target wants it any more.
 	KeyRemove KeyAction = "remove"
+	// KeyKeep: installing, and no target that loaded wants revier's own
+	// shortcut, but part of the configuration did not load and may want it.
+	KeyKeep KeyAction = "keep"
 	// KeyAbsent: uninstalling, and there is nothing of revier's to remove.
 	KeyAbsent KeyAction = "absent"
 )
@@ -47,7 +51,7 @@ const (
 func (a KeyAction) Blocked() bool { return a == KeyTakeOver || a == KeyClear }
 
 // Writes reports whether the action changes anything.
-func (a KeyAction) Writes() bool { return a != KeyOK && a != KeyAbsent }
+func (a KeyAction) Writes() bool { return a != KeyOK && a != KeyAbsent && a != KeyKeep }
 
 // KeyStep is one chord and what is to be done with it.
 type KeyStep struct {
@@ -67,9 +71,11 @@ type KeyStep struct {
 	// Evict is what has to stop firing first: somebody else's shortcut on the
 	// chord, or a desktop default on it. Empty when the chord is free.
 	Evict []revier.Binding `json:"-"`
-	// Drop is revier's own shortcut, to be deleted. Only an uninstall fills
-	// it: revier removes what it wrote and never what it did not.
+	// Drop is revier's own shortcut, to be deleted: revier removes what it
+	// wrote and never what it did not.
 	Drop []revier.Binding `json:"-"`
+	// Kept is what did not load, on a KeyKeep step alone.
+	Kept string `json:"kept,omitempty"`
 
 	// HeldBy names what is in the way, for the line the command prints.
 	HeldBy string `json:"held_by,omitempty"`
@@ -129,7 +135,10 @@ func bindingLabel(target string) string { return "revier: " + target }
 // spelling of a disagreement is a guess. `revier setup status` reports the same
 // disagreement and carries on; that is the difference between a report and a
 // change.
-func (c *Core) PlanInstallKeys(ctx context.Context, projects []Project, trigger Chord) (KeyPlan, error) {
+//
+// sharedWhole says that no shared target of config.toml was refused: a refused
+// one reaches no project, so its key is in none of them.
+func (c *Core) PlanInstallKeys(ctx context.Context, projects []Project, trigger Chord, sharedWhole bool) (KeyPlan, error) {
 	report, bindings, err := c.keyState(ctx, projects, trigger)
 	if err != nil {
 		return KeyPlan{}, err
@@ -144,7 +153,54 @@ func (c *Core) PlanInstallKeys(ctx context.Context, projects []Project, trigger 
 		plan.Steps = append(plan.Steps, installStep(row, held[row.Chord]))
 	}
 	entryPerStep(plan.Steps, bindings)
+	plan.Steps = append(plan.Steps, unwantedSteps(plan.Steps, bindings, notLoaded(projects, sharedWhole))...)
 	return plan, nil
+}
+
+// unwantedSteps removes each shortcut an earlier install wrote on a chord that
+// no install step is for, unless one of them moves its entry. Where broken names
+// what did not load, the shortcut can be the one of a key in there, and stays.
+//
+// It is stricter than owned: an entry a user made, or one of revier's that they
+// gave another command, is theirs, though it can hold a chord revier may rewrite.
+func unwantedSteps(install []KeyStep, bindings []revier.Binding, broken string) []KeyStep {
+	wanted, written := map[Chord]bool{}, map[string]bool{}
+	for _, s := range install {
+		wanted[s.Chord], written[s.Write.ID] = true, true
+	}
+	var out []KeyStep
+	for _, b := range bindings {
+		ch := storedChord(b)
+		installed := b.Source == revier.BindingCustom && strings.HasPrefix(b.ID, bindingIDPrefix) && ownedCommand(b.Command)
+		if !installed || ch == "" || wanted[ch] || written[b.ID] {
+			continue
+		}
+		step := KeyStep{Chord: ch, HeldBy: b.Label, Action: KeyRemove, Drop: []revier.Binding{b}}
+		if broken != "" {
+			step.Action, step.Drop, step.Kept = KeyKeep, nil, broken
+		}
+		out = append(out, step)
+	}
+	return out
+}
+
+// notLoaded names the first part of the configuration whose keys are not known,
+// empty where all of it loaded.
+func notLoaded(projects []Project, sharedWhole bool) string {
+	if !sharedWhole {
+		return "config.toml"
+	}
+	for _, p := range projects {
+		if p.Invalid != nil {
+			return "project " + string(p.Name)
+		}
+		for i := range p.Targets {
+			if p.TargetErr(i) != nil {
+				return "project " + string(p.Name)
+			}
+		}
+	}
+	return ""
 }
 
 // entryPerStep gives every step that creates a shortcut an entry no other step

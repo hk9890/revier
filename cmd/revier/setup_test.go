@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -464,5 +465,23 @@ func TestSetupUninstallNeedsNoTriggerKey(t *testing.T) {
 	}
 	if out, err := runSetup(t, a, "uninstall"); err != nil || len(w.Bindings) != 0 {
 		t.Errorf("err = %v, bindings = %+v, want revier's own gone:\n%s", err, w.Bindings, out)
+	}
+}
+
+// A shared target that config.toml's rules refuse is in no project, so its key
+// can be the one of a shortcut that no target seems to want.
+func TestSetupInstallKeepsTheShortcutOfARefusedSharedTarget(t *testing.T) {
+	const target = "[[target]]\nname = \"%s\"\nkey = \"f9\"\n[target.window]\nlaunch = [\"notes\"]\n[target.window.match]\nclass = \"^notes$\"\n"
+	for name, held := range map[string]int{"notes": 0, "": 1} {
+		a, w := keysApp(t, hosttest.Custom("F9", `sh -lc "revier go notes --picker"`, "revier-notes"))
+		cfg, _ := termApp(t, fmt.Sprintf(target, name), "")
+		a.cfg = cfg.cfg
+		out, err := runSetup(t, a, "install")
+		if err != nil {
+			t.Fatalf("install: %v\n%s", err, out)
+		}
+		if len(w.Held("F9")) != held || strings.Contains(out, "kept: config.toml") != (held == 1) {
+			t.Errorf("shared target %q: bindings = %+v, want %d on f9:\n%s", name, w.Bindings, held, out)
+		}
 	}
 }
