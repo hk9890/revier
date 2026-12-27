@@ -146,6 +146,7 @@ type Model struct {
 	keys         keyMap
 	help         help.Model
 	detail       viewport.Model
+	detailRead   bool                              // the wheel scrolled the project pane: it stays where the user put it until the next key, or a click that moves its cursor
 	detailMore   bool                              // the project pane holds more below than it shows, and its last line says so
 	bodyUnder    string                            // the text under the rows (shape.under), with the blank line over it; "" for none
 	bodyMore     bool                              // the text the reader scrolls in the rows' place holds more below than the body shows, and its last line says so
@@ -1114,7 +1115,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	mm.syncBody()
 	// The mirror is asked for once the pane is drawn: beside the project list
 	// the pane chooses the agent as it is drawn (chooseAgent), and only a
-	// drawn pane says whether it has a row for the mirror.
+	// drawn pane says whether it has room for the mirror.
 	var read tea.Cmd
 	if key, a, ok := mm.mirroring(); ok {
 		read = mm.mirror.ask(mm.core, key, a, msg, mm.mirrorEvery())
@@ -1562,6 +1563,8 @@ func (m *Model) acted() {
 // keyIn is a press or a paste, which a drag in progress holds back.
 func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
 	m.copied, m.said, m.closeNote = 0, "", heldNote{}
+	away := m.rowAway()
+	m.detailRead = false
 	// The logs key opens the logs on what the footer shows, and hides it there.
 	if !key.Matches(msg, m.keys.Logs) {
 		m.hush()
@@ -1583,6 +1586,8 @@ func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
 		return m, nil
 	case m.sel.active:
 		return m.selectingKey(msg)
+	case away && key.Matches(msg, m.keys.Enter, m.keys.Close):
+		return m, nil
 	}
 	return m.key(msg)
 }

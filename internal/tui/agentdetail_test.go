@@ -69,7 +69,7 @@ func unsaidWorld(t *testing.T, width, height int, agents ...shownAgent) (tui.Mod
 // soonest, and a working one only when none is at rest.
 func TestTheAgentWhoseCacheGoesColdFirstIsMirrored(t *testing.T) {
 	now := time.Now()
-	m, _, _ := shownWorld(t, 140, 30,
+	m, _, _ := shownWorld(t, 140, 40,
 		shownAgent{status: revier.StatusBlocked, cache: now.Add(50 * time.Minute), screen: "merge now or wait?"},
 		shownAgent{status: revier.StatusWorking, screen: "still at it"},
 		shownAgent{status: revier.StatusIdle, cache: now.Add(10 * time.Minute), screen: "resting now"})
@@ -360,8 +360,8 @@ func TestTheWheelOverTheProjectPaneScrollsTheMirror(t *testing.T) {
 	m, _, _ := shownWorld(t, 140, 30, shownAgent{status: revier.StatusIdle, screen: strings.Join(numbered("row", 80), "\n")})
 	m = wheel(m, paneBorder(t, m)+4, tea.MouseWheelUp)
 	body := pane(m)
-	if strings.Contains(body, "row 79") || !strings.Contains(body, "row 76") {
-		t.Errorf("pane is not scrolled up by a notch:\n%s", body)
+	if strings.Contains(body, "row 76") || !strings.HasSuffix(body, "row 75\n↓ more") {
+		t.Errorf("pane is not scrolled up by a notch, with more marked in its last line:\n%s", body)
 	}
 	if !strings.HasPrefix(body, "Project  duo") {
 		t.Errorf("the wheel moved the facts above the mirror:\n%s", body)
@@ -396,8 +396,18 @@ func TestTheWheelOverTheFactsBesideTheMirrorScrollsThePane(t *testing.T) {
 		agents[i] = shownAgent{status: revier.StatusWorking, screen: "at work"}
 	}
 	agents[0] = shownAgent{status: revier.StatusIdle, screen: strings.Join(numbered("row", 60), "\n")}
-	m, _, _ := shownWorld(t, 300, 12, agents...)
+	m, _, _ := shownWorld(t, 300, 14, agents...)
 	border := paneBorder(t, m)
+
+	// The pane's last line says more is below the facts: the mirror ends over
+	// it, and hides nothing under it.
+	if body := pane(m); !strings.HasSuffix(body, "row 59\n↓ more") {
+		t.Errorf("the pane's mark hides the end of the mirror:\n%s", body)
+	}
+	up := wheel(m, border+120, tea.MouseWheelUp)
+	if body := pane(up); !strings.HasSuffix(body, "↓ more\n↓ more") || !strings.Contains(body, "row 55") || strings.Contains(body, "row 56") {
+		t.Errorf("the mirror scrolled up beside facts with more below has no mark of its own:\n%s", body)
+	}
 
 	next, _ := m.Update(tea.MouseWheelMsg{X: border + 4, Y: 8, Button: tea.MouseWheelDown})
 	m = next.(tui.Model)
@@ -406,28 +416,57 @@ func TestTheWheelOverTheFactsBesideTheMirrorScrollsThePane(t *testing.T) {
 	}
 
 	m = wheel(m, border+120, tea.MouseWheelUp)
-	if body := pane(m); strings.Contains(body, "row 59") || !strings.Contains(body, "row 56") {
+	if body := pane(m); strings.Contains(body, "row 56") || !strings.Contains(body, "row 55") {
 		t.Errorf("the wheel over the mirror did not scroll it by a notch:\n%s", body)
 	}
 }
 
-// A pane with no row left under the facts shows no heading with nothing
-// under it.
-func TestAShortPaneShowsNoHeadingWithoutTheMirror(t *testing.T) {
-	shown := 0
-	for height := 8; height <= 30; height++ {
-		m, _, _ := shownWorld(t, 140, height, shownAgent{status: revier.StatusIdle, screen: "the only line"})
-		body := pane(m)
-		if !strings.Contains(body, "Screen") {
-			continue
+// The last rows of an agent's terminal are its input box: a pane with fewer
+// than 8 rows left under the facts leaves the mirror out, heading and reads
+// too, and the wheel over it moves no mirror. One row more brings it back.
+func TestAPaneWithFewerThanEightRowsLeftLeavesTheMirrorOut(t *testing.T) {
+	agent := shownAgent{status: revier.StatusIdle, screen: strings.Join(numbered("row", 80), "\n")}
+	m, _, _ := shownWorld(t, 140, 8, agent)
+	least := 0
+	for height := 8; height <= 40 && least == 0; height++ {
+		m = resize(m, 140, height).Mirrored()
+		rows, heading := mirrorRows(m)
+		if heading {
+			least = height
 		}
-		shown++
-		if !strings.Contains(body, "the only line") {
-			t.Errorf("pane at %d rows has the mirror's heading and no mirror:\n%s", height, body)
+		if heading && rows != 8 || !heading && rows != 0 {
+			t.Fatalf("pane at %d rows shows %d rows of the agent's screen, heading %v; want none, or 8 under a heading:\n%s", height, rows, heading, pane(m))
 		}
 	}
-	if shown == 0 {
-		t.Error("no height showed the mirror")
+	if least == 0 {
+		t.Fatal("no height showed the mirror")
+	}
+
+	m = resize(m, 140, least-1)
+	if rows, heading := mirrorRows(m); rows != 0 || heading {
+		t.Fatalf("a pane that lost its eighth row keeps the mirror:\n%s", pane(m))
+	}
+	asked := m.MirrorAsked()
+	m = wheel(m, paneBorder(t, m)+4, tea.MouseWheelUp).MirrorTicked()
+	if got := m.MirrorAsked(); got != asked {
+		t.Errorf("reads asked for = %d with the mirror left out, want %d", got, asked)
+	}
+	m = resize(m, 140, least)
+	if rows, _ := mirrorRows(m); rows != 8 || !strings.Contains(pane(m), "row 79") {
+		t.Errorf("the pane with its eighth row back shows %d rows, want the last 8, none scrolled:\n%s", rows, pane(m))
+	}
+}
+
+// The wheel scrolls a pane that has the mirror left out for facts it does not
+// hold whole.
+func TestTheWheelScrollsAPaneWithTheMirrorLeftOut(t *testing.T) {
+	m, _, _ := shownWorld(t, 140, 14, shownAgent{status: revier.StatusIdle, screen: strings.Join(numbered("row", 80), "\n")})
+	if _, heading := mirrorRows(m); heading || !strings.HasPrefix(pane(m), "Project  duo") {
+		t.Fatalf("pane = %q, want its top and no mirror", pane(m))
+	}
+	m = wheel(m, paneBorder(t, m)+4, tea.MouseWheelDown)
+	if body := pane(m); strings.HasPrefix(body, "Project  duo") {
+		t.Errorf("the wheel did not scroll the pane:\n%s", body)
 	}
 }
 
@@ -454,7 +493,7 @@ func TestNothingIsReadWithoutAPaneToShowIt(t *testing.T) {
 }
 
 // crowd is n agents at rest: more rows than a short pane holds, so it has
-// none left for the mirror.
+// no room left for the mirror.
 func crowd(n int) []shownAgent {
 	agents := make([]shownAgent, n)
 	for i := range agents {
@@ -463,31 +502,31 @@ func crowd(n int) []shownAgent {
 	return agents
 }
 
-// Nothing is read for a pane with no row left for the mirror either, however
-// often the timer fires. The read is sent once the pane has a row for it.
-func TestNothingIsReadForAPaneWithNoRowForTheMirror(t *testing.T) {
+// Nothing is read for a pane with no room left for the mirror either, however
+// often the timer fires. The read is sent once the pane has room for it.
+func TestNothingIsReadForAPaneWithNoRoomForTheMirror(t *testing.T) {
 	m, rt, _ := shownWorld(t, 140, 22, crowd(16)...)
 	if body := pane(m); strings.Contains(body, "Screen") {
-		t.Fatalf("the pane has a row for the mirror:\n%s", body)
+		t.Fatalf("the pane has room for the mirror:\n%s", body)
 	}
 	m = m.MirrorTicked().MirrorTicked()
 	if n := len(rt.ScreenReads); n != 0 || m.MirrorAsked() != 0 {
-		t.Errorf("the panel was read %d times and asked for %d times with no row for the mirror, want neither", n, m.MirrorAsked())
+		t.Errorf("the panel was read %d times and asked for %d times with no room for the mirror, want neither", n, m.MirrorAsked())
 	}
 	m = resize(m, 140, 60)
 	if got := m.MirrorAsked(); got != 1 {
-		t.Errorf("reads asked for = %d once the pane has a row for the mirror, want 1", got)
+		t.Errorf("reads asked for = %d once the pane has room for the mirror, want 1", got)
 	}
 }
 
-// A pane scrolled while it had no row for the mirror stands at its top once
+// A pane scrolled while it had no room for the mirror stands at its top once
 // it fits: the wheel over a mirror scrolls the mirror, so nothing else would
 // bring the facts back.
 func TestAPaneThatFitsAgainStandsAtItsTop(t *testing.T) {
 	m, _, _ := shownWorld(t, 140, 22, crowd(16)...)
 	m = wheel(m, paneBorder(t, m)+4, tea.MouseWheelDown)
 	if body := pane(m); strings.HasPrefix(body, "Project  duo") {
-		t.Fatalf("the wheel did not scroll a pane with no row for the mirror:\n%s", body)
+		t.Fatalf("the wheel did not scroll a pane with no room for the mirror:\n%s", body)
 	}
 	m = resize(m, 140, 60)
 	if body := pane(m); !strings.HasPrefix(body, "Project  duo") || !strings.Contains(body, "Screen") {

@@ -335,6 +335,13 @@ func pane(m tui.Model) string {
 	return strings.Join(out, "\n")
 }
 
+// mirrorRows is the rows of a numbered screen the pane shows, and whether it
+// has the mirror's heading.
+func mirrorRows(m tui.Model) (rows int, heading bool) {
+	body := pane(m)
+	return strings.Count(body, "row "), strings.Contains(body, "Screen ─")
+}
+
 // send is one key as bubbletea's input reader delivers it.
 func send(m tui.Model, msg tea.KeyPressMsg) (tui.Model, tea.Cmd) {
 	next, cmd := m.Update(msg)

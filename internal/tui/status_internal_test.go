@@ -128,10 +128,13 @@ func TestStatusFitColoursByLevel(t *testing.T) {
 			t.Errorf("fit = %q, want it to hold %q", fresh, want)
 		}
 	}
+	if want := th.Help.Render(segmentSeparator); !strings.Contains(fresh, want) {
+		t.Errorf("fit = %q, want its separator %q as faint as a key hint", fresh, want)
+	}
 	stale := statusResult{segments: segs, stale: true}.fit(th, 100)
-	for _, s := range segs {
-		if !strings.Contains(stale, th.Stale.Render(s.Text)) {
-			t.Errorf("stale fit = %q, want %q drawn stale", stale, s.Text)
+	for _, text := range append(texts(segs), segmentSeparator) {
+		if !strings.Contains(stale, th.Stale.Render(text)) {
+			t.Errorf("stale fit = %q, want %q drawn stale", stale, text)
 		}
 	}
 }
@@ -259,6 +262,101 @@ func TestStatusStandsInThePane(t *testing.T) {
 	}
 	if !strings.Contains(content[section:], "3 open PRs\nCI green\n") {
 		t.Errorf("Info section = %q, want one segment to a line", content[section:])
+	}
+}
+
+// lineSurface is a surface w columns wide on the one project name, whose
+// project-line command answered segs.
+func lineSurface(t *testing.T, name revier.ProjectName, w int, segs ...statusrun.Segment) Model {
+	t.Helper()
+	projects := hosttest.Prepare([]revier.Project{{Name: name, Path: "/p/x"}})
+	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, projects, t.TempDir(), t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
+	m.status = newStatuses(everyPlace)
+	m.now = func() time.Time { return time.Unix(0, 0) }
+	next, _ := m.Update(m.Survey()())
+	next, _ = next.Update(tea.WindowSizeMsg{Width: w, Height: 40})
+	return answer(next.(Model), statusKey{at: core.StatusProjectLine, project: name}, nil, segs...)
+}
+
+// nameRow is the pane's first line.
+func nameRow(m Model) string {
+	first, _, _ := strings.Cut(ansi.Strip(m.detail.GetContent()), "\n")
+	return strings.TrimRight(first, " ")
+}
+
+// The key beside the project's name gives way to a project-line status that
+// has no room with it, and to no other: the key stands in the help too, and a
+// critical status that goes with no sign is not seen. The name is never cut
+// for a status.
+func TestTheEditHintGivesWayToTheProjectLineStatus(t *testing.T) {
+	const long = "observability-platform-metrics-and-tracing-collector"
+	for _, tc := range []struct {
+		about string
+		name  revier.ProjectName
+		width int
+		segs  []string
+		want  string
+	}{
+		{"room for both", "api", 140, []string{"crit 92%"}, "Project  api edit alt+e                                   crit 92%"},
+		{"no room with the hint", "search-index", 104, []string{"crit 92%"}, "Project  search-index             crit 92%"},
+		{"room for a cut segment with the hint", "search-index", 112, []string{"3 failing checks on main"}, "Project  search-index edit alt+e   3 failing chec…"},
+		{"no room without it either", long, 140, []string{"crit 92%"}, "Project  observability-platform-metrics-and-tracing-c… edit alt+e"},
+		{"no answer", "search-index", 104, nil, "Project  search-index edit alt+e"},
+	} {
+		var segs []statusrun.Segment
+		for _, text := range tc.segs {
+			segs = append(segs, statusrun.Segment{Text: text, Level: statusrun.LevelCritical})
+		}
+		m := lineSurface(t, tc.name, tc.width, segs...)
+		if got := nameRow(m); got != tc.want {
+			t.Errorf("%s: first pane line = %q, want %q", tc.about, got, tc.want)
+		}
+		// The pointer's button ends with the name, or the key after it, and the
+		// space that pads it.
+		_, mc := m.margins()
+		start := mc + m.listWidth() + paneChrome
+		button := strings.TrimSuffix(tc.want, strings.Join(tc.segs, ""))
+		if i := strings.Index(button, "   "); i >= 0 {
+			button = button[:i]
+		}
+		y := slices.IndexFunc(plainLines(m), func(l string) bool { return strings.Contains(l, "Project  ") })
+		end := start + ansi.StringWidth(button)
+		if on, off := m.hoverAt(end, y).kind, m.hoverAt(end+1, y).kind; on != hoverName || off == hoverName {
+			t.Errorf("%s: the pointer finds %v on the button's last cell and %v right of it, want the name button alone on the first", tc.about, on, off)
+		}
+	}
+}
+
+// The hint is back once the project has no project-line status, and stays
+// away while an answer is stale.
+func TestTheEditHintFollowsTheProjectLineStatus(t *testing.T) {
+	key := statusKey{at: core.StatusProjectLine, project: "search-index"}
+	m := lineSurface(t, "search-index", 104, statusrun.Segment{Text: "crit 92%"})
+	m = answer(m, key, errFailed)
+	if got := nameRow(m); strings.Contains(got, "alt+e") || !strings.HasSuffix(got, "crit 92%") {
+		t.Errorf("first pane line = %q, want the stale status and no hint", got)
+	}
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	if got := nameRow(next.(Model)); !strings.Contains(got, "edit alt+e") || !strings.HasSuffix(got, "crit 92%") {
+		t.Errorf("first pane line = %q on a wide terminal, want the hint and the status", got)
+	}
+	m = answer(m, key, nil)
+	if got := nameRow(m); got != "Project  search-index edit alt+e" {
+		t.Errorf("first pane line = %q with the status gone, want the hint back", got)
+	}
+}
+
+// What stands in the key's place for a project with no file to edit is a
+// fact, and gives way to no status.
+func TestAFactInTheKeysPlaceGivesWayToNoStatus(t *testing.T) {
+	m := lineSurface(t, "search-index", 104, statusrun.Segment{Text: "crit 92%"})
+	m.assistant = m.projects[0]
+	if got := ansi.Strip(m.nameLine("search-index", m.factsWidth())); !strings.Contains(got, "built in, in no file") {
+		t.Errorf("first pane line = %q, want it to say that the project is built in", got)
+	}
+	m.projects[0].Unparsed = true
+	if got := ansi.Strip(m.nameLine("search-index", m.factsWidth())); !strings.Contains(got, "does not load") {
+		t.Errorf("first pane line = %q, want it to say that the file does not load", got)
 	}
 }
 
