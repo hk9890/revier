@@ -6,6 +6,166 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## v0.48.0
+
+This release closes the gaps that a full test of the TUI found. A shutdown closes
+every project also when hc is slow, a failure says why, and
+`revier setup install` takes the key of a deleted target off the desktop.
+
+- **Action required: after the upgrade, quit the popup with ctrl+c and open it
+  again.** Until then it runs the old release.
+- **Action required where you deleted a target, or cleared its `key`: run
+  `revier setup install` once.** It now removes the desktop shortcut that was left
+  over. Before, the old key still ran revier, and no other program got it: the key
+  of a deleted target failed, and a key you had cleared still opened its target.
+  A shortcut you made yourself stays. While a part of the configuration does not
+  load, the install removes none and says which part.
+- **Action required where a target has the same key as the popup: run
+  `revier doctor`, give one of the two another key, then run
+  `revier setup install`.** With such a clash, the install writes no desktop key.
+  Doctor now names it, and the project and config screens refuse it.
+- **Action required in a script that uses one of these:**
+  - `revier setup install` exits 4 when `config.toml` has a terminal key that revier
+    refuses. Correct the key, or set it to an empty string to have none. Before, the
+    install left the key out and reported success.
+  - `revier doctor` exits 1 when a target has the key of the popup. It exited 0 and
+    did not name the clash.
+  - `revier setup install --json` also lists the shortcuts that no target wants, with
+    an empty `target` and the action `remove`, or `keep` with the reason in `kept`.
+    There and in `revier setup status --json`, a terminal key that revier refuses has
+    a row with the status `refused` and the reason in `refused`. It had no row.
+
+**Shutdown, save and restore**
+
+- **A full shutdown closes every project, also when hc is slow.** With many open
+  projects, it could leave the last ones open with `i/o timeout`, and a second
+  shutdown then saved a session of only those.
+- **A session save names the agents that have no conversation id**, in the TUI and
+  on the command line. A restore cannot continue their conversation, so you can
+  find them before a reboot. The TUI ends a long list with how many more there are,
+  and `revier session save` names all. A terminal too small for the pane names no agent: its
+  footer says that not every conversation was saved.
+- The start dialog names the projects of the session it offers, also on a terminal
+  too narrow for the pane.
+- A restore no longer asks first when only a window, such as an editor, is open.
+- While hc does not answer, a long plan of a restore says `unknown` also for a
+  project that it shows on one line. It said that the restore opens the project, also
+  when it ran.
+- At the start of a restore, the curtain says that revier surveys what is open. It
+  showed `0 / 0`.
+- At the end of a restore or a shutdown, the curtain keeps its last picture until it
+  closes. An empty black screen could show for a moment.
+- While a close that failed checks what is still open, the TUI says so. It said
+  `nothing to wait for`.
+
+**Pause and close**
+
+- The plan of a pause says `ask`, `skip` or `keep` for each agent, and counts the
+  agents it skips. It said `paused` for agents that nobody paused, and told
+  you to stop an agent yourself that already waited for you.
+- The question before the pause of one agent names the agent: its harness, what it
+  is on and its project. Where the line has room, the question before a pause or a
+  close shows the whole title.
+
+**Project list and pane**
+
+- **The footer says why something failed**, and no longer only what and where. alt+l
+  still has the full error.
+- A project that is cloned, and one that takes a moment to open, shows a spinner in
+  place of its mark. The row of the target in the pane says `opening`.
+- **A quit during a clone warns first.** The first ctrl+c, or Esc where it quits,
+  says that a quit cancels the clone, and the second quits. No process of git stays
+  behind. In the popup, Esc still only hides it, and the clone goes on.
+- The pane shows the whole message of a program that waits for you, such as the
+  question of terraform. It was cut to one line.
+- The agent pane says when the prompt cache goes cold and how many tokens the
+  conversation holds.
+- An agent's terminal that you scrolled up says `↓ more` in its last line: it does
+  not follow the agent until you scroll back to its end.
+- The project pane shows the agent's terminal only where at least 8 rows are left
+  for it. In a lower window, alt+space shows the terminal of the agent.
+- The wheel over the pane reaches its last line also while the cursor is on a row
+  far above. The next key brings that row back into view, and Enter and del do only
+  that: press them again to open or close it.
+- On a wide terminal, the pane shows the last line of the agent's terminal also when
+  the project's own text is longer than the pane. `↓ more` hid that line.
+- In a narrow pane, a `[[status]]` at `project-line` takes the place of
+  `edit alt+e` when only one of them fits. The status went with no sign.
+- On a narrow terminal, a double click on `↓ more` in the pane no longer opens the
+  agent hidden under it. A project whose file does not load shows the reason on its
+  second line.
+- The filter button at the end of the query line shows its key, alt+f, where it has
+  room. The footer of a project then leaves that key out.
+- With no project configured, the TUI names alt+n, which adds one.
+- The help says that Esc clears the query. It said `clear the filter`, but Esc does
+  not change the tag filter.
+
+**Forms, config and filter screens**
+
+- **A click in the form of a target goes to the field you click.** It did nothing.
+- **alt+s saves a target from every row of its form.** On the row of a panel, Enter
+  opens the panel, and the only way out that the footer named was Esc,
+  which dropped the target.
+- On a narrow terminal, the footer of a panel's form shows Enter, which keeps the
+  panel. It left that key out and showed Esc, which drops the change.
+- **The TUI refuses a plain key, such as `x` or `enter`, as the trigger key or the
+  key of a target.** The desktop would take it from every program. Add ctrl, alt or
+  super, or take a function key. A configuration that holds such a key still loads.
+- After you change a key, or delete a target or a project whose key no other project
+  uses, the TUI names `revier setup install`, which puts the change on the desktop.
+- ctrl+v in a form gives up after two seconds when the clipboard does not answer, as
+  on GNOME in a plain terminal, and names ctrl+shift+v. It hung in silence.
+- The form of a target is easier to read: its parts have headings, and a blank line
+  ends it.
+- The new screen says which line is the project file and which targets the project
+  gets. The path of the file read as the project's folder. On a short terminal, it
+  says `↓ more` while more folders are below.
+- The config screen tells several problems of `config.toml` apart, and lists your
+  tag keys in the order of `tags.md`. alt+c closes it.
+- The footer of the filter screen names alt+s `save default`. After the press, it
+  says that the default filter was saved, or that there is none now.
+- When you delete the last target of a file, the file keeps its final newline. A
+  target that a script appended then broke the file.
+
+**Commands and logs**
+
+- When the command of a panel exits at once or does not start, the error gives the
+  reason before the command.
+- `revier setup install` no longer writes over a shortcut of revier's that you gave
+  another command and another key. It adds a new one for the target.
+- `revier setup status` says that `revier setup install` removes the `ORPHANED` keys
+  it wrote, and names `trigger_key` where the key of the popup and of a target clash.
+  `revier setup status` and `revier setup install` list a terminal key that revier
+  refuses, with the reason. `revier setup install --dry-run` says of each part of a
+  change that it would happen.
+- On a terminal of 60 to 80 columns, the logs screen keeps room for the error of each
+  row. The row of a project file that does not load starts with the reason, not with
+  the path of the file. An opened line shows its error first.
+
+**Other machines**
+
+- **Esc on the machine list goes back to the machine you came from.** After alt+r on
+  another machine, Esc showed this machine, and the next key acted on its projects.
+  To come back to this machine, press Enter on its row. alt+r closes the list too.
+- A window of another machine whose connection is lost says that Enter tries again
+  at once.
+- The popup on another machine no longer names the trigger key of that machine,
+  which did nothing on your desktop. The help there leaves out the desktop keys of
+  that machine too.
+
+**Colours and look**
+
+- The popup has a thin line at its edge, so you see where it ends over a dark
+  window. It needs kitty 0.51.1 or later.
+- **`catppuccin-latte` can be read in a terminal with a dark background.** revier
+  sets the terminal's background to the light one of the theme while it runs. The
+  other three themes need a dark terminal.
+- A path or a key hint no longer gets paler under the pointer.
+- In kitty, the folder icon of a project keeps its size after you open a target. It
+  shrank to half.
+- When the command of a status fails, the dots between its values are dimmed with
+  the values.
+
 ## v0.47.0
 
 This release goes over the pages of the TUI again. The footer leaves out keys that
