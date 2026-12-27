@@ -467,3 +467,29 @@ func TestAFoldedNameThatFitsIsWhole(t *testing.T) {
 		}
 	}
 }
+
+// A project whose host stopped answering can still run, so its folded row says
+// that its state is unknown, as its whole rows do (decisions/0206). It says it no
+// more once the host answers.
+func TestAFoldedProjectOfASilentHostIsUnknown(t *testing.T) {
+	sf, rt := agentSurface(t, "agent idle")
+	saved := session.Session{Projects: []session.Project{{Name: "demo", Targets: []session.Target{{Name: "home"}}}}}
+	folded := func() string {
+		views := sf.core.Survey(t.Context(), sf.projects).Views
+		sf.views = views
+		plan := sf.core.RestorePreview(saved, core.Report{Views: views}, sf.projects)
+		return strings.Join(strings.Fields(ansi.Strip(restoreSteps(sf, saved, plan, 56, true)[0].folded)), " ")
+	}
+	answers := folded()
+	if !strings.Contains(answers, "keep demo 1 target") {
+		t.Errorf("row = %q, want the project kept", answers)
+	}
+	rt.SetInstancesErr(errors.New("no answer"))
+	if row := folded(); !strings.Contains(row, "open demo unknown") {
+		t.Errorf("row of a silent host = %q, want its state unknown", row)
+	}
+	rt.SetInstancesErr(nil)
+	if row := folded(); row != answers {
+		t.Errorf("row = %q once the host answers, want %q", row, answers)
+	}
+}

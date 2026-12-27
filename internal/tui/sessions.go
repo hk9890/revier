@@ -1072,8 +1072,9 @@ func restoreSteps(sf surface, s session.Session, steps core.Restored, w int, sur
 	var b strings.Builder
 	var project revier.ProjectName
 	// fine is whether every step of the project so far keeps or opens what it
-	// names, kept whether every one keeps it, and must what of it must be read.
-	fine, kept, targets := true, true, 0
+	// names, kept whether every one keeps it, unknown whether a host did not
+	// answer for one, and must what of it must be read.
+	fine, kept, unknown, targets := true, true, false, 0
 	var must []string
 	end := func() {
 		if project == "" {
@@ -1086,11 +1087,15 @@ func restoreSteps(sf surface, s session.Session, steps core.Restored, w int, sur
 			if kept {
 				op = keepOp(th, tense("keep", "kept"))
 			}
-			p.folded = foldedRow(th, op, project, core.Count(targets, "target"), folded, w)
+			holds := core.Count(targets, "target")
+			if unknown {
+				holds = "unknown"
+			}
+			p.folded = foldedRow(th, op, project, holds, folded, w)
 		}
 		blocks = append(blocks, p)
 		b.Reset()
-		fine, kept, targets, must = true, true, 0, nil
+		fine, kept, unknown, targets, must = true, true, false, 0, nil
 	}
 	for _, r := range steps {
 		if r.Project != project {
@@ -1112,6 +1117,7 @@ func restoreSteps(sf surface, s session.Session, steps core.Restored, w int, sur
 		if surveyed {
 			tv, _ = targetView(sf.views, r.Project, r.Target)
 		}
+		unknown = unknown || tv.Unknown != ""
 		// down is the state of what does not run: unknown where the host did
 		// not answer the survey, and none with no survey to say it.
 		down := ""
