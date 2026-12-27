@@ -112,7 +112,7 @@ func cmdShutdown(ctx context.Context, a *app, args []string) error {
 		case s.New:
 			_, _ = fmt.Fprintf(a.out, "session %s saved: %s, %s\n", sessionLabel(s.Session),
 				core.Count(len(s.Session.Projects), "project"), core.Count(s.Session.Targets(), "target"))
-			for _, note := range s.Gaps.Notes() {
+			for _, note := range s.Gaps.Notes(0) {
 				_, _ = fmt.Fprintf(a.out, "  %s\n", note)
 			}
 		case s.Session.ID != "":

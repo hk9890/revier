@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -46,6 +47,15 @@ const (
 	minLogProject = 8
 )
 
+// logErrShare and leastLogErrShare are what the message and the project leave
+// the error of a row at the most, the least one where a whole project column
+// takes the rest, and leastLogMsg is what the message is cut to for it.
+const (
+	logErrShare      = 24
+	leastLogErrShare = 12
+	leastLogMsg      = 14
+)
+
 // logPathFields are the fields whose value is a path or a URL: the reading
 // view wraps them after their slashes, as the pane wraps a path.
 var logPathFields = map[string]bool{"path": true, "git_url": true, "file": true, "dir": true}
@@ -76,9 +86,11 @@ func newLogItem(l logging.Line) logItem {
 func (i logItem) FilterValue() string { return i.line.Msg }
 
 // logDelegate draws a line as its time, its message, its project and the
-// first line of its error, each column as wide as the widest on the screen.
-// A row too narrow for them cuts the message and the project to share the
-// room, as columns, and leaves out the error.
+// first line of its error, each column as wide as the widest of the log. The
+// error is what the screen is opened for, so a row too narrow for them cuts
+// the message and then the project to leave it a share. A row with no room for
+// that share cuts the message and the project to share the room, as columns,
+// and leaves out the error.
 // A mark in front of the message carries the level: an ERROR's is the glyph and
 // the colour of an error, a WARN's a dot in a warning's, so the two differ where
 // a terminal draws no colour.
@@ -90,6 +102,7 @@ type logDelegate struct {
 	timeWidth int
 	msgWidth  int
 	projWidth int
+	errWidth  int // the widest error, 0 for a log of none
 }
 
 func (d logDelegate) Height() int                         { return 1 }
@@ -117,6 +130,10 @@ func (d logDelegate) Render(w io.Writer, m list.Model, index int, item list.Item
 	row := rowCursor(th, sel, index == d.hover) + cell(logTime(l.Time, d.today), d.timeWidth, th.Path) +
 		style(level).Render(mark) + style(th.Path).Render(" ")
 	msgWidth, projWidth := d.columns(m.Width() - lipgloss.Width(row))
+	// With nothing to stand in the columns after it, a message takes their room.
+	if firstLine(l.Project) == "" && it.err == "" {
+		msgWidth, projWidth = m.Width()-lipgloss.Width(row)-2, 0
+	}
 	row += cell(firstLine(l.Msg), msgWidth, th.ProjectName)
 	if projWidth > 0 {
 		row += cell(firstLine(l.Project), projWidth, th.ProjectName)
@@ -130,11 +147,24 @@ func (d logDelegate) Render(w io.Writer, m list.Model, index int, item list.Item
 }
 
 // columns are the widths of the message and the project column in the room
-// after the time and the mark, each with its gap of two. The project keeps
-// its width while the message has its own, then is cut down to
-// minLogProject, then the message is cut; where the message would be cut
-// below the project's least, the project is left out.
+// after the time and the mark, each with its gap of two. For the share of an
+// error the message is cut first, down to leastLogMsg, and then the project,
+// down to minLogProject. With no error, or no room for its least share beside
+// both at their least, the project keeps its width while the message has its
+// own, then is cut down to minLogProject, then the message is cut; where the
+// message would be cut below the project's least, the project is left out.
 func (d logDelegate) columns(room int) (msg, proj int) {
+	least, free := min(d.msgWidth, leastLogMsg), room-2
+	if d.projWidth > 0 {
+		free -= 2
+	}
+	share := min(max(d.errWidth, minLogErr), logErrShare)
+	atLeast := min(share, leastLogErrShare)
+	if d.errWidth > 0 && free >= least+min(d.projWidth, minLogProject)+atLeast {
+		free -= min(max(free-least-d.projWidth, atLeast), share)
+		msg = min(d.msgWidth, max(free-d.projWidth, least))
+		return msg, min(d.projWidth, free-msg)
+	}
 	msg = min(d.msgWidth, room-2)
 	if d.projWidth == 0 {
 		return msg, 0
@@ -241,7 +271,9 @@ func (sc *logsScreen) open(sf surface, now, at time.Time) {
 	d := logDelegate{theme: sf.theme, today: now}
 	cur, pid := -1, os.Getpid()
 	for i, l := range lines {
-		items = append(items, newLogItem(l))
+		it := newLogItem(l)
+		items = append(items, it)
+		d.errWidth = max(d.errWidth, lipgloss.Width(it.err))
 		d.timeWidth = max(d.timeWidth, lipgloss.Width(logTime(l.Time, now)))
 		d.msgWidth = max(d.msgWidth, lipgloss.Width(firstLine(l.Msg)))
 		d.projWidth = max(d.projWidth, lipgloss.Width(firstLine(l.Project)))
@@ -343,8 +375,9 @@ func (sc *logsScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	return res, nil
 }
 
-// full is the line under the cursor, every field of it as it was written,
-// in the order it was written, with a path under the home as ~.
+// full is the line under the cursor, every field of it as it was written, with
+// a path under the home as ~: its error first, since that is why the line is
+// opened, then the others in the order they were written.
 func (sc *logsScreen) full(sf surface) string {
 	it, ok := sc.list.SelectedItem().(logItem)
 	if !ok {
@@ -352,6 +385,10 @@ func (sc *logsScreen) full(sf surface) string {
 	}
 	th, w := sf.theme, sf.list
 	fields := it.line.Fields()
+	if i := slices.IndexFunc(fields, func(f logging.Field) bool { return f.Key == "err" && f.Value != "" }); i > 0 {
+		reason := fields[i]
+		fields = slices.Insert(slices.Delete(fields, i, i+1), 0, reason)
+	}
 	label := 0
 	for _, f := range fields {
 		label = max(label, lipgloss.Width(plainText(f.Key)))

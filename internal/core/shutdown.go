@@ -682,9 +682,10 @@ const ClosePollMax = time.Second
 // An IDE window can take more than 4 s to go after its close.
 const CloseWait = 10 * time.Second
 
-// CloseBudget is how long the closes themselves may take. It counts from the
-// moment the save is done. The wait after them has a budget of its own, so a
-// slow close leaves it whole.
+// CloseBudget is how long the closes themselves may take. In a shutdown it
+// counts from the moment the save is done, and again from each close that
+// succeeds, so a slow host that answers closes any number of steps. The wait
+// after them has a budget of its own, so a slow close leaves it whole.
 const CloseBudget = 40 * time.Second
 
 // CloseListBudget is how long a listing the wait started before its end may
@@ -775,10 +776,12 @@ func (r *BusyRefusal) Unwrap() error { return ErrAgentBusy }
 //
 // The closes and the wait after them then each run on a budget of their own,
 // counted from where each starts, so however long the recheck took, the save
-// is made, every step is asked to close, and the wait runs whole. Unlike the
-// save's, their budgets are out of the cancel's reach. A shutdown whose every
-// host hangs ends after RecheckBudget, SaveBudget, CloseBudget, the wait and
-// two CloseListBudgets.
+// is made, every step is asked to close, and the wait runs whole. Each close
+// that succeeds starts the closes' budget again, so on a slow host the last
+// ones can close long after the recheck read their agents. Unlike the save's,
+// their budgets are out of the cancel's reach. A shutdown whose every host hangs
+// ends after RecheckBudget, SaveBudget, CloseBudget, the wait and two
+// CloseListBudgets.
 //
 // A caller that cancels stops the walk between two steps: the step that runs
 // does not see the cancel and finishes, and the steps not yet reached are left
@@ -823,8 +826,7 @@ func (c *Core) Shutdown(ctx context.Context, plan []CloseStep, wait time.Duratio
 	}
 	// The steps and the wait run on budgets the cancel does not reach; the
 	// cancel is read between two steps, and between two listings of the wait.
-	closing, stop := context.WithTimeout(context.WithoutCancel(ctx), CloseBudget)
-	defer stop()
+	deadline := time.Now().Add(CloseBudget)
 	cancelled := func() bool { return errors.Is(ctx.Err(), context.Canceled) }
 	out := make(Closed, 0, len(plan))
 	for i, s := range plan {
@@ -833,6 +835,7 @@ func (c *Core) Shutdown(ctx context.Context, plan []CloseStep, wait time.Duratio
 		}
 		res := CloseResult{CloseStep: s}
 		opts.report(Progress{Phase: PhaseClose, N: i + 1, Of: len(plan), Label: s.Name(), Closed: res})
+		closing, stop := context.WithDeadline(context.WithoutCancel(ctx), deadline)
 		switch res.Action {
 		case CloseInstance:
 			res.Err = c.closeInstance(closing, s.Ref)
@@ -842,6 +845,10 @@ func (c *Core) Shutdown(ctx context.Context, plan []CloseStep, wait time.Duratio
 			for _, p := range res.closes() {
 				res.Err = errors.Join(res.Err, c.Runtime.ClosePanel(closing, s.Ref, p))
 			}
+		}
+		stop()
+		if !res.Action.Leaves() && res.Err == nil {
+			deadline = time.Now().Add(CloseBudget)
 		}
 		// One Info line for each step the walk reached, also one that failed:
 		// its project, target, ref and panel; panels, the count of panels the

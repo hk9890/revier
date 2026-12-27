@@ -148,7 +148,7 @@ func TestSessionRestoreOnHcBringsBackEveryAgent(t *testing.T) {
 func TestSessionSaveNamesAgentsItCannotResume(t *testing.T) {
 	work(t)
 	save := capture(t, "session", "save")
-	if !strings.Contains(save, "1 agent without a conversation id") {
+	if !strings.Contains(save, "1 agent without a conversation id, to be restored empty: work:agent:") {
 		t.Errorf("save printed %q, want the unnamed agent named", save)
 	}
 	if strings.Contains(save, "conversation recorded") {
