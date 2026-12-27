@@ -686,8 +686,9 @@ func TestALongMessageLeavesEveryErrorItsShare(t *testing.T) {
 		if at < 0 || column(rows(m)[0], reasons[1][:tc.share-1]) != at {
 			t.Errorf("at %d columns:\n%s\nwant %d cells of each error, in one column", tc.width, screen(m), tc.share)
 		}
-		if row := rows(m)[2]; tc.width == 140 && !strings.Contains(row, "raise: the window host neve…") {
-			t.Errorf("row = %q, want the message as wide as with no error", row)
+		// The message with neither project nor error has the row to itself.
+		if row := rows(m)[2]; !strings.Contains(row, long[:min(len(long), tc.width-25)]) {
+			t.Errorf("row = %q, want the message to take the empty columns", row)
 		}
 	}
 }

@@ -188,6 +188,10 @@ key = "ctrl+shift+q"
 // spelling of it works in every map of kitty.
 func TestATerminalKeyOnTheDoubleQuoteIsRefused(t *testing.T) {
 	cfg := termConfig(t, "[terminal]\nclose_key = 'ctrl+\"'\n")
+	// A row prints the key as it is written, so it holds no line break or tab.
+	if got := termConfig(t, "[terminal]\nclose_key = \"ctrl+\\n\\tx\"\n").TermKeys(); got[2].Chord != "ctrl+ x" {
+		t.Errorf("Chord = %q, want the key on one line", got[2].Chord)
+	}
 	if got, want := problemTexts(cfg), []string{`terminal.close_key: key "ctrl+\"": a terminal key cannot be on the double quote`}; !slices.Equal(got, want) {
 		t.Errorf("problems = %q, want %q", got, want)
 	}

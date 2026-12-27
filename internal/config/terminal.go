@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/plain"
 )
 
 // Terminal is the [terminal] table: the keys the terminal holds for revier,
@@ -83,7 +84,7 @@ func (c *Config) validateTerminal(refused []error) []error {
 		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", what, err))
-			chord, k.Refused = core.Chord(raw), withoutKey(err.Error())
+			chord, k.Refused = core.Chord(plain.Line(raw)), withoutKey(err.Error())
 		} else {
 			held[chord] = what
 		}

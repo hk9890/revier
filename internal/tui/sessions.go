@@ -151,7 +151,7 @@ func sessionCounts(s session.Session) string {
 type sessionOutcome struct {
 	id    string
 	saved bool
-	notes []string // what the save could not record
+	gaps  core.SessionGaps // what the save could not record
 }
 
 // savedMsg is a save's answer.
@@ -470,10 +470,6 @@ func (sc *sessionsScreen) save(sf surface) tea.Cmd {
 	}
 }
 
-// notedAgents is how many agents the pane names in one note of a save: a list
-// of every agent would push the restore plan out of the pane.
-const notedAgents = 6
-
 // saved takes a save's answer: the new session is a row, under the cursor,
 // and its pane says what the save could not record.
 func (sc *sessionsScreen) saved(root string, th theme.Theme, msg savedMsg) error {
@@ -493,7 +489,7 @@ func (sc *sessionsScreen) saved(root string, th theme.Theme, msg savedMsg) error
 		return fail("session save", "", msg.err)
 	}
 	err := sc.load(root, th, msg.stored.ID)
-	sc.outcome = sessionOutcome{id: msg.stored.ID, saved: true, notes: msg.gaps.Notes(notedAgents)}
+	sc.outcome = sessionOutcome{id: msg.stored.ID, saved: true, gaps: msg.gaps}
 	return err
 }
 
@@ -864,13 +860,15 @@ func (sc *sessionsScreen) detail(sf surface) string {
 
 	out := sc.outcome
 	if out.id == s.ID && out.saved {
-		if len(out.notes) == 0 {
+		// A list of every agent would push the restore plan out of the pane.
+		notes := out.gaps.Notes(max(sf.rows/5, 2))
+		if len(notes) == 0 {
 			b.WriteString(heading(th, "Saved", w))
 			say(th.Running, "every open target and agent conversation was recorded")
 		} else {
 			b.WriteString(heading(th, "Not recorded", w))
 		}
-		for _, note := range out.notes {
+		for _, note := range notes {
 			say(th.Warning, note)
 		}
 	}

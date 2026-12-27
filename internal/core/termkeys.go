@@ -26,8 +26,8 @@ var ErrNoTermKeyWriter = errors.New("this terminal's keys cannot be changed by r
 // TermKey is one terminal key config.toml declares: the shell's, the default
 // agent's, a named agent's, or the close key's.
 type TermKey struct {
-	// Chord is parsed, unless Refused is set: then it is as config.toml writes
-	// it.
+	// Chord is parsed, unless Refused is set: then it is what config.toml
+	// writes, on one line.
 	Chord Chord
 	// Shell is the key that opens a shell, and Close the key that closes a
 	// tab. Agent names the named agent the key opens; empty, with Shell and

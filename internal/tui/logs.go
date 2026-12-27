@@ -130,6 +130,10 @@ func (d logDelegate) Render(w io.Writer, m list.Model, index int, item list.Item
 	row := rowCursor(th, sel, index == d.hover) + cell(logTime(l.Time, d.today), d.timeWidth, th.Path) +
 		style(level).Render(mark) + style(th.Path).Render(" ")
 	msgWidth, projWidth := d.columns(m.Width() - lipgloss.Width(row))
+	// With nothing to stand in the columns after it, a message takes their room.
+	if firstLine(l.Project) == "" && it.err == "" {
+		msgWidth, projWidth = m.Width()-lipgloss.Width(row)-2, 0
+	}
 	row += cell(firstLine(l.Msg), msgWidth, th.ProjectName)
 	if projWidth > 0 {
 		row += cell(firstLine(l.Project), projWidth, th.ProjectName)

@@ -682,7 +682,7 @@ const ClosePollMax = time.Second
 // An IDE window can take more than 4 s to go after its close.
 const CloseWait = 10 * time.Second
 
-// CloseBudget is how long the closes may go on with none that succeeds. It
+// CloseBudget is how long the closes themselves may take. In a shutdown it
 // counts from the moment the save is done, and again from each close that
 // succeeds, so a slow host that answers closes any number of steps. The wait
 // after them has a budget of its own, so a slow close leaves it whole.

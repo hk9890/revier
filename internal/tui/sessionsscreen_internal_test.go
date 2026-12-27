@@ -85,18 +85,18 @@ func TestThePaneOfASaveSaysWhatWasNotRecorded(t *testing.T) {
 		t.Fatal(err)
 	}
 	th := theme.Default()
-	sf := surface{theme: th, spun: th, keys: newKeyMap(), stateRoot: root, list: 60, pane: 60}
+	sf := surface{theme: th, spun: th, keys: newKeyMap(), stateRoot: root, list: 90, pane: 90}
 	sc := newSessionsScreen(th)
 	if err := sc.open(root, th, ""); err != nil {
 		t.Fatal(err)
 	}
-	const note = "2 agents without a conversation id"
+	const note = "1 agent in a tab target, to be restored without its conversation: shop:tickets"
 	saved, notRecorded := heading(th, "Saved", sf.pane), heading(th, "Not recorded", sf.pane)
-	sc.outcome = sessionOutcome{id: stored.ID, saved: true, notes: []string{note}}
+	sc.outcome = sessionOutcome{id: stored.ID, saved: true, gaps: core.SessionGaps{InTab: []string{"shop:tickets"}}}
 	if pane := sc.detail(sf); !strings.Contains(pane, notRecorded+th.Warning.Render(note)) || strings.Contains(pane, saved) {
 		t.Errorf("pane = %q, want the note as a warning under Not recorded", pane)
 	}
-	sc.outcome.notes = nil
+	sc.outcome.gaps = core.SessionGaps{}
 	if pane := sc.detail(sf); !strings.Contains(pane, saved) || strings.Contains(pane, notRecorded) {
 		t.Errorf("pane = %q, want the section Saved alone", pane)
 	}
@@ -112,17 +112,18 @@ func TestThePaneOfASaveCutsALongListOfAgents(t *testing.T) {
 	}
 	var unnamed []string
 	for i := range 40 {
-		unnamed = append(unnamed, fmt.Sprintf("project-%02d:home:t1", i))
+		unnamed = append(unnamed, fmt.Sprintf("dt-frontend-project-%02d:agent:t0", i))
 	}
 	th := theme.Default()
-	sf := surface{theme: th, spun: th, keys: newKeyMap(), stateRoot: root, list: 60, pane: 60}
+	sf := surface{theme: th, spun: th, keys: newKeyMap(), stateRoot: root, list: 60, pane: 44, rows: 19}
 	sc := newSessionsScreen(th)
 	if err := sc.saved(root, th, savedMsg{stored: stored, gaps: core.SessionGaps{Unnamed: unnamed, Failed: []error{errors.New("claude: not found")}}}); err != nil {
 		t.Fatal(err)
 	}
-	pane := strings.Join(strings.Fields(ansi.Strip(sc.detail(sf))), " ")
+	shown := strings.Split(ansi.Strip(sc.detail(sf)), "\n")
+	pane := strings.Join(strings.Fields(strings.Join(shown[:min(len(shown), sf.rows)], "\n")), " ")
 	reason, list, plan := strings.Index(pane, "could not ask claude: not found"), strings.Index(pane, "40 agents without a conversation id"), strings.Index(pane, "Restore plan")
-	if reason < 0 || list < reason || plan < list || !strings.Contains(pane, "project-05:home:t1, … 34 more") {
-		t.Errorf("pane = %q, want the reason, six agents with a count of the rest, and the plan", pane)
+	if reason < 0 || list < reason || plan < list || !strings.Contains(pane, "dt-frontend-project-02:agent:t0, … 37 more") {
+		t.Errorf("pane = %q, want the reason, three agents with a count of the rest, and the plan", pane)
 	}
 }
