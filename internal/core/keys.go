@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -284,6 +285,23 @@ func wantedChords(projects []Project, trigger Chord) []KeyRow {
 		return cmp.Or(cmp.Compare(a.Target, b.Target), cmp.Compare(a.Chord, b.Chord))
 	})
 	return rows
+}
+
+// SameKeys reports that two lists of projects want the same keys of the desktop,
+// each for the same target.
+func SameKeys(was, is []Project) bool {
+	type key struct {
+		target string
+		chord  Chord
+	}
+	wanted := func(projects []Project) map[key]bool {
+		out := map[key]bool{}
+		for _, r := range wantedChords(projects, "") {
+			out[key{r.Target, r.Chord}] = true
+		}
+		return out
+	}
+	return maps.Equal(wanted(was), wanted(is))
 }
 
 // classify decides what a wanted chord is doing, from everything the desktop

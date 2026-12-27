@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -106,6 +107,20 @@ func rekeyed(sf surface, was, is revier.Target) string {
 		return ""
 	}
 	return setupKeysNote
+}
+
+// rekeyedBy is rekeyed for a delete that turned the projects was into is: a key
+// that a target of another project has too stays on the desktop.
+func rekeyedBy(sf surface, was, is []core.Project) string {
+	if sf.here != thisMachine || core.SameKeys(was, is) {
+		return ""
+	}
+	return setupKeysNote
+}
+
+// joined is notes for the footer on its one line, without the empty ones.
+func joined(notes ...string) string {
+	return strings.Join(slices.DeleteFunc(notes, func(n string) bool { return n == "" }), "; ")
 }
 
 // typedDesktopKey is why a key typed for the desktop is refused, nil for none. A

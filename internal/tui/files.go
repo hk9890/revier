@@ -335,10 +335,7 @@ func (m *Model) removeProject(name revier.ProjectName) error {
 	if err := app.DeleteProject(m.core.Ledger, p); err != nil {
 		return err
 	}
-	// The file's directories give way from their middle, so the name of the
-	// file deleted stays in the footer.
-	said := fmt.Sprintf("%s: deleted ", name)
-	m.said = said + elide(config.ContractHome(p.File), m.help.Width()-1-lipgloss.Width(said))
+	was := m.projects
 	// A file of the built-in's name gives its place back.
 	m.projects = without(m.projects, name)
 	m.writes++
@@ -348,6 +345,14 @@ func (m *Model) removeProject(name revier.ProjectName) error {
 	m.views, m.report.Views = withoutView(m.views, name), withoutView(m.report.Views, name)
 	m.setKeys()
 	m.reloadViews()
+	// The file's directories give way from their middle, so the name of the
+	// file deleted stays in the footer. A note after it takes the file's place.
+	said := string(name) + ": deleted"
+	after := joined(rekeyedBy(m.surface(), was, m.projects), m.said)
+	if after == "" {
+		said += " " + elide(config.ContractHome(p.File), m.help.Width()-2-lipgloss.Width(said))
+	}
+	m.said = joined(said, after)
 	return nil
 }
 
@@ -364,7 +369,9 @@ func (m *Model) removeTarget(name revier.ProjectName, target revier.TargetName) 
 	// Logs "target deleted" with project, target and path, the project's
 	// file.
 	slog.Info("target deleted", "project", name, "target", target, "path", p.File)
+	was := m.projects
 	m.replaceProject(name, written)
+	m.said = joined(rekeyedBy(m.surface(), was, m.projects), m.said)
 	m.tcursor = clampRow(m.tcursor, len(m.targetRows()))
 	return nil
 }

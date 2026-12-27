@@ -1138,3 +1138,100 @@ func TestADroppedDelLeavesTheScreenOfItsOwnRowAlone(t *testing.T) {
 		t.Errorf("screen:\n%s\nwant the result with its keys", s)
 	}
 }
+
+// diffProjects is the surface over one project file for each of keys, by name,
+// with a home and a diff target of its own on that key, or on none.
+func diffProjects(t *testing.T, rt *hosttest.FakeRuntime, keys map[string]string) (tui.Model, []core.Project) {
+	t.Helper()
+	dir := t.TempDir()
+	for name, key := range keys {
+		body := strings.NewReplacer("%PATH%", t.TempDir(), "%GIT%", "").Replace(fileProject) + `
+[[target]]
+name = "diff"
+key = "` + key + `"
+  [target.runtime]
+  name = "diff {{.Name}}"
+  launch = ["less"]
+  match = { title = "^diff {{.Name}}$" }
+`
+		if err := os.WriteFile(filepath.Join(dir, name+".toml"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	projects, err := config.LoadProjects(dir, config.Inherited{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 140, 20), projects
+}
+
+// A delete that takes a key off every project names the install, which takes it
+// off the desktop: of a target or a whole project, stopped or closed first, after
+// what else the delete says. A key that another project has too stays there.
+func TestADeleteThatTakesADesktopKeyNamesTheInstall(t *testing.T) {
+	for _, keys := range []struct {
+		alpha, beta string
+		says        bool
+	}{{"f9", "", true}, {"f9", "f8", true}, {"f9", "F9", false}, {"", "f9", false}} {
+		for _, whole := range []bool{false, true} {
+			for _, open := range []bool{false, true} {
+				rt := hosttest.NewRuntime("rt")
+				if open {
+					rt.Add("diff alpha", "less")
+				}
+				m, _ := diffProjects(t, rt, map[string]string{"alpha": keys.alpha, "beta": keys.beta})
+				if !whole {
+					m, _ = press(m, "alt+t")
+					m, _ = press(m, "down")
+				}
+				m, cmd := press(m, "alt+delete")
+				answer := "y"
+				if open {
+					m, answer = run(m, cmd), "enter"
+				}
+				m, cmd = press(m, answer)
+				if open {
+					m = run(m, cmd)
+				}
+				f := strings.TrimSpace(footer(m))
+				if strings.Contains(f, setupNote) != keys.says {
+					t.Errorf("%+v, whole project %v, open %v: footer = %q", keys, whole, open, f)
+				}
+				if whole && !strings.HasPrefix(f, "alpha: deleted") {
+					t.Errorf("%+v, open %v: footer = %q, want the file deleted first", keys, open, f)
+				}
+			}
+		}
+	}
+}
+
+// The file deleted gives way to the install, so that a narrow terminal has it.
+func TestANarrowDeleteNoteKeepsTheInstall(t *testing.T) {
+	for width, want := range map[int]string{80: "alpha: deleted; " + setupNote, 60: "alpha: deleted; run revier setup install to update the de…"} {
+		m, _ := diffProjects(t, hosttest.NewRuntime("rt"), map[string]string{"alpha": "f9"})
+		m, _ = press(resize(m, width, 20), "alt+delete")
+		if m, _ = press(m, "y"); strings.TrimSpace(footer(m)) != want {
+			t.Errorf("at %d: footer = %q, want %q", width, footer(m), want)
+		}
+	}
+}
+
+// A clone that ended during the close of a delete is said after the delete's own
+// words.
+func TestACloneThatEndsDuringADeleteIsSaidAfterIt(t *testing.T) {
+	for _, whole := range []bool{false, true} {
+		rt := hosttest.NewRuntime("rt")
+		rt.Add("diff alpha", "less")
+		m, projects := diffProjects(t, rt, map[string]string{"alpha": "f9", "beta": ""})
+		if !whole {
+			m, _ = press(m, "alt+t")
+			m, _ = press(m, "down")
+		}
+		m, cmd := press(m, "alt+delete")
+		m, walk := press(run(m, cmd), "enter")
+		m, _ = m.Cloned(projects[1], nil)
+		if f := footer(run(m, walk)); !strings.Contains(f, setupNote+"; beta is cloned; Enter opens it") {
+			t.Errorf("whole project %v: footer = %q, want the install and then the clone", whole, f)
+		}
+	}
+}

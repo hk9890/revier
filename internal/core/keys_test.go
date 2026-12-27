@@ -358,3 +358,26 @@ func TestATargetOnTheTriggerChordIsMarked(t *testing.T) {
 		}
 	}
 }
+
+// The desktop's keys are the same while each key goes to the same target,
+// whichever project asks for it and however it is spelled.
+func TestSameKeysComparesWhatTheDesktopNeeds(t *testing.T) {
+	alpha, beta := editorWanting(t, "alpha", "ctrl-o"), editorWanting(t, "beta", "Ctrl+O")
+	other := editorWanting(t, "beta", "f9")
+	refused := editorWanting(t, "beta", "f9")
+	refused.Refuse(0, errors.New("no"))
+	for name, tc := range map[string]struct {
+		was, is []core.Project
+		want    bool
+	}{
+		"another project has the key":   {[]core.Project{alpha, beta}, []core.Project{beta}, true},
+		"no other project has the key":  {[]core.Project{alpha, other}, []core.Project{other}, false},
+		"the last project goes":         {[]core.Project{alpha}, nil, false},
+		"a refused target wants none":   {[]core.Project{alpha, refused}, []core.Project{alpha}, true},
+		"a target is no longer refused": {[]core.Project{refused}, []core.Project{other}, false},
+	} {
+		if got := core.SameKeys(tc.was, tc.is); got != tc.want {
+			t.Errorf("%s: SameKeys = %v, want %v", name, got, tc.want)
+		}
+	}
+}
