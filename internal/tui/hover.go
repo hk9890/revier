@@ -26,6 +26,7 @@ const (
 	hoverTagKey                 // an entry of the filter screen's key column; index is the entry
 	hoverFilterButton           // the edit or the clear button of the filter screen; index is the button
 	hoverSetting                // a row of the config or the project screen; index is the row
+	hoverFormRow                // a row of an open target form, or a field of the panel form open in it; index is the row or the field
 	hoverChoice                 // a choice of a confirm, of the start dialog or of the new-project screen; index is the row
 	hoverAction                 // a button of the agent list's pane; index is the button
 	hoverCopy                   // a copy button of the agent list's pane; index is the button

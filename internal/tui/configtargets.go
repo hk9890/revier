@@ -90,6 +90,8 @@ type targetForm struct {
 	fields [targetFields]textinput.Model
 	panels []panelDraft
 	panel  panelForm
+	top    int   // the body line of the form's first line
+	drawn  []int // the row a click on each of its lines reaches, -1 for none; while a panel form is open, that one's field
 
 	// On the project screen: the name the project file has the target
 	// under, empty for none, and the shared target it is or overrides.
@@ -398,14 +400,15 @@ func newTargetForm(th theme.Theme, t *revier.Target) targetForm {
 // cursor is in is typed in place, as wide as the row leaves it; the note
 // gives way when what is typed needs the room. Another field shows its text, or
 // value when it is empty, with its note two columns after it, or in its place
-// when there is neither. A note the row would cut to a fragment is left out.
-func formLine(th theme.Theme, lead string, sel bool, label string, in *textinput.Model, value, note string, w int) string {
-	style := rowStyle(th, sel, false)
+// when there is neither. A note the row would cut to a fragment is left out. The
+// row under the pointer (over) is lit a step below the cursor's.
+func formLine(th theme.Theme, lead string, sel, over bool, label string, in *textinput.Model, value, note string, w int) string {
+	style := rowStyle(th, sel, over)
 	labelStyle := th.Label
 	if sel {
 		labelStyle = th.Header
 	}
-	head := lead + cursor(th, sel) + style(labelStyle).Render(pad(label, configLabelWidth))
+	head := lead + rowCursor(th, sel, over) + style(labelStyle).Render(pad(label, configLabelWidth))
 	if in != nil {
 		switch {
 		case in.Focused():
@@ -491,12 +494,35 @@ func (f *targetForm) key(sf surface, msg keyPress) (formResult, tea.Cmd) {
 // move moves the form's cursor a row, round at both ends as in the panel form,
 // and the typing with it.
 func (f *targetForm) move(step int) tea.Cmd {
-	rows := f.rows()
-	if r := rows[f.cursor]; r.kind == rowField {
+	n := len(f.rows())
+	return f.to((f.cursor + step + n) % n)
+}
+
+// to puts the form's cursor on a row, and the typing with it.
+func (f *targetForm) to(row int) tea.Cmd {
+	if r := f.rows()[f.cursor]; r.kind == rowField {
 		f.fields[r.field].Blur()
 	}
-	f.cursor = (f.cursor + step + len(rows)) % len(rows)
+	f.cursor = row
 	return f.focus()
+}
+
+// rowAt is the form's row under the pointer. A section's name takes no click, and
+// while a panel form is open its fields alone do.
+func (f *targetForm) rowAt(_, line int) hovered {
+	if i := line - f.top; i >= 0 && i < len(f.drawn) && f.drawn[i] >= 0 {
+		return hovered{kind: hoverFormRow, index: f.drawn[i]}
+	}
+	return hovered{}
+}
+
+// click puts the cursor on what rowAt found. A second click does no more: Enter in
+// a field would save the whole target.
+func (f *targetForm) click(row int) tea.Cmd {
+	if f.panel.open {
+		return f.panel.to(row)
+	}
+	return f.to(row)
 }
 
 // focus puts the text cursor in the field the form's cursor is on, where it
@@ -653,19 +679,7 @@ func (f *targetForm) panelKey(sf surface, msg keyPress) (formResult, tea.Cmd) {
 		if msg.shiftTab() || key.Matches(msg, sf.keys.Up) {
 			step = -1
 		}
-		p.title.Blur()
-		p.command.Blur()
-		p.agent.Blur()
-		p.field = (p.field + step + panelFields) % panelFields
-		switch p.field {
-		case pfTitle:
-			return res, p.title.Focus()
-		case pfCommand:
-			return res, p.command.Focus()
-		case pfAgent:
-			return res, p.agent.Focus()
-		}
-		return res, nil
+		return res, p.to((p.field + step + panelFields) % panelFields)
 	case key.Matches(msg, sf.keys.Enter):
 		command, err := splitCommand(p.command.Value())
 		if err != nil {
@@ -700,6 +714,23 @@ func (f *targetForm) panelKey(sf surface, msg keyPress) (formResult, tea.Cmd) {
 		return res, cmd
 	}
 	return res, nil
+}
+
+// to puts the panel form's cursor on a field, and the typing with it.
+func (p *panelForm) to(field int) tea.Cmd {
+	p.title.Blur()
+	p.command.Blur()
+	p.agent.Blur()
+	p.field = field
+	switch field {
+	case pfTitle:
+		return p.title.Focus()
+	case pfCommand:
+		return p.command.Focus()
+	case pfAgent:
+		return p.agent.Focus()
+	}
+	return nil
 }
 
 // keyColumn is the columns the keys of targets take on their rows, w wide, on
@@ -831,12 +862,15 @@ func describeTarget(t revier.Target) string {
 }
 
 // lines is the target form, one line a row with a heading above each
-// section, and the line the cursor is on.
-func (f targetForm) lines(th theme.Theme, w int) ([]string, int) {
+// section, and the line the cursor is on. over is the row the pointer is on, or
+// -1. It records what a click on each line reaches (rowAt).
+func (f *targetForm) lines(th theme.Theme, w, over int) ([]string, int) {
 	var out []string
+	f.drawn = nil
 	at := 0
 	for r, row := range f.rows() {
 		if row.section != "" {
+			f.drawn = append(f.drawn, -1)
 			out = append(out, th.Path.Render("  ")+th.Heading.Render(row.section))
 		}
 		sel := r == f.cursor
@@ -845,13 +879,20 @@ func (f targetForm) lines(th theme.Theme, w int) ([]string, int) {
 		}
 		if row.kind == rowPanel && f.panel.open && f.panel.index == row.field ||
 			row.kind == rowAddPanel && f.panel.open && f.panel.index == len(f.panels) {
-			lines, field := f.panel.lines(th, w)
+			lines, field := f.panel.lines(th, w, over)
 			at = len(out) + field
 			out = append(out, lines...)
+			f.drawn = append(f.drawn, pfKind, pfTitle, pfCommand, pfAgent)
 			continue
 		}
-		sel = sel && !f.panel.open
-		style := rowStyle(th, sel, false)
+		lit := r == over
+		if f.panel.open {
+			sel, lit = false, false
+			f.drawn = append(f.drawn, -1)
+		} else {
+			f.drawn = append(f.drawn, r)
+		}
+		style := rowStyle(th, sel, lit)
 		var value string
 		var in *textinput.Model
 		switch row.kind {
@@ -883,7 +924,7 @@ func (f targetForm) lines(th theme.Theme, w int) ([]string, int) {
 		case rowAddPanel:
 			value = style(th.ProjectName).Render("add a panel")
 		}
-		out = append(out, formLine(th, "  ", sel, row.label, in, value, f.note(row), w))
+		out = append(out, formLine(th, "  ", sel, lit, row.label, in, value, f.note(row), w))
 	}
 	return out, at
 }
@@ -934,8 +975,9 @@ func (f targetForm) note(row formRow) string {
 }
 
 // lines is the panel form, and the line the cursor is on. The notes say what
-// goes in each field for the kind chosen.
-func (p panelForm) lines(th theme.Theme, w int) ([]string, int) {
+// goes in each field for the kind chosen. over is the field the pointer is on,
+// or -1.
+func (p panelForm) lines(th theme.Theme, w, over int) ([]string, int) {
 	command, agent := "the program and its arguments", "only for the kind agent"
 	switch p.kind {
 	case revier.PanelShell:
@@ -943,12 +985,12 @@ func (p panelForm) lines(th theme.Theme, w int) ([]string, int) {
 	case revier.PanelAgent:
 		agent = "a named agent, in place of the command"
 	}
-	kind := rowStyle(th, p.field == pfKind, false)(th.ProjectName).Render("‹ " + string(p.kind) + " ›")
+	kind := rowStyle(th, p.field == pfKind, over == pfKind)(th.ProjectName).Render("‹ " + string(p.kind) + " ›")
 	out := []string{
-		formLine(th, "    ", p.field == pfKind, "kind", nil, kind, "", w),
-		formLine(th, "    ", p.field == pfTitle, "title", &p.title, "", "the panel's first title", w),
-		formLine(th, "    ", p.field == pfCommand, "command", &p.command, "", command, w),
-		formLine(th, "    ", p.field == pfAgent, "agent", &p.agent, "", agent, w),
+		formLine(th, "    ", p.field == pfKind, over == pfKind, "kind", nil, kind, "", w),
+		formLine(th, "    ", p.field == pfTitle, over == pfTitle, "title", &p.title, "", "the panel's first title", w),
+		formLine(th, "    ", p.field == pfCommand, over == pfCommand, "command", &p.command, "", command, w),
+		formLine(th, "    ", p.field == pfAgent, over == pfAgent, "agent", &p.agent, "", agent, w),
 	}
 	return out, p.field
 }

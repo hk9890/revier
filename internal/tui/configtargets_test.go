@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/theme"
@@ -847,5 +849,66 @@ func TestABlankLineEndsATargetForm(t *testing.T) {
 				t.Errorf("%s screen, form of row %d: want one blank line, then %q:\n%s", name, row, next, screen(m))
 			}
 		}
+	}
+}
+
+// A click on a field of the target form or of the panel form puts the cursor and
+// the typing there, wherever the wheel left the body, and keeps what is typed.
+// The body stays, so the field is still under the pointer.
+func TestAClickOnAFieldOfAFormGoesThere(t *testing.T) {
+	for name, open := range targetScreens(t) {
+		for _, notches := range []int{0, 5} {
+			m, _ := press(downs(resize(open(), 80, 16), 3), "enter")
+			m = typeInto(m, "notes")
+			for range notches {
+				m = wheel(m, 5, tea.MouseWheelDown)
+			}
+			x, y := cellOf(t, m, "match title")
+			m = clickAt(clickAt(m, x, y), x, y)
+			m = typeInto(m, "^n$")
+			if row := lines(m)[y]; !strings.Contains(row, "▌ match title   ^n$") {
+				t.Errorf("%s screen, %d notches: the clicked line = %q, want the cursor and what was typed:\n%s", name, notches, row, screen(m))
+			}
+			m = resize(m, 80, 60)
+			if s := screen(m); !strings.Contains(s, "name          notes") {
+				t.Errorf("%s screen: the name typed before the click is gone:\n%s", name, s)
+			}
+
+			x, y = cellOf(t, m, "add a panel")
+			m, _ = press(clickAt(m, x, y), "enter")
+			x, y = cellOf(t, m, "empty for your shell")
+			m = typeInto(clickAt(m, x, y), "tt")
+			if row := cursorOn(m); !strings.Contains(row, "command       tt") {
+				t.Errorf("%s screen: the panel form's cursor is on %q, want its command:\n%s", name, row, screen(m))
+			}
+		}
+	}
+}
+
+// While a form is open its own rows alone take the pointer: a row of the screen,
+// a section's name and the blank line after the form take none, nor does a row of
+// the target form while a panel is open in it.
+func TestTheRestOfTheScreenTakesNoClickUnderAForm(t *testing.T) {
+	inColour(t)
+	for name, open := range targetScreens(t) {
+		m, _ := press(open(), "enter")
+		still := func(m tui.Model, text string, below int) {
+			t.Helper()
+			x, y := cellOf(t, m, text)
+			if got := clickAt(motion(m, x, y+below), x, y+below); drawn(got) != drawn(m) {
+				t.Errorf("%s screen: a click %d lines below %q changes the screen:\n%s", name, below, text, drawn(got))
+			}
+		}
+		still(m, "editor", 0)
+		still(m, "timeout", 1)
+		still(m, "add a panel", 1)
+
+		x, y := cellOf(t, m, "match title")
+		if lit := theme.Default().OnHover(theme.Default().Label).Render("match title   "); !strings.Contains(drawn(motion(m, x, y)), lit) {
+			t.Errorf("%s screen: the field under the pointer is not lit", name)
+		}
+		x, y = cellOf(t, m, "add a panel")
+		m, _ = press(clickAt(m, x, y), "enter")
+		still(m, "match title", 0)
 	}
 }

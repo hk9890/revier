@@ -402,7 +402,13 @@ func cycle(values []string, current string, step int) string {
 const configLabelWidth = 14
 
 // shape is text over the whole width: the screen is about no project.
-func (cs *configScreen) shape() shape { return shape{at: cs.settingAt} }
+// An open form's rows take the clicks in place of the screen's.
+func (cs *configScreen) shape() shape {
+	if cs.tform.open {
+		return shape{at: cs.tform.rowAt}
+	}
+	return shape{at: cs.settingAt}
+}
 
 // settingAt is the row under the pointer, and the arrow of its value.
 func (cs *configScreen) settingAt(x, line int) hovered {
@@ -506,11 +512,16 @@ func (cs *configScreen) body(sf surface) bodyText {
 // the cursor, which stays: the problems over the first row are read so on a
 // short terminal, and the next key brings the cursor's row back. A click puts
 // the cursor on its row, where it is, and a second one runs it as Enter does. A
-// click on an arrow of the row's value steps it, each time.
+// click on an arrow of the row's value steps it, each time. In an open form a
+// click goes to the field.
 func (cs *configScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	if p.wheel != 0 {
 		cs.wheeled()
 		return outcome{err: sf.err, scroll: p.wheel}, nil
+	}
+	if p.over.kind == hoverFormRow {
+		cs.chosen()
+		return outcome{}, cs.tform.click(p.over.index)
 	}
 	if p.over.kind != hoverSetting {
 		return outcome{err: sf.err}, nil
@@ -571,8 +582,9 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	// tform draws the target form's lines, and keeps its cursor's line in
 	// view, or every line of it the first time it is drawn.
 	tform := func() {
-		lines, cursor := cs.tform.lines(th, w)
+		lines, cursor := cs.tform.lines(th, w, sf.over.at(hoverFormRow))
 		start := strings.Count(b.String(), "\n")
+		cs.tform.top = start
 		top, at = start+cursor, start+cursor
 		if cs.placeForm {
 			cs.placeForm = false
@@ -649,10 +661,10 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	return strings.TrimSuffix(b.String(), "\n"), top, at
 }
 
-// rowAt is the row drawn on a body line. A form, a value being typed and a
-// delete question hold the screen, so no row takes a click while one is up.
+// rowAt is the row drawn on a body line. A value being typed and a delete
+// question hold the screen, so no row takes a click while one is up.
 func (cs *configScreen) rowAt(line int) (int, bool) {
-	if cs.chord.Focused() || cs.text.Focused() || cs.tform.open || cs.drop != nil {
+	if cs.chord.Focused() || cs.text.Focused() || cs.drop != nil {
 		return 0, false
 	}
 	r, ok := cs.lines[line]
