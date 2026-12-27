@@ -242,7 +242,8 @@ func (mi *mirror) screenLines() []string {
 // agent key names, or the part the user scrolled to. A mirror that holds
 // another agent's screen has not been asked for this one yet and says it is
 // reading, so an agent is never drawn over the screen of the one the cursor
-// left.
+// left. Scrolled up it follows nothing, and its last line says that more is
+// below.
 //
 // The room and the width are kept: a read and a wheel that come before the
 // next draw bound the scroll by what is on the screen.
@@ -273,6 +274,9 @@ func (mi *mirror) view(th theme.Theme, key listedKey, w, rows int) string {
 	shown := lines[max(end-rows, 0):end]
 	if mi.masked {
 		shown = masked(shown)
+	}
+	if end < len(lines) && rows > 1 {
+		shown = append(slices.Clone(shown[:rows-1]), th.Meta.Render(th.Glyphs.More+" more"))
 	}
 	return strings.Join(shown, "\n")
 }

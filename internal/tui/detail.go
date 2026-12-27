@@ -246,11 +246,16 @@ func (m *Model) detailContent(v revier.ProjectView) string {
 		return facts
 	}
 	// The mirror starts level with the name: its heading's blank line is a
-	// separator from a section above it, and there is none here.
+	// separator from a section above it, and there is none here. Beside facts
+	// taller than the pane it ends over the line that says so.
+	rows := m.detail.Height() + 1
+	if strings.Count(facts, "\n") > m.detail.Height() {
+		rows--
+	}
 	return lipgloss.JoinHorizontal(lipgloss.Top,
 		lipgloss.NewStyle().Width(maxFactsWidth).Render(facts),
 		strings.Repeat(" ", gridGap),
-		strings.TrimPrefix(m.agentScreen(key, w-gridGap-maxFactsWidth, m.detail.Height()+1), "\n"))
+		strings.TrimPrefix(m.agentScreen(key, w-gridGap-maxFactsWidth, rows), "\n"))
 }
 
 // besideFacts reports the wide layout of the project pane: the mirror beside

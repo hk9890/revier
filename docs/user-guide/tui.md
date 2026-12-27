@@ -81,7 +81,9 @@ Under it the pane shows the project's status, path, git URL and
   no such panel is open.
 
 When the pane holds more than the terminal shows, its last line says
-`↓ more`; scroll the pane to read the rest.
+`↓ more`; scroll the pane to read the rest. The agent's terminal says so too
+while you are scrolled up in it, and follows the agent again once you scroll
+back to its end.
 
 The tags take one line. When they do not fit, the line ends in how many more
 there are, or a tag too long for the line ends in …: click it to show every

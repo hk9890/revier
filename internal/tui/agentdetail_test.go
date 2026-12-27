@@ -360,8 +360,8 @@ func TestTheWheelOverTheProjectPaneScrollsTheMirror(t *testing.T) {
 	m, _, _ := shownWorld(t, 140, 30, shownAgent{status: revier.StatusIdle, screen: strings.Join(numbered("row", 80), "\n")})
 	m = wheel(m, paneBorder(t, m)+4, tea.MouseWheelUp)
 	body := pane(m)
-	if strings.Contains(body, "row 79") || !strings.Contains(body, "row 76") {
-		t.Errorf("pane is not scrolled up by a notch:\n%s", body)
+	if strings.Contains(body, "row 76") || !strings.HasSuffix(body, "row 75\n↓ more") {
+		t.Errorf("pane is not scrolled up by a notch, with more marked in its last line:\n%s", body)
 	}
 	if !strings.HasPrefix(body, "Project  duo") {
 		t.Errorf("the wheel moved the facts above the mirror:\n%s", body)
@@ -396,8 +396,18 @@ func TestTheWheelOverTheFactsBesideTheMirrorScrollsThePane(t *testing.T) {
 		agents[i] = shownAgent{status: revier.StatusWorking, screen: "at work"}
 	}
 	agents[0] = shownAgent{status: revier.StatusIdle, screen: strings.Join(numbered("row", 60), "\n")}
-	m, _, _ := shownWorld(t, 300, 12, agents...)
+	m, _, _ := shownWorld(t, 300, 14, agents...)
 	border := paneBorder(t, m)
+
+	// The pane's last line says more is below the facts: the mirror ends over
+	// it, and hides nothing under it.
+	if body := pane(m); !strings.HasSuffix(body, "row 59\n↓ more") {
+		t.Errorf("the pane's mark hides the end of the mirror:\n%s", body)
+	}
+	up := wheel(m, border+120, tea.MouseWheelUp)
+	if body := pane(up); !strings.HasSuffix(body, "↓ more\n↓ more") || !strings.Contains(body, "row 55") || strings.Contains(body, "row 56") {
+		t.Errorf("the mirror scrolled up beside facts with more below has no mark of its own:\n%s", body)
+	}
 
 	next, _ := m.Update(tea.MouseWheelMsg{X: border + 4, Y: 8, Button: tea.MouseWheelDown})
 	m = next.(tui.Model)
@@ -406,7 +416,7 @@ func TestTheWheelOverTheFactsBesideTheMirrorScrollsThePane(t *testing.T) {
 	}
 
 	m = wheel(m, border+120, tea.MouseWheelUp)
-	if body := pane(m); strings.Contains(body, "row 59") || !strings.Contains(body, "row 56") {
+	if body := pane(m); strings.Contains(body, "row 56") || !strings.Contains(body, "row 55") {
 		t.Errorf("the wheel over the mirror did not scroll it by a notch:\n%s", body)
 	}
 }
