@@ -144,6 +144,7 @@ func TestAMachineThatCannotBeWorkedOnSaysWhy(t *testing.T) {
 
 // A visit that the machine refused ends with a status that says the machine
 // answers, and why it could not be shown, and one that ssh failed with neither.
+// One whose surface came up there before its line was lost says that too.
 func TestAVisitSaysWhetherTheMachineAnswered(t *testing.T) {
 	_, down := farMachine(t)
 	ends := func(name string, want int, words string) {
@@ -160,6 +161,8 @@ func TestAVisitSaysWhetherTheMachineAnswered(t *testing.T) {
 	if err := os.Remove(filepath.Join(filepath.Dir(down), "revier")); err != nil {
 		t.Fatal(err)
 	}
+	testenv.Tool(t, "revier", shell.Quote(os.Args[0])+" \"$@\"; exit 255")
+	ends("a line lost", tui.LostThere, "the connection ended")
 	testenv.Tool(t, "revier", "echo 'revier: the reviers do not match' >&2; exit 1")
 	ends("another relay", tui.FailedThere, "do not match")
 	testenv.Tool(t, "revier", "echo 'revier: command not found' >&2; exit 127")

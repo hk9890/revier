@@ -106,7 +106,7 @@ func cmdVisit(out io.Writer, args []string, presses io.Reader) error {
 	defer leave()
 	page, err := showConnecting(os.Stdin, out, args[0], leave)
 	if err != nil {
-		return endOfVisit(failedHere{err})
+		return endOfVisit(failedHere{err}, false)
 	}
 	defer page.end()
 	pressed := make(chan string, 8)
@@ -132,7 +132,7 @@ func cmdVisit(out io.Writer, args []string, presses io.Reader) error {
 	if page.left.Load() {
 		return farEnd(tui.LeftConnecting)
 	}
-	return endOfVisit(err)
+	return endOfVisit(err, page.greeted.Load())
 }
 
 // visitPopup is visitCmd's word for a surface that is the popup.
@@ -346,17 +346,25 @@ type visitEnd struct {
 }
 
 // endOfVisit is err with the status that tells a machine that answers from one
-// that ssh does not reach, and both from a failure of this desktop.
-func endOfVisit(err error) error {
+// that ssh does not reach, both from a failure of this desktop, and each from
+// what ended a surface that came up there.
+func endOfVisit(err error, cameUp bool) error {
+	var far farEnd
 	switch {
 	case errors.Is(err, revier.ErrNoRevier):
 		return visitEnd{err, tui.NoRevierThere}
+	case errors.As(err, new(failedThere)) && cameUp:
+		return visitEnd{err, tui.FailedOnceUp}
 	case errors.As(err, new(failedThere)):
 		return visitEnd{err, tui.FailedThere}
 	case errors.As(err, new(failedHere)):
 		return visitEnd{err, tui.FailedHere}
+	case err == nil, !cameUp, errors.As(err, &far) && far == tui.LeftForMachines:
+		return err
+	case far != 0:
+		return errSaid{visitEnd{err, tui.LostThere}}
 	}
-	return err
+	return visitEnd{err, tui.LostThere}
 }
 
 // farEnd is the status the command on the other machine ended with, once it
