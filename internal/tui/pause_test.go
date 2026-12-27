@@ -12,7 +12,6 @@ import (
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
-	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
@@ -76,18 +75,14 @@ func TestThePauseOfOneAgentNamesIt(t *testing.T) {
 	}
 }
 
-// What an agent said last names it only in its own conversation: with another one
-// in the panel, the question has the harness alone. While the pause runs, the
-// question stays the one that was asked.
-func TestThePauseQuestionQuotesNoOtherConversation(t *testing.T) {
-	m, _, probes := listedWorld(t, 200, 40, listed{project: "demo", status: revier.StatusWorking, said: "I moved the DNS zone.", session: "s1"})
-	m, _ = press(m, "alt+p")
-	if sub := lines(survey(m))[2]; !strings.Contains(sub, `Pause claude "I moved the DNS zone." of demo?`) {
-		t.Errorf("question = %q, want what the agent said last", sub)
-	}
-	probes[0].State.Session = "s2"
-	if sub := lines(survey(m))[2]; !strings.Contains(sub, "Pause claude of demo?") {
-		t.Errorf("question = %q with another conversation in the panel, want the harness alone", sub)
+// The question does not quote what an agent with no title said last: another
+// agent can run in the panel since. While the pause runs, the question stays the
+// one that was asked.
+func TestThePauseQuestionQuotesOnlyWhatTheSurveySees(t *testing.T) {
+	said, _, _ := listedWorld(t, 200, 40, listed{project: "demo", status: revier.StatusWorking, said: "I moved the DNS zone."})
+	said, _ = press(said, "alt+p")
+	if sub := lines(said)[2]; !strings.Contains(sub, "Pause claude of demo?") {
+		t.Errorf("question = %q, want the harness alone", sub)
 	}
 
 	m, rt := pauseWorld(t)
@@ -99,31 +94,22 @@ func TestThePauseQuestionQuotesNoOtherConversation(t *testing.T) {
 	}
 }
 
-// A question too long for its line cuts the project's name in its middle, and
-// then what the agent is on, so it keeps its end, on the pause as on the close.
-func TestAQuestionTooLongForItsLineKeepsItsEnd(t *testing.T) {
-	const name = "customer-portal-frontend"
-	rt := hosttest.NewRuntime("rt")
-	rt.Add("session:"+name, "", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "opencode busy Terraform: move DNS to the new zone", PID: 21})
-	c := pauseCoreOn(rt, &hosttest.FakeLedger{})
-	c.Probes = []revier.AgentProbe{hosttest.SessionProbe{TitleProbe: hosttest.TitleProbe{Harness: "opencode"}, Steer: true}}
-	projects := []core.Project{core.PrepareProject(revier.Project{Name: name, Path: t.TempDir(), Targets: []revier.Target{
-		{Name: "home", Home: true, Runtime: &revier.Realization{Launch: []string{"kitty"}, Match: revier.Match{Title: "^session:" + name + "$"}}},
-	}})}
-	m := refreshed(t, c, projects, t.TempDir())
-	question := func(m tui.Model, key string) string {
-		sub, _, _ := strings.Cut(lines(step(m, key))[2], "│")
-		return strings.TrimSpace(sub)
-	}
-	if got := question(resize(m, 30, 36), "alt+p"); !strings.HasPrefix(got, "Pause custo") || !strings.HasSuffix(got, "end?") {
-		t.Errorf("question = %q for the project, want both ends of its name", got)
-	}
-	m = switched(m)
-	for w := 44; w <= 160; w += 4 {
-		for _, key := range []string{"alt+p", "alt+q"} {
-			got := question(resize(m, w, 36), key)
-			if !strings.Contains(got, ` opencode "Terra`) || !strings.Contains(got, " of cust") || !strings.HasSuffix(got, "end?") {
-				t.Errorf("width %d, %s: question = %q, want the agent and both ends of the project's name", w, key, got)
+// A question too long for its line cuts the project's name in its middle, on the
+// pause as on the close. With no room for that, the line's end is cut, once.
+func TestAQuestionTooLongForItsLineCutsTheProject(t *testing.T) {
+	m, _, _ := listedWorld(t, 200, 36, listed{project: "customer-portal-frontend", status: revier.StatusWorking, on: "Terraform: move DNS to the new zone"})
+	for _, tc := range []struct {
+		width int
+		want  string
+	}{
+		{150, ` claude "Terraform: move DNS to …" of customer-portal-frontend?`},
+		{120, ` claude "Terraform: move DNS to …" of cust…rontend?`},
+		{104, ` claude "Terraform: move DNS to …" of customer-p…`},
+	} {
+		for key, verb := range map[string]string{"alt+p": "Pause", "alt+q": "Close"} {
+			sub, _, _ := strings.Cut(lines(step(resize(m, tc.width, 36), key))[2], "│")
+			if got := strings.TrimSpace(sub); got != verb+tc.want {
+				t.Errorf("width %d: question = %q, want %q", tc.width, got, verb+tc.want)
 			}
 		}
 	}

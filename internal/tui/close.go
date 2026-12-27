@@ -523,7 +523,26 @@ func firstOpen(closed core.Closed) string {
 // or alt+q on an agent row asked for, in width cells. del and alt+q on one agent
 // ask the same.
 func (s *shutdown) closeTitle(width int) string {
-	return s.verb() + " " + s.titleIn(width-lipgloss.Width(s.verb()+" ?")) + "?"
+	label := ""
+	if s.pick != (core.CloseRow{}) {
+		label = s.label
+	}
+	return asksAbout(s.verb(), label, s.project, width)
+}
+
+// asksAbout is the question whether to do verb to a project, or to the target or
+// the agent of it that label names. A project's name with no room is cut in its
+// middle, so the question keeps its end. With under minTitleName cells for the
+// name, the line's end is cut instead, once.
+func asksAbout(verb, label string, project revier.ProjectName, width int) string {
+	head, name := verb+" ", string(project)
+	if label != "" {
+		head += label + " of "
+	}
+	if room := width - lipgloss.Width(head+"?"); room >= minTitleName {
+		name = elide(name, room)
+	}
+	return head + name + "?"
 }
 
 // title names what a close del or alt+del asked for closes.
@@ -531,26 +550,18 @@ func (s *shutdown) title() string {
 	return s.titleIn(math.MaxInt)
 }
 
-// minTitleName is the cells a name keeps in a question or in the footer's line.
+// minTitleName is the cells a name keeps in the footer's line and in a question.
 // With less it names nothing, and the line's end is cut instead, with an ellipsis.
 const minTitleName = 12
 
 // titleIn is the title in width cells, the project's name cut in its middle
 // where the whole does not fit, to minTitleName cells at least.
 func (s *shutdown) titleIn(width int) string {
+	label := ""
 	if s.pick != (core.CloseRow{}) {
-		return rowOfProject(s.label, s.project, width)
+		label = s.label + " of "
 	}
-	return elide(string(s.project), max(width, minTitleName))
-}
-
-// rowOfProject names a target or an agent and its project in width cells. The
-// project's name is cut in its middle first, to minTitleName cells, and then the
-// label at its end, where an agent's says what it is on.
-func rowOfProject(label string, project revier.ProjectName, width int) string {
-	width -= lipgloss.Width(" of ")
-	label = ellipsis(label, max(width-min(lipgloss.Width(string(project)), minTitleName), minTitleName))
-	return label + " of " + elide(string(project), max(width-lipgloss.Width(label), minTitleName))
+	return label + elide(string(s.project), max(width-lipgloss.Width(label), minTitleName))
 }
 
 // verb is what the confirm step's first row does for a close.

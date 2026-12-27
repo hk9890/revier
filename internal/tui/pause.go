@@ -9,7 +9,6 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/theme"
@@ -35,13 +34,12 @@ const pauseWait = 30 * time.Second
 // survey makes of it, the cursor, whether the pause runs, and the screen it
 // was opened from, which it returns to.
 type pauseScreen struct {
-	scope   core.PauseScope
-	label   string           // the agent of a scope of one agent, as agentLabel names it
-	session revier.SessionID // the conversation that agent held as the confirm opened
-	rows    []core.PauseRow
-	row     int
-	list    choiceList
-	asking  bool
+	scope  core.PauseScope
+	label  string // the agent of a scope of one agent, as agentLabel names it
+	rows   []core.PauseRow
+	row    int
+	list   choiceList
+	asking bool
 	choiceView
 	back screen
 }
@@ -95,9 +93,9 @@ func (m Model) openPause(s core.PauseScope) (tea.Model, tea.Cmd) {
 
 // planPause draws the plan again from the last survey, and names the agent of a
 // scope of one as that survey sees it: another one can run in the panel by now.
-// What the agent said last is read only until the confirm opens, so it names no
-// other conversation. With no such agent in the survey the name stands, and
-// while the pause runs so do the plan and the name.
+// It reads nothing of what the agent said last, which can be the words of the
+// one before it. With no such agent in the survey the name stands, and while the
+// pause runs so do the plan and the name.
 func (m Model) planPause() {
 	p := m.pause
 	if p.asking {
@@ -106,16 +104,9 @@ func (m Model) planPause() {
 	p.plan(m.surface())
 	for _, v := range m.views {
 		for _, a := range v.Agents {
-			if core.PauseScopeOf(v.Project.Name, a) != p.scope {
-				continue
+			if core.PauseScopeOf(v.Project.Name, a) == p.scope {
+				p.label = agentLabel(newAgentItem(a, v.Project, revier.AgentDetail{}, m.now()))
 			}
-			said := m.pane.detail(keyOf(a))
-			if p.label == "" {
-				p.session = a.State.Session
-			} else if a.State.Session != p.session {
-				said = revier.AgentDetail{}
-			}
-			p.label = agentLabel(newAgentItem(a, v.Project, said, m.now()))
 		}
 	}
 }
@@ -248,17 +239,12 @@ func (p *pauseScreen) verb() string {
 	return "Pause every agent"
 }
 
-// question is what the confirm asks, in width cells, with the names cut as the
-// close confirm cuts them.
+// question is what the confirm asks, in width cells.
 func (p *pauseScreen) question(width int) string {
-	room := width - lipgloss.Width("Pause ?")
-	switch {
-	case p.scope.OneAgent():
-		return "Pause " + rowOfProject(p.label, p.scope.Project, room) + "?"
-	case p.scope.Project != "":
-		return "Pause " + elide(string(p.scope.Project), max(room, minTitleName)) + "?"
+	if p.scope.Project == "" {
+		return p.verb() + "?"
 	}
-	return "Pause every agent?"
+	return asksAbout("Pause", p.label, p.scope.Project, width)
 }
 
 // shape is a text with the plan in the pane.
