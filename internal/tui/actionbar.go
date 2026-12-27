@@ -191,7 +191,7 @@ func barText(a barAction, modifier string) (label, key string) {
 
 // barModifier is the modifier every key on the bar starts with, which the bar
 // writes once in front of its buttons and not in each key: "alt+" eight times
-// took a quarter of the line. It is empty where one key differs, as the switch
+// took a quarter of the line. A button with no key has no say. It is empty where one key differs, as the switch
 // key does in the popup when the trigger key does not start with alt+: each key then
 // stands whole. A screen's own bar keeps its keys whole: it has few buttons
 // and a name in front of them.
@@ -204,7 +204,7 @@ func (m Model) barModifier() string {
 		return ""
 	}
 	for _, a := range buttons {
-		if !strings.HasPrefix(a.key, barSharedModifier) {
+		if a.key != "" && !strings.HasPrefix(a.key, barSharedModifier) {
 			return ""
 		}
 	}

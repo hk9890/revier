@@ -613,3 +613,33 @@ func TestASurfaceOnAnotherDesktopLosesNoWorkAndGuessesNoRow(t *testing.T) {
 		t.Error("a target key before the first survey acted on a row")
 	}
 }
+
+// The key that opens the popup is the one of the desktop the person sits at, and
+// the trigger key of the machine the popup shows is on that machine's: neither
+// the bar nor the help names it. A click still switches the lists.
+func TestThePopupOfAnotherMachineNamesNoTriggerKeyOfIts(t *testing.T) {
+	for away, named := range map[bool]bool{false: true, true: false} {
+		v := newVisitor(t)
+		v.m = v.m.WithPopup()
+		if away {
+			v.m = v.m.WithDesktop("box", func() {})
+		}
+		v.m.config.ui.TriggerKey = "alt+f8"
+		v.send(tea.WindowSizeMsg{Width: 160, Height: 400})
+		bar := ansi.Strip(v.m.topLine(160))
+		if !strings.Contains(bar, "alt+ agents ") || !strings.Contains(bar, "new n") || strings.Contains(bar, "f8") != named {
+			t.Errorf("away %v: bar = %q, want the trigger key named: %v", away, bar, named)
+		}
+		at := v.m.barCells()[0]
+		next, _ := at.action.run(v.m)
+		if !next.(Model).agents.shown {
+			t.Errorf("away %v: the button does not switch", away)
+		}
+
+		v.press(tea.KeyPressMsg{Code: 'h', Mod: tea.ModAlt})
+		help := ansi.Strip(v.m.View().Content)
+		if strings.Contains(help, "f8") != named || !strings.Contains(help, "switch between the projects and the agents") {
+			t.Errorf("away %v: help names the trigger key: %v, want %v:\n%s", away, !named, named, help)
+		}
+	}
+}

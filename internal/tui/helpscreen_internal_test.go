@@ -20,7 +20,7 @@ import (
 func TestTheHelpScreenReadsTheSurfaceWithNoRootModel(t *testing.T) {
 	th := theme.Default()
 	sf := surface{
-		theme: th, spun: th, keys: newKeyMap(), list: 100, page: 10, offset: 7,
+		theme: th, here: thisMachine, spun: th, keys: newKeyMap(), list: 100, page: 10, offset: 7,
 		tkeys: map[core.Chord]revier.TargetName{"ctrl+g": "pulls"},
 		popup: true, ui: config.UI{TriggerKey: "super+r"}, err: errors.New("boom"),
 	}
