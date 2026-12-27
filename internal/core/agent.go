@@ -957,7 +957,7 @@ func (c *Core) reread(ctx context.Context, a Agent) (revier.AgentState, error) {
 func (c *Core) listed(ctx context.Context, agents ...Agent) ([]revier.Instance, error) {
 	instances, err := c.Runtime.Instances(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("%s: instances: %w", c.Runtime.Name(), err)
+		return nil, &ListError{Host: c.Runtime.Name(), Err: err}
 	}
 	for _, a := range agents {
 		if holds(instances, a) {
@@ -967,7 +967,7 @@ func (c *Core) listed(ctx context.Context, agents ...Agent) ([]revier.Instance, 
 			return nil, err
 		}
 		if instances, err = c.Runtime.Instances(ctx); err != nil {
-			return nil, fmt.Errorf("%s: instances: %w", c.Runtime.Name(), err)
+			return nil, &ListError{Host: c.Runtime.Name(), Err: err}
 		}
 		break
 	}

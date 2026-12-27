@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -32,6 +33,7 @@ type closePlannedMsg struct {
 	project  revier.ProjectName
 	row      core.CloseRow
 	label    string
+	named    string // an agent's label with all of what it is on, for the question; empty for no agent
 	drop     bool
 	projects []core.Project // what the survey covered, for the recheck inside the close
 	plan     []core.CloseStep
@@ -85,8 +87,8 @@ func (m Model) askClose() (tea.Model, tea.Cmd) {
 // agentClose is the close of an agent row's agent. asks is alt+q's, which
 // always asks. The confirm offers to pause the agent first.
 func agentClose(it agentItem, asks bool) closePlannedMsg {
-	a, scope := it.agent, agentPause(it)
-	return closePlannedMsg{project: it.project.Name, row: core.CloseRow{Agent: a.Ref, Panel: a.Panel}, label: agentLabel(it), agent: asks, pauses: &scope}
+	a, scope, named := it.agent, agentPause(it), agentLabel(it)
+	return closePlannedMsg{project: it.project.Name, row: core.CloseRow{Agent: a.Ref, Panel: a.Panel}, label: cutLabel(named, 0), named: named, agent: asks, pauses: &scope}
 }
 
 // agentLabel names an agent in the question a close or a pause asks: its
@@ -97,12 +99,21 @@ func agentLabel(it agentItem) string {
 	if !it.says {
 		return harnessOf(it.agent)
 	}
-	return harnessOf(it.agent) + ` "` + ellipsis(plain.Line(it.text), agentLabelWidth) + `"`
+	return harnessOf(it.agent) + ` "` + plain.Line(it.text) + `"`
 }
 
-// agentLabelWidth is the most cells of what an agent is on that the question of
-// its close or its pause quotes, so the project the question ends in stays on
-// the line.
+// cutLabel is an agent's label in width cells: what the agent is on gives way, to
+// agentLabelWidth cells at least.
+func cutLabel(label string, width int) string {
+	lead, on, quotes := strings.Cut(label, `"`)
+	if !quotes || lipgloss.Width(label) <= width {
+		return label
+	}
+	return lead + `"` + ellipsis(strings.TrimSuffix(on, `"`), max(width-lipgloss.Width(lead)-2, agentLabelWidth)) + `"`
+}
+
+// agentLabelWidth is the cells of what an agent is on that a line keeps, so the
+// project the line ends in stays on it.
 const agentLabelWidth = 24
 
 // closeRow surveys and plans the close of the project, or of one row of it
@@ -357,7 +368,7 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 	}
 	*m.shut = shutdown{
 		step: shutConfirm, planned: true, planAt: time.Now(), projects: msg.projects, plan: msg.plan, pauses: msg.pauses,
-		one: true, project: msg.project, pick: msg.row, label: msg.label, drop: msg.drop, agent: msg.agent,
+		one: true, project: msg.project, pick: msg.row, label: msg.label, named: msg.named, drop: msg.drop, agent: msg.agent,
 		window: m.core.ClosesWindow(msg.plan),
 	}
 	m.shut.row = m.shut.startRow()
@@ -527,19 +538,20 @@ func firstOpen(closed core.Closed) string {
 func (s *shutdown) closeTitle(width int) string {
 	label := ""
 	if s.pick != (core.CloseRow{}) {
-		label = s.label
+		label = cmp.Or(s.named, s.label)
 	}
 	return asksAbout(s.verb(), label, s.project, width)
 }
 
 // asksAbout is the question whether to do verb to a project, or to the target or
-// the agent of it that label names. A project's name with no room is cut in its
-// middle, so the question keeps its end. With under minTitleName cells for the
-// name, the line's end is cut instead.
+// the agent of it that label names. With no room for all of it, what the agent is
+// on is cut first (cutLabel), then the project's name in its middle, so the
+// question keeps its end. With under minTitleName cells for the name, the line's
+// end is cut instead.
 func asksAbout(verb, label string, project revier.ProjectName, width int) string {
 	head, name := verb+" ", string(project)
 	if label != "" {
-		head += label + " of "
+		head += cutLabel(label, width-lipgloss.Width(head+" of "+name+"?")) + " of "
 	}
 	if room := width - lipgloss.Width(head+"?"); room >= minTitleName {
 		name = elide(name, room)

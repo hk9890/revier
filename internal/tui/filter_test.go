@@ -85,7 +85,7 @@ func TestTheFilterKeyOpensTheFilterScreen(t *testing.T) {
 	if row := valueRow(m, "] work"); !strings.HasPrefix(row, "▌ [x] work") || !strings.Contains(row, " 2 ") {
 		t.Errorf("work row = %q, want it chosen, under the cursor, with its 2 projects", row)
 	}
-	if f := footer(m); !strings.Contains(f, "space remove") || !strings.Contains(f, "alt+s save") {
+	if f := footer(m); !strings.Contains(f, "space remove") || !strings.Contains(f, "alt+s save default") {
 		t.Errorf("footer = %q, want the screen's keys", f)
 	}
 	m, _ = press(m, "alt+f")

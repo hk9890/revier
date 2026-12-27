@@ -625,8 +625,12 @@ func (m Model) bodyScrolls() bool {
 	return m.body.TotalLineCount() > m.body.Height()
 }
 
-// logsHint is what the footer puts behind an error the logs screen has more of.
-const logsHint = " (" + logsKey + " for details)"
+// logsHint is what the footer puts behind an error the logs screen has more of. The
+// key alone stands there where that leaves the error whole and hintWords do not.
+const (
+	logsHint  = " (" + logsKey + hintWords + ")"
+	hintWords = " for details"
+)
 
 // footer is the key legend, or the last failure. An error replaces the legend
 // rather than being added to it, until the next key press: the line has no
@@ -657,8 +661,12 @@ func (m Model) footer() string {
 		if logged && lipgloss.Width(text) > room && room >= hinted {
 			key = logsKey
 		}
+		words := hintWords
 		if key != "" {
 			room -= lipgloss.Width(logsHint)
+			if over := lipgloss.Width(text) - room; over > 0 && over <= len(hintWords) {
+				words, room = "", room+len(hintWords)
+			}
 		}
 		line := style.Render(" " + ellipsis(text, room))
 		if key != "" {
@@ -667,7 +675,7 @@ func (m Model) footer() string {
 			if m.over.kind == hoverFooter {
 				help = m.theme.OnHover(help)
 			}
-			line += style.Render(" (") + help.Render(key) + style.Render(" for details)")
+			line += style.Render(" (") + help.Render(key) + style.Render(words+")")
 		}
 		return line + style.Render(" ")
 	}

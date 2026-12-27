@@ -52,7 +52,7 @@ func TestAltRListsThisMachineOnce(t *testing.T) {
 func TestAltRWithNoMachinesSaysHowToAddOne(t *testing.T) {
 	m, _ := machinesWorld(t, "", "", nil)
 	m = step(m, "alt+r")
-	if body := oneLine(m); !strings.Contains(body, "No machines on the list.") || !strings.Contains(body, "A machine is another computer you reach over ssh that runs revier.") || !strings.Contains(body, "alt+n adds one") {
+	if body := oneLine(m); !strings.Contains(body, "No machines on the list.") || !strings.Contains(body, "A machine is another computer you reach over ssh that runs revier.") || !strings.Contains(body, "revier can show it in place of this one, with its windows on this desktop.") || !strings.Contains(body, "alt+n adds one") {
 		t.Errorf("screen =\n%s\nwant what a machine is and how to add one", screen(m))
 	}
 	f := footer(m)

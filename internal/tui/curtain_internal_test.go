@@ -119,6 +119,18 @@ func TestTheMainCurtainListsTheStepsByProject(t *testing.T) {
 	}
 }
 
+// Before a restore has its plan, the curtain says what it waits for beside its
+// spinner, and shows no count: 0 of 0 reads as a session with nothing in it.
+func TestTheCurtainCountsNoStepsBeforeThePlan(t *testing.T) {
+	for _, main := range []bool{true, false} {
+		m, s := curtainOn(t, main)
+		m = shown(t, m, s, curtain.State{Mode: "restore", Line: "surveying what is open now"})
+		if got := curtainText(m); strings.Contains(got, "/") || strings.Contains(got, "surveying what is open now …") != main {
+			t.Errorf("main %v: screen:\n%s\nwant no count, and the survey on the main one", main, got)
+		}
+	}
+}
+
 // Until its size and its first state are there, the curtain draws nothing: no
 // title of a walk it does not know, and no block in the corner.
 func TestTheCurtainDrawsNothingBeforeItsSizeAndState(t *testing.T) {

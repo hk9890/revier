@@ -349,8 +349,8 @@ func (m curtainModel) problems(room int) []string {
 // inline is text on one line, each run of spaces and newlines one space.
 func inline(text string) string { return strings.Join(strings.Fields(text), " ") }
 
-// runs is the line that says what runs now. It is blank before the first
-// report, so that the block keeps its height.
+// runs is the line that says what runs now. It is blank before the first report
+// of a shutdown, so that the block keeps its height.
 func (m curtainModel) runs() string {
 	if m.state.Line == "" {
 		return ""
@@ -435,7 +435,8 @@ func (m curtainModel) title() string {
 	return title
 }
 
-// bar is the progress bar and the count of steps done.
+// bar is the progress bar and the count of steps done, which waits for the plan:
+// a count of none reads as a walk with nothing to do.
 func (m curtainModel) bar() string {
 	width := m.barWidth()
 	n, of := m.state.N, m.state.Of
@@ -443,9 +444,11 @@ func (m curtainModel) bar() string {
 	if of > 0 {
 		fill = width * min(n, of) / of
 	}
-	return m.th.Accent.Render(strings.Repeat("━", fill)) +
-		m.th.Border.Render(strings.Repeat("━", width-fill)) +
-		"  " + m.th.Meta.Render(fmt.Sprintf("%d / %d", n, of))
+	bar := m.th.Accent.Render(strings.Repeat("━", fill)) + m.th.Border.Render(strings.Repeat("━", width-fill))
+	if of == 0 {
+		return bar
+	}
+	return bar + "  " + m.th.Meta.Render(fmt.Sprintf("%d / %d", n, of))
 }
 
 func (m curtainModel) barWidth() int {

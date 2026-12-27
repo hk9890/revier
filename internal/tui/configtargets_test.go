@@ -971,6 +971,9 @@ func TestAltSSavesTheTargetFromAnyRowOfItsForm(t *testing.T) {
 		if !strings.Contains(footer(m), "enter keep") {
 			t.Errorf("%s screen: alt+s in the panel form = %q, want it still open", name, footer(m))
 		}
+		if f := footer(resize(m, 60, 20)); !strings.Contains(f, "enter keep") || !strings.Contains(f, "esc cancel") {
+			t.Errorf("%s screen: footer of the panel form at 60 columns = %q, want what keeps the panel and what drops it", name, f)
+		}
 	}
 }
 

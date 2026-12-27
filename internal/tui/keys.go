@@ -237,7 +237,7 @@ func (k keyMap) helpForConfig(h configHelp) []key.Binding {
 	case configOnFormAdd:
 		return []key.Binding{field, helpKey(saveFormKey, "save"), helpKey("enter", "add"), cancel, k.Quit}
 	case configInPanelForm:
-		return []key.Binding{field, helpKey("←→", "kind"), helpKey("enter", "keep"), cancel, k.Quit}
+		return []key.Binding{field, helpKey("enter", "keep"), helpKey("←→", "kind"), cancel, k.Quit}
 	case configOnTarget:
 		return []key.Binding{
 			helpKey("↑↓", "move"), helpKey("enter", "edit"), helpKey(k.Delete.Help().Key, "delete"),

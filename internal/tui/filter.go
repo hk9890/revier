@@ -703,7 +703,7 @@ func (fs *filterScreen) help(sf surface) []key.Binding {
 	k := sf.keys
 	if fs.editing {
 		return []key.Binding{
-			helpKey("enter", "apply"), helpKey(saveFilterKey, "save"),
+			helpKey("enter", "apply"), helpKey(saveFilterKey, "save default"),
 			helpKey(k.Edit.Help().Key, "back to the tags"), helpKey("esc", "drop the edit"), k.Quit,
 		}
 	}
@@ -730,7 +730,7 @@ func (fs *filterScreen) help(sf surface) []key.Binding {
 	}
 	// tab stands over the key column, and alt+e and the clear key on the
 	// expression's line, so the footer keeps its room for the rest.
-	out := []key.Binding{helpKey("enter", "apply"), helpKey(saveFilterKey, "save"), helpKey("esc", "cancel"), k.Quit}
+	out := []key.Binding{helpKey("enter", "apply"), helpKey(saveFilterKey, "save default"), helpKey("esc", "cancel"), k.Quit}
 	switch other := fs.entry - len(entries); {
 	case onRow:
 		out = append([]key.Binding{space}, slices.Insert(out, 2, flip)...)
@@ -1056,8 +1056,8 @@ func (fs *filterScreen) heading(sf surface, head string, n, width int) string {
 
 // valueLine is one row of the value column: the mark of its key's choice,
 // the value label columns wide, how many projects have it under the other
-// choices, and what tags.md says it means. A value no project has under
-// them is dim, and stays where it is.
+// choices, and what tags.md says it means. The name of a value no project has
+// under them is dim, and stays where it is.
 func (fs *filterScreen) valueLine(sf surface, r tagValueRow, n int, sel, over bool, label, w int) string {
 	th := sf.theme
 	style := rowStyle(th, sel, over)
@@ -1070,16 +1070,16 @@ func (fs *filterScreen) valueLine(sf surface, r tagValueRow, n int, sel, over bo
 		}
 		mark = style(th.Accent).Render(box)
 	}
-	name, count := th.ProjectName, th.Count
+	name := th.ProjectName
 	if n == 0 {
-		name, count = th.NameDim, th.NameDim
+		name = th.NameDim
 	}
 	lead := style(th.Path).Render("  ")
 	if sel {
 		lead = cursor(th, true)
 	}
 	line := lead + mark + style(name).Render(pad(ellipsis(r.label(fs.searching()), label-1), label)) +
-		style(count).Render(fmt.Sprintf("%4d", n))
+		style(th.Count).Render(fmt.Sprintf("%4d", n))
 	if w >= rowNarrow && r.description != "" {
 		line += style(th.Meta).Render("  " + plain.Line(r.description))
 	}

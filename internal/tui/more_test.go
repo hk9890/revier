@@ -5,8 +5,11 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/tui"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // manyTags is a project with more rows than a short terminal has lines.
@@ -193,5 +196,39 @@ func TestTheFiltersProblemIsInViewOverTheMark(t *testing.T) {
 	m = typeInto(m, "type=work and")
 	if s := screen(m); !strings.Contains(cursorOn(m), "type=work and") || !strings.Contains(s, "at 1") {
 		t.Errorf("the row and its problem are not both in view:\n%s", s)
+	}
+}
+
+// The mark that says more is below stands over a row of the pane which nobody
+// sees: on a terminal with no split, as beside the list, the pointer hits
+// nothing there, wherever the wheel left the pane.
+func TestTheMarkOfThePaneInTheListsPlaceHitsNothing(t *testing.T) {
+	inColour(t)
+	marks := 0
+	for h := 8; h <= 23; h++ {
+		m, _, _ := listedSurface(t, 80, h,
+			listed{project: "work", status: revier.StatusWorking, on: longActivity},
+			listed{project: "work", status: revier.StatusWorking, on: longActivity},
+			listed{project: "work", status: revier.StatusWorking, on: longActivity})
+		m, _ = press(m, "alt+t")
+		for notch := range 8 {
+			y := len(lines(m)) - 2
+			if strings.Contains(lines(m)[y], "↓ more") {
+				marks++
+				m = motion(m, 5, y+1) // off the row the wheel turned over
+				if lit := motion(m, 5, y); drawn(lit) != drawn(m) {
+					t.Errorf("80x%d, %d notches down: the pointer on the mark lights a row:\n%s", h, notch, screen(lit))
+				}
+				once, first := clickCell(m, 5, y)
+				twice, second := clickCell(once, 5, y)
+				if first != nil || second != nil || screen(twice) != screen(m) {
+					t.Errorf("80x%d, %d notches down: a click on the mark acts:\n%s\nwant it as before:\n%s", h, notch, screen(twice), screen(m))
+				}
+			}
+			m = wheel(m, 5, tea.MouseWheelDown)
+		}
+	}
+	if marks == 0 {
+		t.Error("no pane says that it goes on")
 	}
 }

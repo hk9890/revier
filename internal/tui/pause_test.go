@@ -37,7 +37,7 @@ func TestAltPOpensTheConfirmOfWhereItIsPressed(t *testing.T) {
 			m, rt := pauseWorld(t)
 			m, _ = press(c.to(m), "alt+p")
 			s := screen(m)
-			for _, want := range []string{c.question, c.choice, "Cancel", "asks 1", "Pause plan", "home:1", core.StopPrompt[:40]} {
+			for _, want := range []string{c.question, c.choice, "Cancel", "asks 1 agent", "Pause plan", "home:1", core.StopPrompt[:40]} {
 				if !strings.Contains(s, want) {
 					t.Errorf("screen lacks %q:\n%s", want, s)
 				}
@@ -55,7 +55,7 @@ func TestAltPOpensTheConfirmOfWhereItIsPressed(t *testing.T) {
 // another agent can run in the panel by then, and stays while the runtime does
 // not answer.
 func TestThePauseOfOneAgentNamesIt(t *testing.T) {
-	const asks = `Pause agent "Terraform: move DNS to …" of demo?`
+	const asks = `Pause agent "Terraform: move DNS to the new zone" of demo?`
 	for _, keys := range [][]string{{"alt+p"}, {"alt+q", "alt+p"}, {"delete", "alt+p"}} {
 		m, rt := pauseWorld(t)
 		rt.Retitle("1", "agent busy Terraform: move DNS to the new zone")
@@ -95,15 +95,15 @@ func TestThePauseQuestionQuotesOnlyWhatTheSurveySees(t *testing.T) {
 	}
 }
 
-// A question too long for its line cuts the project's name in its middle, on the
-// pause as on the close. With no room for that, the line's end is cut, once.
+// A question too long for its line cuts what the agent is on, down to 24 cells, and
+// then the project's name in its middle, on the pause as on the close. With no room for that, the line's end is cut, once.
 func TestAQuestionTooLongForItsLineCutsTheProject(t *testing.T) {
 	m, _, _ := listedWorld(t, 200, 36, listed{project: "customer-portal-frontend", status: revier.StatusWorking, on: "Terraform: move DNS to the new zone"})
 	for _, tc := range []struct {
 		width int
 		want  string
 	}{
-		{150, ` claude "Terraform: move DNS to …" of customer-portal-frontend?`},
+		{150, ` claude "Terraform: move DNS to the…" of customer-portal-frontend?`},
 		{120, ` claude "Terraform: move DNS to …" of cust…rontend?`},
 		{104, ` claude "Terraform: move DNS to …" of customer-p…`},
 	} {
@@ -193,7 +193,7 @@ func TestThePausePlanSaysWhyItSkipsAnAgent(t *testing.T) {
 	if s := pane(m); !strings.Contains(s, "skip") || !strings.Contains(s, "it waits for you: answer it first") {
 		t.Errorf("pane = %q, want the waiting agent skipped with its reason", s)
 	}
-	if s := screen(m); !strings.Contains(s, "asks 1 · 1 you stop yourself") {
+	if s := screen(m); !strings.Contains(s, "asks 1 agent · skips 1") {
 		t.Errorf("screen = %q, want the skip counted", s)
 	}
 }
@@ -213,7 +213,7 @@ func TestThePausePlanSaysWhatItDoesToEachAgent(t *testing.T) {
 	if want := []string{"ask home:1", "skip home:2", "keep home:3", "keep home:4", "ask home:5"}; !slices.Equal(ops, want) {
 		t.Errorf("plan = %q, want %q in:\n%s", ops, want, pane(m))
 	}
-	if s := screen(m); !strings.Contains(s, "asks 2 ·") {
+	if s := screen(m); !strings.Contains(s, "asks 2 agents · skips 1") {
 		t.Errorf("screen = %q, want the two agents it asks counted", s)
 	}
 }
@@ -227,8 +227,12 @@ func TestAPlanThatAsksNoAgentStartsOnCancel(t *testing.T) {
 	m = survey(m)
 	m, _ = press(m, "alt+p")
 	m, _ = press(m, "up")
-	if s := screen(m); !strings.Contains(s, "nothing to ask") {
-		t.Errorf("screen = %q, want nothing to ask", s)
+	if s := screen(m); !strings.Contains(s, "nothing to ask") || strings.Contains(s, "skips") {
+		t.Errorf("screen = %q, want nothing to ask and nothing skipped", s)
+	}
+	rt.Retitle("1", "agent ask")
+	if s := screen(survey(m)); !strings.Contains(s, "nothing to ask · skips 1") {
+		t.Errorf("screen = %q, want the waiting agent counted as the plan calls it", s)
 	}
 	if f := footer(m); strings.Contains(f, "enter pause") || strings.Contains(f, "choose") || !strings.Contains(f, "enter back") {
 		t.Errorf("footer = %q, want Enter to go back and no pause or choice offered", f)

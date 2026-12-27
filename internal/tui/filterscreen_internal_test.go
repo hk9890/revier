@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -22,6 +23,22 @@ func tagSurface() surface {
 		sf.views = append(sf.views, revier.ProjectView{Project: revier.Project{Name: name, Tags: map[string]string{"type": kind}}})
 	}
 	return sf
+}
+
+// The number of a value has one colour in every row: a value that no project has
+// dims its name alone, and does not draw the eye to its 0.
+func TestTheNumberOfAValueHasOneColour(t *testing.T) {
+	sf := tagSurface()
+	fs := newFilterScreen(sf.theme)
+	some := fs.valueLine(sf, tagValueRow{key: "type", value: "work"}, 1, false, false, 12, 40)
+	none := fs.valueLine(sf, tagValueRow{key: "type", value: "work"}, 0, false, false, 12, 40)
+	number := func(n int) string { return sf.theme.Count.Render(fmt.Sprintf("%4d", n)) }
+	if !strings.Contains(some, number(1)) || !strings.Contains(none, number(0)) {
+		t.Errorf("rows = %q and %q, want both numbers in one colour", some, none)
+	}
+	if name := sf.theme.NameDim.Render(pad("work", 12)); !strings.Contains(none, name) || strings.Contains(some, name) {
+		t.Errorf("rows = %q and %q, want the name dim where no project has the value", some, none)
+	}
 }
 
 // The filter screen runs with no root model: a value chosen narrows the

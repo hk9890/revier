@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -215,6 +216,28 @@ func TestOnlyEscAndCtrlCLeaveTheConnectingPage(t *testing.T) {
 	} {
 		if got := leavesConnecting([]byte(keys)); got != want {
 			t.Errorf("%q leaves = %v, want %v", keys, got, want)
+		}
+	}
+}
+
+// The machine's surface came up once it took the alternate screen, also where the
+// line cuts that in two. The words of a revier that failed before it are none.
+func TestThePageKnowsWhetherTheMachinesSurfaceCameUp(t *testing.T) {
+	page := &connecting{out: io.Discard}
+	for _, w := range []struct {
+		greeted bool
+		text    string
+		cameUp  bool
+	}{
+		{false, "motd " + alternateScreen, false},
+		{true, "revier: no state directory\r\n", false},
+		{true, "\x1b[?10", false},
+		{true, "49h", true},
+		{true, "a row", true},
+	} {
+		page.greeted.Store(w.greeted)
+		if _, err := page.Write([]byte(w.text)); err != nil || page.cameUp() != w.cameUp {
+			t.Errorf("after %q: came up %v, %v; want %v", w.text, page.cameUp(), err, w.cameUp)
 		}
 	}
 }

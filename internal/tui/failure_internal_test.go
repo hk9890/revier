@@ -11,6 +11,7 @@ import (
 
 	"github.com/hk9890/revier/internal/checkout"
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -27,10 +28,12 @@ func TestAFailedReturnHomeIsNotAFailedRestore(t *testing.T) {
 
 // A failed operation says what failed, on which project and why, in this order:
 // the first line of the error with text on it, without the words that say again
-// which project or which file it was. A host's own words stay.
+// which project or which file it was. A host's own words stay, but for the call
+// that a silent one did not answer.
 func TestAFailureSaysWhyInTheFooter(t *testing.T) {
 	const file = "/cfg/projects/shop.toml"
 	unloaded := core.Project{Project: revier.Project{Name: "shop"}, File: file}
+	silent := &core.ListError{Host: "hc", Err: errors.New("hc hello: no answer in 8s")}
 	for _, tc := range []struct {
 		err  error
 		want string
@@ -45,6 +48,10 @@ func TestAFailureSaysWhyInTheFooter(t *testing.T) {
 		{failOn("open", unloaded, errors.New(file+": no target is marked home")), "open failed: shop: no target is marked home"},
 		{failOn("open", unloaded, fmt.Errorf("%s: %w", file, &fs.PathError{Op: "open", Path: file, Err: fs.ErrPermission})), "open failed: shop: permission denied"},
 		{failOn("open", unloaded, &fs.PathError{Op: "open", Path: "/run/hc.sock", Err: fs.ErrPermission}), "open failed: shop: open /run/hc.sock: permission denied"},
+		{failOn("open", unloaded, silent), "open failed: shop: hc does not answer"},
+		{failOn("open", unloaded, fmt.Errorf("hc does not answer: %w", silent)), "open failed: shop: hc does not answer"},
+		{failOn("open", unloaded, errors.Join(errors.New("hc: focus home: gone"), silent)), "open failed: shop: hc: focus home: gone"},
+		{failOn("open", unloaded, &core.ListError{Host: "hc", Err: revier.ErrRuntimeAway}), "open failed: shop: hc: instances: the runtime is away"},
 		{failOn("open", unloaded, errors.New("toml: is what a host said")), "open failed: shop: toml: is what a host said"},
 		{failOn("go to docs", unloaded, errors.New("docs: command exited 3: no page known")), "go to docs failed: shop: command exited 3: no page known"},
 		{fail("session save", "", errors.New("disk full")), "session save failed: disk full"},
@@ -67,6 +74,22 @@ func TestTheReasonOfAFailureIsCutToTheFooter(t *testing.T) {
 	} {
 		m := onTerminal(t, nil, t.TempDir(), width, 20)
 		m.err = fail("open", "shop", errors.New("hc: open home: the agent panel's command exited as soon as it started: \"false\"\nmore"))
+		if got := strings.TrimSpace(ansi.Strip(m.footer())); got != want {
+			t.Errorf("at %d: footer = %q, want %q", width, got, want)
+		}
+	}
+}
+
+// Where the whole reason fits beside the key alone, the hint gives up its words and
+// the reason stays whole.
+func TestTheHintGivesWayToAReasonThatFitsWithoutItsWords(t *testing.T) {
+	for width, want := range map[int]string{
+		80: "open failed: docs-site: hc does not answer (alt+l for details)",
+		60: "open failed: docs-site: hc does not answer (alt+l)",
+		50: "open failed: docs-site: hc … (alt+l for details)",
+	} {
+		m := onTerminal(t, nil, t.TempDir(), width, 20)
+		m.err = fail("open", "docs-site", &core.ListError{Host: "hc", Err: errors.New("hc hello: no answer in 8s")})
 		if got := strings.TrimSpace(ansi.Strip(m.footer())); got != want {
 			t.Errorf("at %d: footer = %q, want %q", width, got, want)
 		}
@@ -233,5 +256,30 @@ func TestAnyErrorCanStandInTheFooter(t *testing.T) {
 	m.showResume(resumeScreen{}, true)
 	if m.err != nil {
 		t.Errorf("err = %v on the start dialog, want the restore's gone", m.err)
+	}
+}
+
+// The log line of a failure on no project, such as a config.toml that does not
+// load, has no file field: the logs screen would take the path off its row, where
+// no project stands for it.
+func TestTheLogLineOfAFailureOnNoProjectKeepsItsFileInTheError(t *testing.T) {
+	log := testenv.CaptureLog(t)
+	logFailure(&failed{what: "config load", file: "/cfg/config.toml", err: errors.New("/cfg/config.toml: line 1: expected '='")})
+	if strings.Contains(log.String(), `"file"`) || !strings.Contains(log.String(), "/cfg/config.toml: line 1") {
+		t.Errorf("log = %q, want the path in the error alone", log.String())
+	}
+}
+
+// A file that the system refused stands after the word open in the error: its row
+// leaves that out too, and its log line has the file for it.
+func TestTheRowOfAFileThatCannotBeReadHasNoPath(t *testing.T) {
+	const file = "/cfg/projects/shop.toml"
+	log := testenv.CaptureLog(t)
+	logFailure(failOn("open", core.Project{Project: revier.Project{Name: "shop"}, File: file}, &fs.PathError{Op: "open", Path: file, Err: fs.ErrPermission}))
+	if !strings.Contains(log.String(), `"file":"`+file+`"`) {
+		t.Errorf("log = %q, want the file", log.String())
+	}
+	if got := withoutFile("open "+file+": permission denied", file); got != "permission denied" {
+		t.Errorf("row = %q, want the system's reason alone", got)
 	}
 }

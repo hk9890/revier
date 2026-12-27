@@ -546,7 +546,17 @@ type going struct {
 	project revier.ProjectName
 	target  revier.TargetName
 	since   time.Time
-	ended   time.Time // when it ended well with its sign on the screen, zero while it runs
+	ended   time.Time // when it ended well after it ran long enough to show, zero while it runs
+	runs    bool      // the last survey that says found the target running: a sign would take its state back from running to opening
+}
+
+// surveyed is the go once views say whether its target runs. A host that did not
+// answer says nothing of it.
+func (g going) surveyed(views []revier.ProjectView) going {
+	if target, ok := targetView(views, g.project, g.target); ok && target.Unknown == "" {
+		g.runs = !target.Ref.IsZero()
+	}
+	return g
 }
 
 // goGoneMsg ends the sign of the go id where no survey has.
@@ -1144,8 +1154,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // logFailure logs an error the footer shows that no operation logged. An
 // operation that failed is named as the footer names it, "open failed",
 // "edit failed", "config load failed", "assist failed" or "machine failed",
-// with its error in err and the project it was on, if any, in project. Any
-// other error, such as a form refused, has the msg "tui" and err alone.
+// with its error in err, the project it was on, if any, in project, and that one's
+// file, where the error starts with it (withoutFile), in file. Any other error, such as a form
+// refused, has the msg "tui" and err alone.
 func logFailure(err error) {
 	f, ok := errors.AsType[*failed](err)
 	if !ok || f.what == "" {
@@ -1155,6 +1166,9 @@ func logFailure(err error) {
 	attrs := []any{"err", err}
 	if f.project != "" {
 		attrs = append(attrs, "project", f.project)
+		if withoutFile(f.Error(), f.file) != f.Error() {
+			attrs = append(attrs, "file", f.file)
+		}
 	}
 	slog.Error(f.what+" failed", attrs...)
 }
@@ -1227,6 +1241,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.keep(m.core.Settle(msg.report, m.projects, m.now()))
 		m.report, m.surveyed = msg.report, true
 		m.goes = slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool { return !g.ended.IsZero() && !msg.asked.Before(g.ended) })
+		for i, g := range m.goes {
+			m.goes[i] = g.surveyed(msg.report.Views)
+		}
 		if !m.pick.IsZero() && !msg.asked.Before(m.pick.at) {
 			m.pick.surveyed = true
 		}
@@ -1429,8 +1446,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.err = msg.err
 		}
-		// What opened reads as stopped until a survey has seen it, so a sign on
-		// the screen stands until one that starts from now on has. The popup asks
+		// What opened reads as stopped until a survey has seen it, so the sign of a
+		// go that ran long enough for one stands until a survey that starts from now
+		// on has. The popup asks
 		// for none: it is on its way off the screen, and a survey between its hide
 		// and its raise would take the desktop for what hid it.
 		var follow tea.Cmd
@@ -1439,7 +1457,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			follow = m.Survey()
 		}
 		at := slices.IndexFunc(m.goes, func(g going) bool { return g.id == msg.id })
-		if surveys && msg.opened && at >= 0 && slices.Contains(m.shownGoes(), m.goes[at]) {
+		if surveys && msg.opened && at >= 0 && m.lasts(m.goes[at]) {
 			m.goes = slices.Clone(m.goes)
 			m.goes[at].ended = time.Now() // the clock of surveyMsg.asked
 			follow = tea.Batch(follow, tea.Tick(m.signHold, func(time.Time) tea.Msg { return goGoneMsg{msg.id} }))
@@ -2098,7 +2116,7 @@ func (m *Model) goTarget(p core.Project, name revier.TargetName) tea.Cmd {
 func (m *Model) goTargetPressed(p core.Project, name revier.TargetName, errands int, since time.Time) tea.Cmd {
 	m.lastGo++
 	c, id := m.core, m.lastGo
-	m.goes = append(slices.Clone(m.goes), going{id: id, project: p.Name, target: name, since: since})
+	m.goes = append(slices.Clone(m.goes), going{id: id, project: p.Name, target: name, since: since}.surveyed(m.views))
 	return tea.Batch(m.startSpin(), func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*core.BindWait)
 		defer cancel()
@@ -2130,10 +2148,14 @@ func (m *Model) goGone(id int) {
 	m.goes = slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool { return g.id == id })
 }
 
-// shownGoes is the goes that have run long enough to show.
+// shownGoes is the goes that have run long enough to show, to a target not known to
+// run.
 func (m Model) shownGoes() []going {
-	return slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool { return m.now().Sub(g.since) < goShows })
+	return slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool { return g.runs || !m.lasts(g) })
 }
+
+// lasts reports a go that has run long enough to show.
+func (m Model) lasts(g going) bool { return m.now().Sub(g.since) >= goShows }
 
 // opening is the targets of a project that a go shown opens.
 func (m Model) opening(project revier.ProjectName) []revier.TargetName {

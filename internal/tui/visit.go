@@ -34,8 +34,8 @@ import (
 // person asks for the list of machines there: this one opens it.
 const LeftForMachines = 91
 
-// FailedThere is the status of a visit that the machine's own revier refused, or
-// whose surface came up there and failed: the machine answers.
+// FailedThere is the status of a visit that the machine's own revier refused: the
+// machine answers.
 const FailedThere = 92
 
 // NoRevierThere is the status of a visit to a machine that answers and has no
@@ -49,6 +49,14 @@ const LeftConnecting = 94
 // FailedHere is the status of a visit that this desktop could not begin: it says
 // nothing of the machine, which was not asked.
 const FailedHere = 95
+
+// FailedOnceUp is the status of a visit whose surface came up there and failed:
+// the machine answers.
+const FailedOnceUp = 96
+
+// LostThere is the status of a visit whose surface came up there and ended since,
+// with its line or by itself.
+const LostThere = 97
 
 // Reach is the command that shows the machine called host on this terminal,
 // and where each press of a desktop key over it is written, one line each.
@@ -253,8 +261,9 @@ func (m Model) back(msg backMsg) (tea.Model, tea.Cmd) {
 	next, list := m.openMachines()
 	m = next.(Model)
 	// The list stands again for a machine that did not come up: Esc still leads to
-	// the one it was opened from, where that is another.
-	if from != msg.host {
+	// the one it was opened from, where that is another. One that came up is where
+	// the person was last.
+	if from != msg.host && status != LostThere && status != FailedOnceUp {
 		m.machines.from = from
 	}
 	switch status {
@@ -272,7 +281,7 @@ func (m Model) back(msg backMsg) (tea.Model, tea.Cmd) {
 	// another machine ended by itself, or never came up. A visit that this desktop
 	// could not begin writes the "tui" error of the footer in its place.
 	slog.Warn("machine: lost", "machine", msg.host, "err", why)
-	m.machines.lost(msg.host, why, status == FailedThere)
+	m.machines.lost(msg.host, why, status == FailedThere || status == FailedOnceUp)
 	m.redial = msg.host
 	return m, tea.Batch(files, list, m.offScreen())
 }

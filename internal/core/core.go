@@ -58,6 +58,17 @@ func (e *OpenError) Error() string {
 
 func (e *OpenError) Unwrap() error { return e.Err }
 
+// ListError is a host that did not list its instances: no answer of it says what
+// is open.
+type ListError struct {
+	Host string
+	Err  error
+}
+
+func (e *ListError) Error() string { return fmt.Sprintf("%s: instances: %v", e.Host, e.Err) }
+
+func (e *ListError) Unwrap() error { return e.Err }
+
 // Core orchestrates hosts and probes. Window may be nil on a machine with no
 // window control, and a Runtime that cannot answer fails the targets it serves
 // alone: targets degrade individually rather than the product failing as a
@@ -347,7 +358,7 @@ func (c *Core) listing(ctx context.Context) (snapshot, hostErrs) {
 		in, err := lists[i], errs[i]
 		logging.Repeat("instances\x00"+h.Name(), "instances", err, "host", h.Name())
 		if err != nil {
-			failed[h.Name()] = fmt.Errorf("%s: instances: %w", h.Name(), err)
+			failed[h.Name()] = &ListError{Host: h.Name(), Err: err}
 			continue
 		}
 		s[h.Name()] = in

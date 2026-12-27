@@ -28,6 +28,33 @@ func TestAVisitThisDesktopCannotBeginBlamesNoMachine(t *testing.T) {
 	}
 }
 
+// A visit whose surface came up says so with its status, whatever ended it, and
+// the end the person asked for keeps its own.
+func TestTheEndOfAVisitSaysWhetherTheMachineCameUp(t *testing.T) {
+	boom := errors.New("box: boom")
+	for _, tc := range []struct {
+		err            error
+		before, cameUp int
+		says           bool // the surface that waits reads the reason, once it came up
+	}{
+		{failedThere{boom}, tui.FailedThere, tui.FailedOnceUp, true},
+		{boom, 1, tui.LostThere, true},
+		{farEnd(143), 143, tui.LostThere, true},
+		{farEnd(tui.LeftForMachines), tui.LeftForMachines, tui.LeftForMachines, false},
+	} {
+		if status, _ := outcome(endOfVisit(tc.err, false)); status != tc.before {
+			t.Errorf("%v: status %d, want %d", tc.err, status, tc.before)
+		}
+		err := endOfVisit(tc.err, true)
+		if status, say := outcome(err); status != tc.cameUp || say != tc.says || err.Error() != tc.err.Error() {
+			t.Errorf("%v, came up: status %d, say %v, %v; want %d, %v and its own words", tc.err, status, say, err, tc.cameUp, tc.says)
+		}
+	}
+	if err := endOfVisit(nil, true); err != nil {
+		t.Errorf("a visit the person left = %v, want no error", err)
+	}
+}
+
 // A desktop with no ssh asked no machine either.
 func TestAVisitWithNoSshBlamesNoMachine(t *testing.T) {
 	real := desktopFor

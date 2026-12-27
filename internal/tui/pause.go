@@ -284,8 +284,8 @@ func (p *pauseScreen) mouse(sf surface, at pointing) (outcome, tea.Cmd) {
 	return outcome{err: sf.err}, nil
 }
 
-// summary is the line over the choices: how many agents the pause asks,
-// and how many the person stops.
+// summary is the line over the choices: how many agents the pause asks, and how
+// many it skips, each of whose rows in the plan says why.
 func (p *pauseScreen) summary(sf surface) string {
 	switch {
 	case p.asking:
@@ -301,10 +301,10 @@ func (p *pauseScreen) summary(sf surface) string {
 	}
 	text := "nothing to ask"
 	if n := pauseAsks(p.rows); n > 0 {
-		text = fmt.Sprintf("asks %d", n)
+		text = "asks " + core.Count(n, "agent")
 	}
 	if skips > 0 {
-		text += fmt.Sprintf(" · %d you stop yourself", skips)
+		text += fmt.Sprintf(" · skips %d", skips)
 	}
 	return text
 }

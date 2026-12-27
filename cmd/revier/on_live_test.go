@@ -171,6 +171,31 @@ func TestAVisitSaysWhetherTheMachineAnswered(t *testing.T) {
 	ends("no answer", 1, "no answer on port 22")
 }
 
+// A visit whose line is lost says whether the machine's surface came up before: the
+// revier there answers first and can end with no surface drawn. The stand-in ssh
+// gives it no terminal, so what a surface writes as it comes up is echoed.
+func TestAVisitWhoseLineIsLostSaysWhetherItsSurfaceCameUp(t *testing.T) {
+	_, down := farMachine(t)
+	if err := os.Remove(filepath.Join(filepath.Dir(down), "revier")); err != nil {
+		t.Fatal(err)
+	}
+	master, tty, err := openTerminal()
+	if err != nil {
+		t.Skip("no terminal here:", err)
+	}
+	stdin := os.Stdin
+	os.Stdin = tty
+	t.Cleanup(func() { os.Stdin = stdin; _ = tty.Close(); _ = master.Close() })
+	go func() { _, _ = io.Copy(io.Discard, master) }()
+	for surface, want := range map[string]int{"": 1, "printf '\\033[?1049h'; ": tui.LostThere} {
+		testenv.Tool(t, "revier", shell.Quote(os.Args[0])+" \"$@\"; "+surface+"exit 255")
+		err := cmdVisit(tty, []string{"box", "terminal"}, strings.NewReader(""))
+		if status, say := outcome(err); status != want || !say || !strings.Contains(err.Error(), "the connection ended") {
+			t.Errorf("surface %q: status %d, say %v, %v; want %d and the reason", surface, status, say, err, want)
+		}
+	}
+}
+
 // farWindowOf runs the window of the panel here on a terminal of its own, over
 // the stand-in ssh.
 func farWindowOf(t *testing.T, ref revier.TargetRef, panel revier.PanelID) (keys io.Writer, shown *lockedBuffer, ended <-chan error) {

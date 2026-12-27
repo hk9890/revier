@@ -90,13 +90,13 @@ func (m Model) hoverAt(x, y int) hovered {
 
 // paneLine is the line of the pane's view a terminal row is on. Beside the
 // list the pane starts on the query line; in the list's place, where the list
-// starts.
+// starts. The line that says more is below is none of them.
 func (m Model) paneLine(y int) (int, bool) {
-	if m.paneWidth() == 0 {
-		return m.bodyLine(y)
-	}
 	mr, _ := m.margins()
 	top := mr + queryRow
+	if m.paneWidth() == 0 {
+		top = mr + chromeHeight - 1
+	}
 	if y < top || y >= top+m.detail.Height() {
 		return 0, false
 	}

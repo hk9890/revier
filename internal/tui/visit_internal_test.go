@@ -173,6 +173,36 @@ func TestEscOnTheMachinesSkipsOneThatDidNotComeUp(t *testing.T) {
 	}
 }
 
+// A third machine that came up, and was then lost or failed, is where the person
+// was last: Esc on the list goes to this machine, and not to the one they left
+// for it. So it does where the lost machine is tried again and does not come up.
+func TestEscOnTheMachinesGoesHomeOnceAThirdOneCameUp(t *testing.T) {
+	for status, says := range map[int]string{LostThere: "does not answer", FailedOnceUp: "revier failed"} {
+		for _, again := range []bool{false, true} {
+			v := leftFor(t)
+			v.press(tea.KeyPressMsg{Code: tea.KeyDown})
+			v.press(tea.KeyPressMsg{Code: tea.KeyDown})
+			v.press(keyEnter)
+			v.send(backMsg{host: "farbox", err: exitStatus(status), said: "revier: farbox: the connection ended\n"})
+			want := "buildbox farbox"
+			if again {
+				v.raise(t)
+				v.send(backMsg{host: "farbox", err: exitStatus(1)})
+				want += " farbox"
+			}
+			if it, _ := v.m.machines.other(); it.host != "farbox" || it.check.err == nil {
+				t.Errorf("status %d: row = %+v, want farbox with the reason", status, it)
+			} else if text, _ := it.check.state(theme.Default()); !again && text != says {
+				t.Errorf("status %d: the row says %q, want %q", status, text, says)
+			}
+			v.press(keyEsc)
+			if got := strings.Join(v.reached, " "); got != want || v.m.screen != nil {
+				t.Errorf("status %d, tried again %v: reached %q, screen %v; want %q and this machine's own list", status, again, got, v.m.screen, want)
+			}
+		}
+	}
+}
+
 // Esc goes to this machine's own list where the one the list was opened from is
 // gone, was left for this one, or did not come up when Esc went back to it.
 func TestEscOnTheMachinesGoesHomeWithNoMachineToGoBackTo(t *testing.T) {

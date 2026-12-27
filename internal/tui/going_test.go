@@ -158,6 +158,76 @@ func TestAnOpenedTargetGoesFromOpeningToRunning(t *testing.T) {
 	}
 }
 
+// A target that the last survey found running is not said to open, whether it
+// ran at the press or came up during it, before its sign or after: its state
+// would go back from running to opening.
+func TestATargetThatRunsIsNotOpening(t *testing.T) {
+	const early = 100 * time.Millisecond
+	for name, wait := range map[string]struct{ beforeThePress, beforeTheSurvey time.Duration }{
+		"running at the press":      {beforeThePress: early},
+		"seen before the sign":      {beforeTheSurvey: early},
+		"seen while the sign is on": {beforeTheSurvey: time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, now, _ := goingWorld(t)
+			rt := m.Core().Runtime.(*hosttest.FakeRuntime)
+			if wait.beforeThePress > 0 {
+				rt.Add("work", "kitty")
+				m = survey(m)
+			}
+			m, answer := press(m, "enter")
+			if wait.beforeTheSurvey > 0 {
+				m = spunAfter(m, now, wait.beforeTheSurvey)
+				rt.Add("work", "kitty")
+				m = survey(m)
+			}
+			runs := func(when string) {
+				t.Helper()
+				if len(opening(m)) != 0 || !strings.Contains(oneLine(m), "Status "+theme.Default().Glyphs.Running+" running") || !strings.Contains(rows(m)[0], theme.Default().Glyphs.Running) {
+					t.Errorf("%s: opening %v, want work and its home running:\n%s", when, opening(m), screen(m))
+				}
+			}
+			runs("at the survey")
+			m = spunAfter(m, now, time.Second)
+			runs("a second later")
+			m = resize(m, 120, 24)
+			runs("after a resize")
+			m = spunAfter(silence(m, rt), now, time.Second)
+			if len(opening(m)) != 0 {
+				t.Errorf("a survey that failed: opening %v, want no sign:\n%s", opening(m), screen(m))
+			}
+			m = survey(m)
+			runs("after the next survey")
+			again, second := press(m, "enter")
+			m = spunAfter(again, now, time.Second)
+			runs("after a second press")
+			m = run(run(m, answer), second)
+			runs("after the answers")
+		})
+	}
+}
+
+// What the surface knows as it is raised can be old: a workspace that closed since
+// opens, and says so once a survey found it stopped.
+func TestATargetThatClosedSinceTheLastSurveyOpens(t *testing.T) {
+	m, now, _ := goingWorld(t)
+	rt := m.Core().Runtime.(*hosttest.FakeRuntime)
+	rt.Add("work", "kitty")
+	m = survey(m)
+	closeAll(t, rt)
+	m, answer := press(m, "enter")
+	early := m.Survey()()
+	for name, m := range map[string]tui.Model{
+		"while it opens":                  first(update(m, early)),
+		"as it answers before the survey": first(update(first(deliver(spunAfter(m, now, time.Second), answer)), early)),
+	} {
+		m = spunAfter(m, now, time.Second)
+		if got := opening(m); !slices.Equal(got, []string{"home"}) || !slices.Equal(atRest(m), []string{"play"}) {
+			t.Errorf("%s: opening %v, stopped %v; want the home of work opening:\n%s", name, got, atRest(m), screen(m))
+		}
+	}
+}
+
 // A survey that was out as the target opened may have looked before it did. The one
 // after it follows at once, and not a refresh later, which without the focus is
 // ten seconds.
@@ -241,5 +311,20 @@ func TestTheGoAfterACloneKeepsTheSpinner(t *testing.T) {
 	m, _ = m.Cloned(p, nil)
 	if row := rows(m)[0]; strings.Contains(row, theme.Default().Glyphs.Stopped) {
 		t.Errorf("row = %q as the go after the clone starts, want the spinner kept", row)
+	}
+}
+
+// A press that a silent runtime did not answer says that, whole at 60 columns, and
+// the log has the runtime's own error.
+func TestAPressThatASilentRuntimeFailedSaysSo(t *testing.T) {
+	m, _, _ := goingWorld(t)
+	m.Core().Runtime.(*hosttest.FakeRuntime).SetInstancesErr(errors.New("hc hello: no answer in 8s"))
+	log := testenv.CaptureLog(t)
+	m = resize(run(press(m, "enter")), 60, 20)
+	if f := strings.TrimSpace(footer(m)); f != "open failed: work: rt does not answer (alt+l for details)" {
+		t.Errorf("footer = %q, want the runtime named as silent", f)
+	}
+	if !strings.Contains(log.String(), "no answer in 8s") {
+		t.Errorf("log = %q, want the whole error", log.String())
 	}
 }
