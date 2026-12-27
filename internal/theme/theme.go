@@ -72,15 +72,16 @@ type Theme struct {
 	Frame       lipgloss.Style // the block the whole surface is rendered in
 	Outside     lipgloss.Style // the name of a project the tag filter hides, on a row that shows because an agent there waits for the user, or because the surface wrote it, starts on it or ended a restore on it
 
-	// lifts are the dim greys as the selected row draws them, a step or two
-	// up its ladder: on the band they would be the hardest text on the
-	// screen to read, and the selected row is the one being read. The dim
-	// name's lift stays under the text colour, except in latte, so a stopped
-	// project's name still differs from an open one's there.
+	// lifts are the dim greys as the selected row and the band under the
+	// pointer draw them, a step or two up their ladder: on a band they would be
+	// the hardest text on the screen to read, and the row with the band is the
+	// one being read. The dim name's lift stays under the text colour, except
+	// in latte, so a stopped project's name still differs from an open one's
+	// there.
 	lifts []lift
 }
 
-// lift is one dim grey and the one the selected row draws it in.
+// lift is one dim grey and the one a band draws it in.
 type lift struct{ from, to color.Color }
 
 // Glyphs is the marker set. Every glyph is one cell wide, whatever the set.
@@ -489,13 +490,17 @@ func (t Theme) OnSelection(s lipgloss.Style) lipgloss.Style {
 	if t.Cursor.GetReverse() {
 		return s.UnsetForeground().Reverse(true)
 	}
+	return t.lifted(s).Background(t.Cursor.GetBackground())
+}
+
+// lifted is a style with its dim grey as a band draws it (lifts).
+func (t Theme) lifted(s lipgloss.Style) lipgloss.Style {
 	for _, l := range t.lifts {
 		if sameColor(s.GetForeground(), l.from) {
-			s = s.Foreground(l.to)
-			break
+			return s.Foreground(l.to)
 		}
 	}
-	return s.Background(t.Cursor.GetBackground())
+	return s
 }
 
 // sameColor compares two colours by value: the same palette colour can come
@@ -510,7 +515,11 @@ func sameColor(a, b color.Color) bool {
 // pointer is on. It is a step below the selection: while the pointer moves, two
 // rows can be lit at once - the one the keys act on and the one the pointer is
 // over - and which of them Enter means has to be readable at a glance. A key
-// press puts the pointer out until it moves again.
+// press puts the pointer out until it moves again. A dim grey is drawn lifted on
+// the band (lifts); an underline is no band, and the text on it keeps its colour.
 func (t Theme) OnHover(s lipgloss.Style) lipgloss.Style {
+	if _, none := t.Hover.GetBackground().(lipgloss.NoColor); !none {
+		s = t.lifted(s)
+	}
 	return s.Inherit(t.Hover)
 }
