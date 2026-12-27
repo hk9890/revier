@@ -1118,3 +1118,13 @@ func TestTheTriggerKeyIsNoTargetsKey(t *testing.T) {
 		}
 	}
 }
+
+// A shared target that the configuration refuses is in no project, and its key can
+// be on the desktop from an install before it broke: its delete names the install.
+func TestADeletedRefusedSharedTargetNamesTheInstall(t *testing.T) {
+	m, _ := targetsSurfaceOver(t, sharedTargets+"\n[[target]]\nname = \"editor\"\nkey = \"f9\"\n  [target.command]\n  run = [\"true\"]\n")
+	m, _ = press(onTargetRow(m, 3), "alt+d")
+	if m, _ = press(m, "y"); strings.TrimSpace(footer(m)) != setupNote {
+		t.Errorf("footer = %q, want %q", footer(m), setupNote)
+	}
+}

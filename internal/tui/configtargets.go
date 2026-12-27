@@ -336,7 +336,7 @@ func (cs *configScreen) dropTarget(sf surface, msg keyPress) outcome {
 	if err != nil {
 		return targetsRefused(err, "config.toml changed; nothing is deleted")
 	}
-	res.said = rekeyedBy(sf, sf.projects, written.Projects)
+	res.said = rekeyed(sf, sf.targets[i], revier.Target{})
 	res.then = configWritten{targets: &written}
 	return res
 }

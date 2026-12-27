@@ -132,7 +132,7 @@ func TestTakingAKeyRevierAlreadyHoldsDoesNotSayCreated(t *testing.T) {
 	if out := plan(p, "install", false, true); !strings.Contains(out, "command rewritten, start-session-selector switched off") {
 		t.Errorf("stale shortcut:\n%s", out)
 	}
-	if out := plan(p, "install", true, true); !strings.Contains(out, "command would be rewritten, start-session-selector switched off") {
+	if out := plan(p, "install", true, true); !strings.Contains(out, "command would be rewritten, start-session-selector would be switched off") {
 		t.Errorf("stale shortcut, dry run:\n%s", out)
 	}
 }
@@ -237,7 +237,7 @@ func TestAChangedKeySaysWhatBecomesOfTheOldOne(t *testing.T) {
 	if out := plan(p, "install", false, false); !strings.Contains(out, "skipped: firefox holds it, f9 kept") {
 		t.Errorf("held:\n%s", out)
 	}
-	if out := plan(p, "install", true, true); !strings.Contains(out, "would be created, firefox switched off, f9 removed") {
+	if out := plan(p, "install", true, true); !strings.Contains(out, "would be created, firefox would be switched off, f9 would be removed") {
 		t.Errorf("dry run:\n%s", out)
 	}
 	p.Steps[0].Action, p.Steps[0].Done = core.KeyCreate, true
