@@ -74,3 +74,37 @@ func TestALogRowCutAtTheEdgeEndsInAMark(t *testing.T) {
 		t.Errorf("row = %q, want it cut at the edge with a mark", row)
 	}
 }
+
+// A line read in full puts its error first, under the heading, and once: it
+// is why the line is opened, and it is written last. Every other field keeps
+// its place, an empty error too.
+func TestALineInFullPutsItsErrorFirst(t *testing.T) {
+	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.Local)
+	th := theme.Default()
+	for errText, want := range map[string]string{
+		"hc: exited as soon as it started": "ERROR go err time level msg pid project err_kind",
+		"":                                 "ERROR go time level msg pid project err_kind err",
+	} {
+		root := t.TempDir()
+		if err := os.MkdirAll(logging.Dir(root), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		line := `{"time":"` + now.Format(time.RFC3339Nano) + `","level":"ERROR","msg":"go","pid":1,"project":"quits","err_kind":"start","err":"` + errText + `"}`
+		if err := os.WriteFile(filepath.Join(logging.Dir(root), "revier-"+now.Format("2006-01-02")+".log"), []byte(line+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		sc := newLogsScreen(th)
+		sf := surface{theme: th, spun: th, keys: newKeyMap(), stateRoot: root, list: 78, page: 10}
+		sc.open(sf, now, time.Time{})
+
+		full := ansi.Strip(sc.full(sf))
+		heading, fields, _ := strings.Cut(full, "\n\n")
+		got := strings.Fields(heading)
+		for _, row := range strings.Split(fields, "\n") {
+			got = append(got, strings.Fields(row)[0])
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("order = %q, want %q:\n%s", strings.Join(got, " "), want, full)
+		}
+	}
+}

@@ -704,8 +704,8 @@ func TestTheSaveButtonSavesWhatIsOpenUnderAName(t *testing.T) {
 		t.Errorf("row = %q, want the new session", row)
 	}
 	// The world's agent has a probe that cannot name its conversation.
-	if body := pane(m); !strings.Contains(body, "1 agent without a conversation id") {
-		t.Errorf("pane = %q, want the gap said", body)
+	if body := strings.Join(strings.Fields(pane(m)), " "); !strings.Contains(body, "1 agent without a conversation id, to be restored empty: project-01:home:1 ") {
+		t.Errorf("pane = %q, want the agent named", body)
 	}
 }
 

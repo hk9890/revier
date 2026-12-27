@@ -229,20 +229,26 @@ func TestAgentsNoteNamesAnUnresumableConversation(t *testing.T) {
 
 // Every gap a save found is one line, and a save with none says nothing.
 func TestSessionGapsNotesEveryGap(t *testing.T) {
-	if notes := (core.SessionGaps{}).Notes(); len(notes) != 0 {
+	if notes := (core.SessionGaps{}).Notes(0); len(notes) != 0 {
 		t.Errorf("notes = %q, want none", notes)
 	}
 	gaps := core.SessionGaps{
-		Unnamed: 2, InTab: []string{"revier:tickets"},
+		Unnamed: []string{"mobile-app:agent:t11", "search-index:agent:t9", "shop:agent:t3"}, InTab: []string{"revier:tickets"},
 		Failed: []error{errors.New("claude: not found")},
 	}
 	want := []string{
-		"2 agents without a conversation id, to be restored empty",
-		"1 agent in a tab target, to be restored without its conversation: revier:tickets",
 		"could not ask claude: not found",
+		"3 agents without a conversation id, to be restored empty: mobile-app:agent:t11, search-index:agent:t9, shop:agent:t3",
+		"1 agent in a tab target, to be restored without its conversation: revier:tickets",
 	}
-	if notes := gaps.Notes(); !slices.Equal(notes, want) {
-		t.Errorf("notes = %q, want %q", notes, want)
+	for _, most := range []int{0, 2} {
+		if notes := gaps.Notes(most); !slices.Equal(notes, want) {
+			t.Errorf("notes of at most %d names = %q, want %q", most, notes, want)
+		}
+	}
+	want[1] = "3 agents without a conversation id, to be restored empty: mobile-app:agent:t11, …\u00a02\u00a0more"
+	if notes := gaps.Notes(1); !slices.Equal(notes, want) {
+		t.Errorf("notes of one name = %q, want %q", notes, want)
 	}
 }
 

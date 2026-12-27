@@ -117,8 +117,8 @@ func (w walk) now() string {
 
 // waiting is the wait after the closes, which waits for each step the walk
 // asked to close and that did not fail. An application can hold its window open
-// with a question the surface can cover, so a wait that lasts says so. With no such step, it waits for
-// nothing, as `revier shutdown` says no wait.
+// with a question the surface can cover, so a wait that lasts says so. With no such step, what is left
+// is to list the hosts, which a silent one holds up for seconds. `revier shutdown` prints no line for that.
 func (w walk) waiting() string {
 	if asked, _, _ := w.closed.Counts(); asked > 0 {
 		if w.mayAsk() {
@@ -126,7 +126,7 @@ func (w walk) waiting() string {
 		}
 		return fmt.Sprintf("waiting for %d to close", asked)
 	}
-	return "nothing to wait for"
+	return "checking what is still open"
 }
 
 // mayAsk reports a wait for a window that lasts so long that its application may

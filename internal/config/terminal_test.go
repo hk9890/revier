@@ -110,7 +110,12 @@ key = "ctrl+shift+o"
 	if got := problemTexts(cfg); !slices.Equal(got, want) {
 		t.Errorf("Problems =\n%q\nwant\n%q", got, want)
 	}
-	wantKeys := []core.TermKey{{Chord: "ctrl+shift+t", Shell: true, Label: "terminal.shell_key"}, {Chord: "ctrl+shift+o", Agent: "ok", Label: `agent "ok" key`}}
+	wantKeys := []core.TermKey{
+		{Chord: "ctrl+shift+t", Shell: true, Label: "terminal.shell_key"},
+		{Chord: "ctrl+shift+t", Label: "terminal.agent_key", Refused: "it is held by terminal.shell_key already"},
+		{Chord: "hyperish+d", Agent: "dtop", Label: `agent "dtop" key`, Refused: `unknown modifier "hyperish"`},
+		{Chord: "ctrl+shift+o", Agent: "ok", Label: `agent "ok" key`},
+	}
 	if got := cfg.TermKeys(); !slices.Equal(got, wantKeys) {
 		t.Errorf("TermKeys = %+v, want %+v", got, wantKeys)
 	}
@@ -164,8 +169,8 @@ key = "ctrl+shift+q"
 	if got := problemTexts(cfg); !slices.Equal(got, want) {
 		t.Errorf("Problems =\n%q\nwant\n%q", got, want)
 	}
-	if got := cfg.TermKeys(); len(got) != 3 || got[2].Agent != "dtop" || slices.ContainsFunc(got, func(k core.TermKey) bool { return k.Close }) {
-		t.Errorf("TermKeys = %+v, want the shell's, the agent's and dtop's, and no close key", got)
+	if got := cfg.TermKeys(); len(got) != 4 || got[2].Refused == "" || !got[2].Close || got[3].Agent != "dtop" || got[3].Refused != "" {
+		t.Errorf("TermKeys = %+v, want the shell's, the agent's, the close key refused, and dtop's", got)
 	}
 
 	held := termConfig(t, "[[agent]]\nname = \"dtop\"\ncommand = [\"dtop\"]\nkey = \"ctrl+shift+q\"\n")
@@ -183,10 +188,15 @@ key = "ctrl+shift+q"
 // spelling of it works in every map of kitty.
 func TestATerminalKeyOnTheDoubleQuoteIsRefused(t *testing.T) {
 	cfg := termConfig(t, "[terminal]\nclose_key = 'ctrl+\"'\n")
+	// A row prints the key as it is written, so it holds no line break or tab.
+	if got := termConfig(t, "[terminal]\nclose_key = \"ctrl+\\n\\tx\"\n").TermKeys(); got[2].Chord != "ctrl+ x" {
+		t.Errorf("Chord = %q, want the key on one line", got[2].Chord)
+	}
 	if got, want := problemTexts(cfg), []string{`terminal.close_key: key "ctrl+\"": a terminal key cannot be on the double quote`}; !slices.Equal(got, want) {
 		t.Errorf("problems = %q, want %q", got, want)
 	}
-	if n := len(cfg.TermKeys()); n != 2 {
-		t.Errorf("%d terminal keys left, want the shell's and the agent's", n)
+	want := core.TermKey{Chord: `ctrl+"`, Close: true, Label: "terminal.close_key", Refused: "a terminal key cannot be on the double quote"}
+	if got := cfg.TermKeys(); len(got) != 3 || got[2] != want {
+		t.Errorf("TermKeys = %+v, want the close key last, as %+v", got, want)
 	}
 }

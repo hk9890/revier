@@ -386,8 +386,8 @@ func TestATabTargetsAgentIsRecordedOnceAndNotResumed(t *testing.T) {
 	if len(targets[1].Agents) != 1 || targets[1].Agents[0] != (session.Agent{Harness: "claude"}) {
 		t.Fatalf("tickets = %+v, want the tab's agent by harness alone", targets[1])
 	}
-	if s.Conversations() != 1 || gaps.Unnamed != 0 {
-		t.Errorf("conversations = %d, unnamed = %d, want the tab's agent in neither: it is never resumed", s.Conversations(), gaps.Unnamed)
+	if s.Conversations() != 1 || len(gaps.Unnamed) != 0 {
+		t.Errorf("conversations = %d, unnamed = %v, want the tab's agent in neither: it is never resumed", s.Conversations(), gaps.Unnamed)
 	}
 	if !slices.Equal(gaps.InTab, []string{"revier:tickets"}) {
 		t.Errorf("gaps.InTab = %v, want the tab named at save time", gaps.InTab)
