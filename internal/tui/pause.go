@@ -9,6 +9,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/theme"
@@ -59,7 +60,7 @@ func (m Model) pauseHere() (tea.Model, tea.Cmd) {
 		if !ok {
 			return m, nil
 		}
-		return m.openPause(agentPause(it), agentLabel(it))
+		return m.openPause(agentPause(it))
 	}
 	v, ok := m.selected()
 	if !ok {
@@ -70,10 +71,9 @@ func (m Model) pauseHere() (tea.Model, tea.Cmd) {
 		if m.acursor >= len(rows) {
 			return m, nil
 		}
-		it := rows[m.acursor].agentItem
-		return m.openPause(agentPause(it), agentLabel(it))
+		return m.openPause(agentPause(rows[m.acursor].agentItem))
 	}
-	return m.openPause(core.PauseScope{Project: v.Project.Name}, "")
+	return m.openPause(core.PauseScope{Project: v.Project.Name})
 }
 
 // agentPause is the scope of one agent row.
@@ -81,15 +81,29 @@ func agentPause(it agentItem) core.PauseScope {
 	return core.PauseScopeOf(it.project.Name, it.agent)
 }
 
-// openPause is the confirm for a scope, over the screen it is opened from, and
-// label names the agent of a scope of one. It types nothing.
-func (m Model) openPause(s core.PauseScope, label string) (tea.Model, tea.Cmd) {
+// openPause is the confirm for a scope, over the screen it is opened from. It
+// types nothing.
+func (m Model) openPause(s core.PauseScope) (tea.Model, tea.Cmd) {
 	m.err = nil
-	*m.pause = pauseScreen{scope: s, label: label, back: m.screen}
-	m.pause.plan(m.surface())
+	*m.pause = pauseScreen{scope: s, back: m.screen}
+	m.planPause()
 	m.screen = m.pause
 	m.body.SetYOffset(0)
 	return m, nil
+}
+
+// planPause draws the plan again from the last survey, and names the agent of a
+// scope of one as that survey sees it: another one can run in the panel by now.
+// With no such agent in the survey the name stands.
+func (m Model) planPause() {
+	m.pause.plan(m.surface())
+	for _, v := range m.views {
+		for _, a := range v.Agents {
+			if core.PauseScopeOf(v.Project.Name, a) == m.pause.scope {
+				m.pause.label = agentLabel(newAgentItem(a, v.Project, m.pane.detail(keyOf(a)), m.now()))
+			}
+		}
+	}
 }
 
 // plan draws the plan again from the last survey of this machine. Before
@@ -220,11 +234,11 @@ func (p *pauseScreen) verb() string {
 	return "Pause every agent"
 }
 
-// question is what the confirm asks: the first row's words, and the name of the
-// one agent, as the close confirm names it.
-func (p *pauseScreen) question() string {
+// question is what the confirm asks, in width cells: the first row's words, and
+// the name of the one agent, as the close confirm names it.
+func (p *pauseScreen) question(width int) string {
 	if p.scope.OneAgent() {
-		return p.verb() + " " + p.label + " of " + string(p.scope.Project) + "?"
+		return p.verb() + " " + rowOfProject(p.label, p.scope.Project, width-lipgloss.Width(p.verb()+" ?")) + "?"
 	}
 	return p.verb() + "?"
 }
@@ -235,7 +249,7 @@ func (p *pauseScreen) shape() shape {
 }
 
 func (p *pauseScreen) header(sf surface) header {
-	return header{title: "Pause", subtitle: " " + sf.theme.Meta.Render(p.question())}
+	return header{title: "Pause", subtitle: " " + sf.theme.Meta.Render(p.question(sf.list-2))}
 }
 
 // body is the choices. With no pane, the plan under them can be longer than

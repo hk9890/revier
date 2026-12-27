@@ -14,6 +14,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // alt+p opens the confirm for the scope of where it is pressed, and types
@@ -50,8 +51,8 @@ func TestAltPOpensTheConfirmOfWhereItIsPressed(t *testing.T) {
 
 // The question names the one agent it pauses as the close's does, by its harness,
 // what it is on and its project, and asks the same when alt+p leads to it from
-// the close confirm. An agent turned to other work keeps the name it was asked
-// under.
+// the close confirm. The name follows the survey, since another agent can run in
+// the panel by then, and stays while the runtime does not answer.
 func TestThePauseOfOneAgentNamesIt(t *testing.T) {
 	const asks = `Pause agent "Terraform: move DNS to …" of demo?`
 	for _, keys := range [][]string{{"alt+p"}, {"alt+q", "alt+p"}, {"delete", "alt+p"}} {
@@ -64,9 +65,32 @@ func TestThePauseOfOneAgentNamesIt(t *testing.T) {
 		if sub := lines(m)[2]; !strings.Contains(sub, asks) {
 			t.Errorf("%v: question = %q, want %q", keys, sub, asks)
 		}
-		rt.Retitle("1", "agent busy Write the changelog")
-		if sub := lines(survey(m))[2]; !strings.Contains(sub, asks) {
-			t.Errorf("%v: question = %q after a survey, want %q", keys, sub, asks)
+		if sub := lines(silence(m, rt))[2]; !strings.Contains(sub, asks) {
+			t.Errorf("%v: question = %q while the runtime is silent, want %q", keys, sub, asks)
+		}
+		rt.Retitle("1", `agent busy Fix the "name" column`)
+		if sub, now := lines(survey(m))[2], `Pause agent "Fix the "name" column" of demo?`; !strings.Contains(sub, now) {
+			t.Errorf("%v: question = %q after a survey, want %q", keys, sub, now)
+		}
+	}
+}
+
+// Where the question does not fit its line, the project's name gives way from
+// its middle, so the question keeps both ends of it, on the pause as on the close.
+func TestAQuestionTooLongForItsLineCutsTheProjectInItsMiddle(t *testing.T) {
+	rt, l, _ := pauseSurface(t)
+	rt.Add("session:customer-portal-frontend", "", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "agent busy Terraform: move DNS to the new zone", Command: []string{"agent"}, PID: 21})
+	projects := []core.Project{core.PrepareProject(revier.Project{Name: "customer-portal-frontend", Path: t.TempDir(), Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{Launch: []string{"kitty"}, Match: revier.Match{Title: "^session:customer-portal-frontend$"}}},
+	}})}
+	m := switched(resize(refreshed(t, pauseCoreOn(rt, l), projects, t.TempDir()), 120, 36))
+	for _, tc := range []struct{ key, asks string }{
+		{"alt+p", `Pause agent "Terraform: move DNS to …" of cust…frontend?`},
+		{"alt+q", `Close agent "Terraform: move DNS to …" of cust…frontend?`},
+	} {
+		sub, _, _ := strings.Cut(lines(step(m, tc.key))[2], "│")
+		if !strings.Contains(sub, tc.asks) {
+			t.Errorf("%s: question = %q, want %q", tc.key, sub, tc.asks)
 		}
 	}
 }

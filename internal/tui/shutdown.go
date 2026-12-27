@@ -316,13 +316,12 @@ func (s *shutdown) help(sf surface) []key.Binding {
 // from.
 type pausesFirst struct {
 	scope core.PauseScope
-	label string // shutdown.label, which names the agent of a close of one
 	to    screen
 }
 
 func (p pausesFirst) apply(m *Model) tea.Cmd {
 	m.screen = p.to
-	return m.becomes(m.openPause(p.scope, p.label))
+	return m.becomes(m.openPause(p.scope))
 }
 
 // shutLeft is the confirm left, back to the screen it was opened from. The
@@ -369,7 +368,7 @@ func (s *shutdown) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		return s.enter(sf), nil
 	case key.Matches(msg, sf.keys.Pause) && s.offersPause(sf, s.plan):
 		s.declined()
-		res.then = pausesFirst{scope: *s.pauses, label: s.label, to: s.back}
+		res.then = pausesFirst{scope: *s.pauses, to: s.back}
 		*s = shutdown{}
 	default:
 		s.reading = true
@@ -839,7 +838,7 @@ func (s *shutdown) question(width int) string {
 	case s.running:
 		return "Shutting down: wait until it ends"
 	case s.one:
-		return s.closeTitle()
+		return s.closeTitle(width)
 	}
 	switch {
 	case s.step == shutDone:
