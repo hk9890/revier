@@ -1,11 +1,14 @@
 package tui
 
 import (
+	"bytes"
+	"context"
 	"errors"
-	"fmt"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"charm.land/bubbles/v2/key"
@@ -15,6 +18,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/plain"
+	"github.com/hk9890/revier/internal/procgroup"
 	"github.com/hk9890/revier/internal/theme"
 )
 
@@ -135,13 +139,13 @@ type clipboardMsg struct {
 // typeIn is a text field of a screen after a press. ctrl+v reads the clipboard,
 // and its text comes back as a paste of the terminal does. The field's own read
 // answers with a message of a type only the field knows, which no screen hands
-// it.
+// it, and starts a tool that nothing ends.
 func typeIn(in textinput.Model, msg keyPress, sf surface) (textinput.Model, tea.Cmd) {
 	if sf.typed != nil {
 		*sf.typed = true
 	}
 	if key.Matches(msg, in.KeyMap.Paste) {
-		return in, readClipboard(sf.moves, string([]rune(in.Value())[:in.Position()]))
+		return in, readClipboard(sf.life, sf.moves, string([]rune(in.Value())[:in.Position()]))
 	}
 	// What was typed since the ctrl+v stays behind the text pasted.
 	typed := 0
@@ -160,20 +164,60 @@ func typeIn(in textinput.Model, msg keyPress, sf surface) (textinput.Model, tea.
 	return in, cmd
 }
 
-// readClipboard reads the clipboard through the field's own read, whose answer
-// is the text, or an error.
-func readClipboard(moves int, after string) tea.Cmd {
+// clipboardWait is how long the tool that reads the clipboard has: wl-paste
+// waits for ever where the compositor gives its window no focus.
+const clipboardWait = 2 * time.Second
+
+// readClipboard reads the clipboard for a ctrl+v. The tool ends with life, when
+// the surface does.
+func readClipboard(life context.Context, moves int, after string) tea.Cmd {
 	return func() tea.Msg {
-		answer := textinput.Paste()
-		if err, failed := answer.(error); failed {
-			return clipboardMsg{moves: moves, after: after, err: clipboardFault(err)}
-		}
-		text, err := clipboardText(fmt.Sprint(answer))
+		ctx, cancel := context.WithTimeout(life, clipboardWait)
+		defer cancel()
+		text, err := clipboard(ctx)
 		return clipboardMsg{moves: moves, after: after, text: text, err: err}
 	}
 }
 
-var errNoText = errors.New("the clipboard holds no text")
+var (
+	errNoText          = errors.New("the clipboard holds no text")
+	errNoClipboardTool = errors.New("no clipboard tool found; ctrl+shift+v pastes")
+	errClipboardSilent = errors.New("the clipboard did not answer; ctrl+shift+v pastes")
+)
+
+// clipboardTool is the command that prints the clipboard, nil where no tool for
+// it is on the PATH.
+func clipboardTool() []string {
+	tools := [][]string{{"xclip", "-out", "-selection", "clipboard"}, {"xsel", "--output", "--clipboard"}}
+	if os.Getenv("WAYLAND_DISPLAY") != "" {
+		tools = append([][]string{{"wl-paste", "--no-newline"}}, tools...)
+	}
+	for _, tool := range tools {
+		if _, err := exec.LookPath(tool[0]); err == nil {
+			return tool
+		}
+	}
+	return nil
+}
+
+// clipboard is the text the clipboard holds, read until ctx ends.
+func clipboard(ctx context.Context) (string, error) {
+	tool := clipboardTool()
+	if tool == nil {
+		return "", errNoClipboardTool
+	}
+	var out, said bytes.Buffer
+	c := procgroup.CommandContext(ctx, tool[0], tool[1:]...)
+	c.Stdout, c.Stderr = &out, &said
+	err := procgroup.Run(c)
+	switch {
+	case err == nil:
+		return clipboardText(out.String())
+	case ctx.Err() != nil:
+		return "", errClipboardSilent
+	}
+	return "", clipboardFault(err, said.String())
+}
 
 // clipboardText is what a tool read from the clipboard, where it is text: one
 // can print the bytes of an image too.
@@ -187,14 +231,14 @@ func clipboardText(read string) (string, error) {
 	return read, nil
 }
 
-// clipboardFault is why the tool that reads the clipboard failed, in its own
-// words. One that says nothing found no text there.
-func clipboardFault(err error) error {
-	exited, ok := errors.AsType[*exec.ExitError](err)
-	if !ok {
+// clipboardFault is why the tool that reads the clipboard failed with err, in
+// its own words, the first line of stderr. One that says nothing found no text
+// there.
+func clipboardFault(err error, stderr string) error {
+	if _, ok := errors.AsType[*exec.ExitError](err); !ok {
 		return err
 	}
-	said, _, _ := strings.Cut(strings.TrimSpace(string(exited.Stderr)), "\n")
+	said, _, _ := strings.Cut(strings.TrimSpace(stderr), "\n")
 	if said = strings.TrimSpace(plain.Line(said)); said == "" {
 		return errNoText
 	}

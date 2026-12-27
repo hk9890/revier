@@ -50,11 +50,11 @@ func TestAClipboardToolsOwnWordsAreSaid(t *testing.T) {
 		"\x1b[0m\n":                             "the clipboard holds no text",
 		"":                                      "the clipboard holds no text",
 	} {
-		if got := clipboardFault(&exec.ExitError{Stderr: []byte(stderr)}); got.Error() != want {
+		if got := clipboardFault(&exec.ExitError{}, stderr); got.Error() != want {
 			t.Errorf("clipboardFault(%q) = %q, want %q", stderr, got, want)
 		}
 	}
-	if err := errors.New("no tool"); clipboardFault(err) != err {
+	if err := errors.New("no tool"); clipboardFault(err, "") != err {
 		t.Error("a fault of no tool is not said as it is")
 	}
 }
