@@ -161,6 +161,15 @@ func TestAShortPaneOfTheStartDialogHasNoHeadingOverNothing(t *testing.T) {
 	}
 }
 
+// A session file that holds no project, as an edit by hand can leave it, gives
+// the pane no heading for them.
+func TestAStartDialogOverNoProjectHasNoHeadingForThem(t *testing.T) {
+	m, _ := startDialog(t, "", 0, 120, 36)
+	if p := pane(m); !strings.Contains(p, "Holds    0 projects") || strings.Contains(p, "Projects ─") {
+		t.Errorf("pane = %q, want the count and no heading for the projects", p)
+	}
+}
+
 // A project name as wide as the line is cut, and the names after it start their
 // line with a name.
 func TestAProjectNameAsWideAsTheLineStrandsNoComma(t *testing.T) {

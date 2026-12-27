@@ -51,8 +51,9 @@ func TestAltPOpensTheConfirmOfWhereItIsPressed(t *testing.T) {
 
 // The question names the one agent it pauses as the close's does, by its harness,
 // what it is on and its project, and asks the same when alt+p leads to it from
-// the close confirm. The name follows the survey, since another agent can run in
-// the panel by then, and stays while the runtime does not answer.
+// the close confirm of an agent with a title. The name follows the survey, since
+// another agent can run in the panel by then, and stays while the runtime does
+// not answer.
 func TestThePauseOfOneAgentNamesIt(t *testing.T) {
 	const asks = `Pause agent "Terraform: move DNS to …" of demo?`
 	for _, keys := range [][]string{{"alt+p"}, {"alt+q", "alt+p"}, {"delete", "alt+p"}} {

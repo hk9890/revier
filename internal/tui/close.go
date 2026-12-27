@@ -90,8 +90,9 @@ func agentClose(it agentItem, asks bool) closePlannedMsg {
 }
 
 // agentLabel names an agent in the question a close or a pause asks: its
-// harness, and what it is on when the row says it, since the agents of one
-// project mostly share their harness.
+// harness, and what it is on when the item says it, since the agents of one
+// project mostly share their harness. A pause gives it an item with nothing that
+// the agent said last (planPause).
 func agentLabel(it agentItem) string {
 	if !it.says {
 		return harnessOf(it.agent)
@@ -533,7 +534,7 @@ func (s *shutdown) closeTitle(width int) string {
 // asksAbout is the question whether to do verb to a project, or to the target or
 // the agent of it that label names. A project's name with no room is cut in its
 // middle, so the question keeps its end. With under minTitleName cells for the
-// name, the line's end is cut instead, once.
+// name, the line's end is cut instead.
 func asksAbout(verb, label string, project revier.ProjectName, width int) string {
 	head, name := verb+" ", string(project)
 	if label != "" {
