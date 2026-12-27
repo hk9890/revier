@@ -279,8 +279,9 @@ Each agent takes two lines:
   the next prompt to that agent then reads the whole conversation again.
 
 Type to filter by what the agent does, its project or its worktree. The
-cursor goes to an agent whose row holds what you typed in one piece, and only
-without one to an agent that holds the letters apart. Among several, it goes
+cursor goes to an agent of the project whose whole name you typed. Without one,
+it goes to an agent whose row holds what you typed in one piece, and only
+without that to an agent that holds the letters apart. Among several, it goes
 to one at rest before one that works.
 
 The pane shows the agent's [address](agents.md#drive-an-agent-from-a-script), its
