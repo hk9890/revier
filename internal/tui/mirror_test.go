@@ -81,6 +81,26 @@ func TestTheRaiseReadsThePanelOnceItsSurveyAnswers(t *testing.T) {
 	}
 }
 
+// The agent list's pane with no row left for the terminal reads it no more, and
+// reads it again once it has one.
+func TestTheAgentPaneWithNoRowForTheMirrorReadsNothing(t *testing.T) {
+	m, _, _ := listedWorld(t, 160, 30,
+		listed{project: "alpha", status: revier.StatusWorking, on: "one", screen: "first screen"})
+	m = resize(m, 160, 14)
+	if body := pane(m); strings.Contains(body, "Screen") {
+		t.Fatalf("the pane has a row for the mirror:\n%s", body)
+	}
+	asked := m.MirrorAsked()
+	m = m.MirrorTicked().MirrorTicked()
+	if got := m.MirrorAsked(); got != asked {
+		t.Errorf("reads asked for = %d with no row for the mirror, want %d", got, asked)
+	}
+	m = resize(m, 160, 30)
+	if got := m.MirrorAsked(); got != asked+1 {
+		t.Errorf("reads asked for = %d once the mirror has its rows back, want %d", got, asked+1)
+	}
+}
+
 // A wheel up over a screen with nothing above the pane has no line to hold: the
 // mirror goes on to follow the end.
 func TestAWheelWithNothingAboveThePaneLeavesTheMirrorFollowing(t *testing.T) {

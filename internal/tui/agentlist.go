@@ -895,11 +895,12 @@ func (al *agentList) pane(sf surface, mi *mirror, now time.Time, rows, lit int, 
 	// The heading comes with a row for the screen under it. One is enough here,
 	// where the screen is what the pane is for; the project pane asks for more
 	// (minMirrorRows).
-	room := rows - strings.Count(facts, "\n") - 2
-	if room < 1 {
+	room := max(rows-strings.Count(facts, "\n")-2, 0)
+	screen := mi.view(sf.theme, it.key(), sf.pane, room)
+	if room == 0 {
 		return facts, at, copies
 	}
-	return facts + heading(sf.theme, "Screen", sf.pane) + mi.view(sf.theme, it.key(), sf.pane, room), at, copies
+	return facts + heading(sf.theme, "Screen", sf.pane) + screen, at, copies
 }
 
 // copySpot is a copy button of the agent list's pane: the pane line it is
