@@ -304,9 +304,10 @@ func (cs *configScreen) saveTarget(sf surface, edit config.TargetEdit) outcome {
 	if err != nil {
 		return targetsRefused(err, cs.changedUnderForm())
 	}
+	said := rekeyed(sf, cs.tform.base.Key, t.Key)
 	cs.tform = targetForm{}
 	cs.row = int(configRows) + i
-	return outcome{then: configWritten{targets: &written}}
+	return outcome{said: said, then: configWritten{targets: &written}}
 }
 
 // dropTarget takes the key that answers the delete question for a shared

@@ -969,3 +969,40 @@ func TestATargetsNewKeyIsNoPlainKey(t *testing.T) {
 		t.Errorf("config.toml =\n%s\nwant the new command beside the old key; footer: %s", got, footer(m))
 	}
 }
+
+// A target saved with another key than its form opened with leaves the old one on
+// the desktop, so the footer names the install, on both screens: for a new key, a
+// changed one and one cleared. A save that leaves the key says nothing.
+func TestATargetsChangedKeyNamesTheInstall(t *testing.T) {
+	retyped := func(m tui.Model, row int, text string) tui.Model {
+		m, _ = press(typeInto(clearField(downs(m, row)), text), "enter")
+		return m
+	}
+	for name, open := range targetScreens(t) {
+		check := func(m tui.Model, what string, says bool) {
+			t.Helper()
+			if f := strings.TrimSpace(footer(m)); (f == setupNote) != says || strings.Contains(screen(m), "match title") {
+				t.Errorf("%s screen, %s: footer = %q, want the target saved and the install named: %v", name, what, f, says)
+			}
+		}
+		m, _ := press(downs(open(), 1), "enter")
+		m = retyped(m, 13, "code") // the window's command
+		check(m, "another field", false)
+		m, _ = press(m, "enter")
+		m = retyped(m, 1, "ctrl-shift-y")
+		check(m, "changed", true)
+
+		for key, says := range map[string]bool{"": false, "f9": true} {
+			m, _ = press(downs(open(), 3), "enter") // a new target
+			m = typeInto(m, "notes")
+			m = typeInto(downs(m, 1), key)
+			m = typeInto(downs(m, 12), "notes") // the window's command
+			m = retyped(m, 2, "^notes$")        // its match class
+			check(m, "new with the key "+key, says)
+		}
+		m, _ = press(configOn(t, m, "notes"), "enter")
+		m = retyped(m, 1, "f9")
+		m, _ = press(m, "enter")
+		check(retyped(m, 1, ""), "cleared", true)
+	}
+}

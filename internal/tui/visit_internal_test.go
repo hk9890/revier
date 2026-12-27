@@ -557,6 +557,26 @@ func TestAFooterThatWaitsSaysWhereAVisitEnds(t *testing.T) {
 	}
 }
 
+// The keys of another machine's targets are bound on the desktop that shows it
+// from that desktop's own configuration: a changed key there names no install.
+func TestAChangedKeyOnAnotherDesktopNamesNoInstall(t *testing.T) {
+	for away, want := range map[bool]string{false: setupKeysNote, true: ""} {
+		v := newVisitor(t)
+		if away {
+			v.m = v.m.WithDesktop("box", func() {})
+		}
+		v.press(tea.KeyPressMsg{Code: 'c', Mod: tea.ModAlt})
+		for _, k := range []tea.KeyPressMsg{{Code: tea.KeyDown}, {Code: tea.KeyDown}, keyEnter, {Code: 'u', Mod: tea.ModCtrl}} {
+			v.press(k)
+		}
+		v.m.config.chord.SetValue("f9")
+		v.press(keyEnter)
+		if v.m.said != want {
+			t.Errorf("away %v: note = %q, want %q", away, v.m.said, want)
+		}
+	}
+}
+
 // On another desktop, the end of the surface would end a clone it runs, and a
 // target key before the first rows would act on a row nobody saw.
 func TestASurfaceOnAnotherDesktopLosesNoWorkAndGuessesNoRow(t *testing.T) {

@@ -508,6 +508,7 @@ func (ps *projectScreen) saveTarget(sf surface, edit config.TargetEdit) outcome 
 	if res.err != nil {
 		return res
 	}
+	res.said = rekeyed(sf, ps.tform.base.Key, edit.Target.Key)
 	ps.tform = targetForm{}
 	for i, pt := range ps.text.Targets {
 		if pt.Target.Name == edit.Target.Name {

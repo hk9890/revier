@@ -314,6 +314,30 @@ func TestTheTriggerKeyTakesNoPlainKey(t *testing.T) {
 	}
 }
 
+// The desktop holds the old trigger key until revier setup install runs, so a
+// change of it says so until the next press. The same key, however it is
+// spelled, is no change.
+func TestAChangedTriggerKeyNamesTheInstall(t *testing.T) {
+	for _, tc := range []struct {
+		had, typed string
+		says       bool
+	}{{"", "alt-j", true}, {"alt-j", "", true}, {"alt-j", "alt-j", false}, {"alt-j", "alt+j", false}, {"alt-space", "", false}} {
+		configRoot(t, "[ui]\ntrigger_key = \""+tc.had+"\"\n")
+		_, _, c, projects := world(t, 1)
+		m := resize(refreshed(t, c, projects, emptyState(t)), 60, 20)
+		m, _ = press(m, "alt+c")
+		m = configOn(t, m, "Trigger key")
+		m, _ = press(m, "enter")
+		m, _ = press(typeInto(clearField(m), tc.typed), "enter")
+		if f := strings.TrimSpace(footer(m)); (f == setupNote) != tc.says {
+			t.Errorf("footer after %q became %q = %q, want the install named: %v", tc.had, tc.typed, f, tc.says)
+		}
+		if m, _ = press(m, "up"); strings.Contains(footer(m), "setup install") {
+			t.Errorf("footer = %q after the next press, want its keys", footer(m))
+		}
+	}
+}
+
 // An empty trigger key is the default, which the empty field shows.
 func TestAnEmptyTriggerKeyIsTheDefault(t *testing.T) {
 	root := configRoot(t, "[ui]\ntrigger_key = \"alt-j\"\n")
@@ -327,7 +351,7 @@ func TestAnEmptyTriggerKeyIsTheDefault(t *testing.T) {
 	if row := selectedRow(t, m); !strings.Contains(row, "alt+space") {
 		t.Errorf("Trigger key row = %q, want the default key", row)
 	}
-	if f := footer(m); !strings.Contains(f, "enter edit") {
+	if f := footer(m); !strings.Contains(f, setupNote) {
 		t.Errorf("footer = %q, want the field closed with no error", f)
 	}
 	cfg, err := config.Read(root)

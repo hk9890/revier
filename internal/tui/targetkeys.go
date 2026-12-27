@@ -92,6 +92,20 @@ func keyLabel(key string) string {
 	return key
 }
 
+// setupKeysNote is the footer after a write that changed a key: the desktop holds
+// the old one until the install.
+const setupKeysNote = "run revier setup install to update the desktop's keys"
+
+// rekeyed is that note where the key a write replaced, was, is not the one it
+// wrote, however each is spelled. On another machine's desktop it is empty: the
+// install there writes the keys of a desktop the person does not sit at.
+func rekeyed(sf surface, was, is string) string {
+	if sf.here != thisMachine || keyLabel(was) == keyLabel(is) {
+		return ""
+	}
+	return setupKeysNote
+}
+
 // typedDesktopKey is why a key typed for the desktop is refused, nil for none. A
 // file that holds one with no modifier loads as before: the rule is the screens'.
 func typedDesktopKey(typed string) error {

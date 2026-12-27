@@ -160,6 +160,7 @@ func lastOffset(text string, room int) int {
 // this order.
 type outcome struct {
 	err    error  // the footer's from now on; sf.err leaves the one that stands
+	said   string // the footer's note, empty to leave the one there
 	scroll int    // the lines the body moves; -allRows is its top
 	then   effect // what the surface does next, nil for nothing
 	spins  bool   // a save or a pause of this screen runs: the spinner starts
@@ -193,6 +194,9 @@ func (g goes) apply(m *Model) tea.Cmd {
 // take applies what a press on a screen left.
 func (m Model) take(o outcome, cmd tea.Cmd) (tea.Model, tea.Cmd) {
 	m.err = o.err
+	if o.said != "" {
+		m.said = o.said
+	}
 	if o.scroll != 0 {
 		m.body.SetYOffset(m.body.YOffset() + o.scroll)
 	}
