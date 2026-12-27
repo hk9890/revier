@@ -31,8 +31,8 @@ the `revier list` table and exits.
 - **The project list** is on the left. **The pane** on the right shows the
   project under the cursor.
 - **The footer** shows the keys for where the cursor is. Beside the pane, it
-  leaves out the target keys: the pane shows each target's key. An error replaces
-  them until the next key press; the [logs screen](#screens) has the full
+  leaves out the target keys: the pane shows each target's key. It also leaves out alt+f where the filter button shows it. An error replaces
+  the keys until the next key press; the [logs screen](#screens) has the full
   error. While hc or the window host does not answer, the footer of the project
   list and of the agent list says so in the same way. A footer too narrow for all
   keys ends in `…` and the key that quits; on a screen it keeps Esc too.

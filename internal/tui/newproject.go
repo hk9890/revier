@@ -852,15 +852,10 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 			say(th.Meta, "A full path that is not there is created after asking."),
 		}
 	case isFullPath(typed):
-		const adds = "Enter adds the project "
-		writes := func(verb string, name revier.ProjectName) []string {
-			return []string{say(th.Meta, verb+string(name)), file(name), runs()}
+		writes := func(name revier.ProjectName) []string {
+			return []string{say(th.Meta, "Enter adds the project "+string(name)), file(name), runs()}
 		}
-		verb := adds
-		if there, _ := folderThere(s.fieldDir()); !there {
-			verb = "Enter asks to create "
-		}
-		lines = unless(writes(verb, config.NameFor(s.fieldDir()))...)
+		lines = unless(writes(config.NameFor(s.fieldDir()))...)
 		if len(s.rows) > 0 {
 			// The rows stand still while the choice moves, so the second click
 			// of a double click lands on the row of the first: the text over
@@ -881,7 +876,7 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 					need = max(need, drawnLines(refused("the field", err)))
 				}
 			}
-			need = max(need, drawnLines(writes(adds, config.NameFor(fullDir(longest)))))
+			need = max(need, drawnLines(writes(config.NameFor(fullDir(longest)))))
 			lines = append(lines, make([]string, need-drawnLines(lines))...)
 		}
 		// A row is a path: the end tells two of them apart.

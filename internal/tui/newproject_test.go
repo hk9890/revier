@@ -76,9 +76,9 @@ func TestTheNewScreenPromisesOnlyWhatEnterDoes(t *testing.T) {
 			t.Errorf("%s: the screen after Enter:\n%s\nwant it as it was:\n%s", typed, screen(m), before)
 		}
 	}
-	for typed, verb := range map[string]string{t.TempDir(): "Enter adds the project ", filepath.Join(t.TempDir(), "new"): "Enter asks to create new"} {
+	for _, typed := range []string{t.TempDir(), filepath.Join(t.TempDir(), "new")} {
 		m := pathInto(newScreen(t, 1, 100), typed)
-		if s := screen(m); !strings.Contains(s, verb) || strings.Contains(s, "nothing") || !strings.Contains(footer(m), "enter") {
+		if s := screen(m); !strings.Contains(s, "Enter adds the project") || strings.Contains(s, "nothing") || !strings.Contains(footer(m), "enter") {
 			t.Errorf("%s: the screen does not promise its file:\n%s", typed, s)
 		}
 	}
