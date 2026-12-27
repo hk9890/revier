@@ -78,7 +78,7 @@ func TestTheNewScreenPromisesOnlyWhatEnterDoes(t *testing.T) {
 	}
 	for _, typed := range []string{t.TempDir(), filepath.Join(t.TempDir(), "new")} {
 		m := pathInto(newScreen(t, 1, 100), typed)
-		if s := screen(m); !strings.Contains(s, "Enter writes") || strings.Contains(s, "nothing") || !strings.Contains(footer(m), "enter") {
+		if s := screen(m); !strings.Contains(s, "Enter adds the project") || strings.Contains(s, "nothing") || !strings.Contains(footer(m), "enter") {
 			t.Errorf("%s: the screen does not promise its file:\n%s", typed, s)
 		}
 	}
@@ -234,7 +234,7 @@ func TestTheTextOverTheFoldersComesBack(t *testing.T) {
 		}
 	}
 	m := downs(newScreenAt(t, base+"/", 100, 20, "/p/other"), 30)
-	if strings.Contains(screen(m), "Enter writes") {
+	if strings.Contains(screen(m), "Enter adds") {
 		t.Fatalf("the rows do not scroll at this size:\n%s", screen(m))
 	}
 	typed := typeInto(m, "folder")
@@ -242,7 +242,7 @@ func TestTheTextOverTheFoldersComesBack(t *testing.T) {
 		m, _ = press(m, "up")
 	}
 	for name, m := range map[string]tui.Model{"a key typed": typed, "up to the first row": m} {
-		if !strings.Contains(screen(m), "Enter writes") {
+		if !strings.Contains(screen(m), "Enter adds") {
 			t.Errorf("%s does not bring the text over the rows back:\n%s", name, screen(m))
 		}
 	}

@@ -262,7 +262,7 @@ func TestTheQueryFitsItsColumnAfterTheNewProjectScreen(t *testing.T) {
 // top, and the footer keeps esc.
 func TestTheCreateQuestionScrollsToItsLastLine(t *testing.T) {
 	const name = "brand-new-folder-with-a-long-name"
-	file := name + ".toml"
+	const file = "-name.toml" // the end of its last line, whole at every width
 	for _, width := range []int{40, 60, 80, 120} {
 		m := newScreen(t, 1, width)
 		m = pathInto(m, filepath.Join(t.TempDir(), "a-folder-to-make-the-path-long", name))

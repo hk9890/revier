@@ -215,7 +215,7 @@ func TestTheNewProjectScreenNamesItsOwnHomeAndTheSharedTargets(t *testing.T) {
 	m = pathInto(m, "~/dev/widget")
 
 	body := screen(m)
-	if !strings.Contains(body, "its own home and shared targets: browser") {
+	if !strings.Contains(body, "its own home, and the shared browser") {
 		t.Errorf("screen = %q, want its own home and the shared targets named", body)
 	}
 	if strings.Contains(body, "an agent, a shell and an editor") {
@@ -241,7 +241,7 @@ func TestTheNewProjectScreenNamesTheSharedTargetsWhenOneIsHome(t *testing.T) {
 	m = pathInto(m, "~/dev/widget")
 
 	body := screen(m)
-	if !strings.Contains(body, "with the shared targets: home") || strings.Contains(body, "its own home") {
+	if !strings.Contains(oneLine(m), "Targets home ") || strings.Contains(body, "its own home") {
 		t.Errorf("screen = %q, want the shared targets alone named", body)
 	}
 }
@@ -411,8 +411,8 @@ func TestACloneURLWritesTheProjectAndClones(t *testing.T) {
 	if body := screen(m); !strings.Contains(body, "/p/widget") || !strings.Contains(body, "~/widget") {
 		t.Fatalf("screen = %q, want each folder with the clone's directory in it", body)
 	}
-	if body := screen(m); !strings.Contains(body, "Enter clones git@github.com:owner/widget.git into the folder chosen below, and writes") ||
-		!strings.Contains(body, `an agent, a shell and an editor for "widget"`) {
+	if body := screen(m); !strings.Contains(body, "Enter clones git@github.com:owner/widget.git into the folder chosen below\n") ||
+		!strings.Contains(body, "an agent, a shell and an editor") {
 		t.Fatalf("screen = %q, want what Enter does, with its targets", body)
 	}
 	m, _ = press(m, "down")
@@ -487,7 +487,7 @@ func TestTheNewProjectPreviewSaysWhatEnterRefuses(t *testing.T) {
 	for _, field := range []string{"/p/project-00", "dev/widget", "project-00"} {
 		m = typeInto(clearField(m), field)
 		body := screen(m)
-		if !strings.Contains(body, "Enter writes nothing") || strings.Contains(body, "Enter writes\n") {
+		if !strings.Contains(body, "Enter writes nothing") || strings.Contains(body, "Enter adds") {
 			t.Errorf("screen for %q = %q, want the refusal before Enter", field, body)
 		}
 	}

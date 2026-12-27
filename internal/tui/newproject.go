@@ -801,9 +801,13 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 	say := func(st lipgloss.Style, text string) string {
 		return sayIn(st, text, w)
 	}
-	file := func(name revier.ProjectName) string {
-		return say(th.Path, config.ContractHome(config.ProjectFile(sf.configRoot, name)))
+	fact := func(label, value string, st lipgloss.Style) string {
+		return hang(" "+th.Label.Render(pad(label, configLabelWidth)), value, w-1, st)
 	}
+	file := func(name revier.ProjectName) string {
+		return fact("File", config.ContractHome(config.ProjectFile(sf.configRoot, name)), th.Path)
+	}
+	runs := func() string { return fact("Targets", newTargets(sf), th.Meta) }
 	refused := func(until string, err error) []string {
 		return []string{say(th.Attention, err.Error()), say(th.Meta, "Enter writes nothing until "+until+" changes")}
 	}
@@ -821,19 +825,19 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 	switch {
 	case s.step == newMkdir:
 		rows = nil
+		name := config.NameFor(s.dir)
 		lines = []string{
 			say(th.PathMissing, "This folder is not there:"),
 			say(th.Path, config.ContractHome(s.dir)),
-			say(th.NameDim, "Enter creates it and writes"),
-			file(config.NameFor(s.dir)),
+			say(th.NameDim, "Enter creates it and adds the project "+string(name)),
+			file(name),
 		}
 	case s.step == newRoot:
-		verb := "Enter puts " + typed + " in the folder chosen below, and writes"
+		verb := "Enter puts " + typed + " in the folder chosen below"
 		if isCloneURL(typed) {
-			verb = "Enter clones " + typed + " into the folder chosen below, and writes"
+			verb = "Enter clones " + typed + " into the folder chosen below"
 		}
-		name := config.NameFor(s.newName())
-		lines = []string{say(th.NameDim, verb), file(name), say(th.Meta, newTargets(sf, name))}
+		lines = []string{say(th.NameDim, verb), file(config.NameFor(s.newName())), runs()}
 		rows = s.rootRows(w - choiceChrome)
 	case typed == "":
 		lines = []string{
@@ -843,7 +847,7 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 		}
 	case isFullPath(typed):
 		writes := func(name revier.ProjectName) []string {
-			return []string{say(th.NameDim, "Enter writes"), file(name), say(th.Meta, newTargets(sf, name))}
+			return []string{say(th.NameDim, "Enter adds the project "+string(name)), file(name), runs()}
 		}
 		lines = unless(writes(config.NameFor(s.fieldDir()))...)
 		if len(s.rows) > 0 {
@@ -879,8 +883,7 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 		if isCloneURL(typed) {
 			verb = "Enter chooses the folder to clone " + s.newName() + " into"
 		}
-		name := config.NameFor(s.newName())
-		lines = unless(say(th.NameDim, verb), file(name), say(th.Meta, newTargets(sf, name)))
+		lines = unless(say(th.NameDim, verb), file(config.NameFor(s.newName())), runs())
 	}
 	// A line said wraps, so the chosen row is found by the lines drawn.
 	text = s.list.draw(sf, strings.Join(lines, "\n")+"\n\n", rows, s.row, -1)
@@ -897,19 +900,19 @@ func drawnLines(blocks []string) int { return lineCount(strings.Join(blocks, "\n
 // newTargets says what the written project will run. With shared targets in
 // config.toml the project gets the shared ones, and the file declares only
 // a home of its own, when no shared target is home.
-func newTargets(sf surface, name revier.ProjectName) string {
+func newTargets(sf surface) string {
 	if len(sf.targets) == 0 {
-		return fmt.Sprintf("an agent, a shell and an editor for %q", name)
+		return "an agent, a shell and an editor"
 	}
 	names := make([]string, len(sf.targets))
 	for i, t := range sf.targets {
 		names[i] = string(t.Name)
 	}
-	with := "the shared targets"
+	shared := strings.Join(names, ", ")
 	if !config.SharedHome(sf.usable.Targets) {
-		with = "its own home and shared targets"
+		return "its own home, and the shared " + shared
 	}
-	return fmt.Sprintf("%q with %s: %s", name, with, strings.Join(names, ", "))
+	return shared
 }
 
 // choiceRows draws rows to choose from, with the chosen one marked as the
