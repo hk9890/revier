@@ -636,5 +636,9 @@ rename, is refused only for a problem it adds, or for a new desktop key that
 other programs need or that opens the popup ([Keys](#keys)). A file that was broken before
 can be repaired one target at a time.
 
+A target whose key is the `trigger_key` still opens from the TUI, but `revier
+setup install` writes no desktop key until you change one of the two. Only
+`revier doctor` names it.
+
 Run `revier doctor` to see every problem, with the fix where it knows one. See
 [troubleshooting.md](troubleshooting.md).
