@@ -133,7 +133,7 @@ func TestCoreSaysATabWhoseCommandEndsAtOnceExited(t *testing.T) {
 		t.Fatalf("open home: %v", err)
 	}
 
-	want := `hc: open tab quick: the tool panel's command "true" exited as soon as it started`
+	want := `hc: open tab quick: the tool panel's command exited as soon as it started: "true"`
 	for range 2 {
 		if _, err := press(c, cr, p, "quick"); err != nil && !strings.HasPrefix(err.Error(), want) {
 			t.Errorf("press quick = %v, want it passed or %q", err, want)

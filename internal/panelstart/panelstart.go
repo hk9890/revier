@@ -56,21 +56,22 @@ func lookPath(program, path string) string {
 	return ""
 }
 
-// ExitedAtOnce says the panel's command ended as soon as it started.
+// ExitedAtOnce says the panel's command ended as soon as it started. The command
+// stands last, as a long one is cut from the end of the footer of the TUI.
 func ExitedAtOnce(p revier.PanelSpec) error {
 	if len(p.Command) == 0 {
 		return fmt.Errorf("%s shell exited as soon as it started", whose(p))
 	}
-	return fmt.Errorf("%s command %q exited as soon as it started", whose(p), strings.Join(p.Command, " "))
+	return fmt.Errorf("%s command exited as soon as it started: %q", whose(p), strings.Join(p.Command, " "))
 }
 
 // DidNotStart says the runtime could not start the panel's command, for the
-// reason err gives.
+// reason err gives, with the command last as in ExitedAtOnce.
 func DidNotStart(p revier.PanelSpec, err error) error {
 	if len(p.Command) == 0 {
 		return fmt.Errorf("%s shell did not start: %w", whose(p), err)
 	}
-	return fmt.Errorf("%s command %q did not start: %w", whose(p), strings.Join(p.Command, " "), err)
+	return fmt.Errorf("%s command did not start: %w: %q", whose(p), err, strings.Join(p.Command, " "))
 }
 
 // whose names what a command belongs to: a panel by its kind. A realization's

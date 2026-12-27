@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"reflect"
@@ -482,7 +483,7 @@ func (f *targetForm) key(sf surface, msg keyPress) (formResult, tea.Cmd) {
 	case row.kind == rowAddPanel && key.Matches(msg, sf.keys.Enter):
 		f.openPanel(sf.theme, len(f.panels))
 	case key.Matches(msg, sf.keys.Enter), msg.String() == saveFormKey:
-		t, from, err := f.target()
+		t, from, err := f.target(sf.ui)
 		if err != nil {
 			res.err = err
 			return res, nil
@@ -566,7 +567,7 @@ func (f targetForm) helpKind() configHelp {
 
 // target is the target the form holds, built on the one it was opened with,
 // and where each of its panels came from.
-func (f targetForm) target() (revier.Target, []int, error) {
+func (f targetForm) target(ui config.UI) (revier.Target, []int, error) {
 	t := f.base
 	t.Name = revier.TargetName(strings.TrimSpace(f.fields[tfName].Value()))
 	t.Key = strings.TrimSpace(f.fields[tfKey].Value())
@@ -579,7 +580,7 @@ func (f targetForm) target() (revier.Target, []int, error) {
 	// project's target's or config.toml's, is no new one.
 	held := t.Key == strings.TrimSpace(f.base.Key) || f.shared != nil && t.Key == strings.TrimSpace(f.shared.fields[tfKey])
 	if t.Key != "" && !held {
-		if err := typedDesktopKey(t.Key); err != nil {
+		if err := cmp.Or(typedDesktopKey(t.Key), ui.SharesTrigger(t)); err != nil {
 			return t, nil, err
 		}
 	}

@@ -547,14 +547,7 @@ func (ps *projectScreen) drop(sf surface, msg keyPress) outcome {
 		return res
 	}
 	res.err = sf.err
-	// An override that is gone leaves config.toml's target with its own key.
-	var is revier.Target
-	for _, pt := range ps.text.Targets {
-		if pt.Target.Name == was.Name {
-			is = pt.Target
-		}
-	}
-	res.said = rekeyed(sf, was, is)
+	res.said = rekeyedBy(sf, sf.projects, append(without(sf.projects, ps.name), written))
 	ps.row = min(ps.row, ps.addTargetRow())
 	return res
 }

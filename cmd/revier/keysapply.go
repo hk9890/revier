@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/hk9890/revier/internal/core"
@@ -58,11 +59,11 @@ func note(s core.KeyStep, dryRun, force bool) string {
 
 	switch s.Action {
 	case core.KeyTakeOver:
-		return displaced(s, "switched off", dryRun) + oldKeys(s, "removed")
+		return displaced(s, "switched off", dryRun) + oldKeys(s, wouldBe("removed", dryRun))
 	case core.KeyClear:
-		return displaced(s, "cleared", dryRun) + oldKeys(s, "removed")
+		return displaced(s, "cleared", dryRun) + oldKeys(s, wouldBe("removed", dryRun))
 	}
-	return wouldBe(verbs[s.Action], dryRun) + oldKeys(s, "removed")
+	return wouldBe(verbs[s.Action], dryRun) + oldKeys(s, wouldBe("removed", dryRun))
 }
 
 // oldKeys says what becomes of the keys the target had, for a key that changed.
@@ -89,14 +90,17 @@ func displaced(s core.KeyStep, what string, dryRun bool) string {
 	if !ok {
 		return heldBy(s) + " " + wouldBe(what, dryRun)
 	}
-	return wouldBe(own, dryRun) + ", " + heldBy(s) + " " + what
+	return wouldBe(own, dryRun) + ", " + heldBy(s) + " " + wouldBe(what, dryRun)
 }
 
 func wouldBe(verb string, dryRun bool) string {
-	if dryRun {
-		return "would be " + verb
+	if !dryRun {
+		return verb
 	}
-	return verb
+	if done, ok := strings.CutPrefix(verb, "command "); ok {
+		return "command would be " + done
+	}
+	return "would be " + verb
 }
 
 func heldBy(s core.KeyStep) string {

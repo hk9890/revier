@@ -108,8 +108,8 @@ func TestExitedAtOnceNamesThePanel(t *testing.T) {
 		want  string
 	}{
 		{revier.PanelSpec{Kind: revier.PanelShell}, "the shell panel's shell exited as soon as it started"},
-		{revier.PanelSpec{Kind: revier.PanelAgent, Command: []string{"claude", "-c"}}, `the agent panel's command "claude -c" exited as soon as it started`},
-		{revier.PanelSpec{Command: []string{"htop"}}, `the command "htop" exited as soon as it started`},
+		{revier.PanelSpec{Kind: revier.PanelAgent, Command: []string{"claude", "-c"}}, `the agent panel's command exited as soon as it started: "claude -c"`},
+		{revier.PanelSpec{Command: []string{"htop"}}, `the command exited as soon as it started: "htop"`},
 	} {
 		if got := panelstart.ExitedAtOnce(tc.panel).Error(); got != tc.want {
 			t.Errorf("ExitedAtOnce(%+v) = %q, want %q", tc.panel, got, tc.want)
@@ -117,7 +117,7 @@ func TestExitedAtOnceNamesThePanel(t *testing.T) {
 	}
 }
 
-// The runtime's reason follows the panel's name, and stays an error of its
+// The runtime's reason stands before the command, and stays an error of its
 // own that a caller can still find.
 func TestDidNotStartNamesThePanelAndKeepsTheReason(t *testing.T) {
 	reason := errors.New("no interpreter")
@@ -126,7 +126,7 @@ func TestDidNotStartNamesThePanelAndKeepsTheReason(t *testing.T) {
 		want  string
 	}{
 		{revier.PanelSpec{Kind: revier.PanelShell}, "the shell panel's shell did not start: no interpreter"},
-		{revier.PanelSpec{Kind: revier.PanelAgent, Command: []string{"claude", "-c"}}, `the agent panel's command "claude -c" did not start: no interpreter`},
+		{revier.PanelSpec{Kind: revier.PanelAgent, Command: []string{"claude", "-c"}}, `the agent panel's command did not start: no interpreter: "claude -c"`},
 	} {
 		err := panelstart.DidNotStart(tc.panel, reason)
 		if err.Error() != tc.want || !errors.Is(err, reason) {

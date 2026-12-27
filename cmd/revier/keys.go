@@ -37,7 +37,7 @@ func printOrphans(w io.Writer, orphans []core.KeyRow) {
 	if len(orphans) == 0 {
 		return
 	}
-	_, _ = fmt.Fprintln(w, "\nORPHANED  revier holds these and no longer wants them")
+	_, _ = fmt.Fprintln(w, "\nORPHANED  no target wants these; revier setup install removes those it wrote")
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(tw, "KEY\tSTATUS\tNAME\tCOMMAND")
 	for _, r := range orphans {
@@ -76,9 +76,18 @@ func printConflicts(w io.Writer, rows []core.KeyRow) {
 		}
 		_, _ = fmt.Fprintf(w, "\nconflict: %s is asked for by more than one target\n", chord)
 		for _, r := range group {
-			_, _ = fmt.Fprintf(w, "  %s asked for by: %s\n", r.Target, names(r.Projects))
+			_, _ = fmt.Fprintf(w, "  %s asked for by: %s\n", r.Target, askers(r))
 		}
 	}
+}
+
+// askers is the projects that ask for a row's key, or the setting that does for
+// the popup's row, which no project declares.
+func askers(r core.KeyRow) string {
+	if r.Target == core.PopupTarget {
+		return "config.toml (trigger_key)"
+	}
+	return names(r.Projects)
 }
 
 func dash(s string) string {

@@ -217,6 +217,9 @@ func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 				return res, nil
 			}
 		}
+		if res.err = triggerTaken(sf, raw); res.err != nil {
+			return res, nil
+		}
 		if res.err = cs.set("ui", "trigger_key", raw); res.err != nil {
 			return res, nil
 		}
@@ -229,6 +232,25 @@ func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	in, cmd := typeIn(cs.chord, msg, sf)
 	cs.chord = in
 	return res, cmd
+}
+
+// triggerTaken is why typed cannot be the trigger key, nil where it can: a target
+// of config.toml has it, or one of a project, which it names.
+func triggerTaken(sf surface, typed string) error {
+	ui := config.UI{TriggerKey: typed}
+	for _, t := range sf.targets {
+		if err := ui.SharesTrigger(t); err != nil {
+			return err
+		}
+	}
+	for _, p := range sf.projects {
+		for _, t := range p.Targets {
+			if err := ui.SharesTrigger(t); err != nil {
+				return fmt.Errorf("%s: %w", p.Name, err)
+			}
+		}
+	}
+	return nil
 }
 
 // change steps the value of the row under the cursor.

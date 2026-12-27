@@ -91,6 +91,19 @@ func TestTwoTargetsOnOneKeyAreExplainedTheOtherWayRound(t *testing.T) {
 	}
 }
 
+// No project asks for the trigger key: its half of a conflict names the setting.
+func TestAConflictWithTheTriggerKeyNamesItsSetting(t *testing.T) {
+	out := printed(core.KeyReport{Rows: []core.KeyRow{
+		{Chord: "alt+j", Target: core.PopupTarget, Status: core.KeyActive, Conflict: true},
+		{Chord: "alt+j", Target: "logs", Status: core.KeyStale, Conflict: true, Projects: []revier.ProjectName{"setup"}},
+	}})
+	for _, want := range []string{"  popup asked for by: config.toml (trigger_key)\n", "  logs asked for by: setup\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output does not carry %q:\n%s", want, out)
+		}
+	}
+}
+
 // A shortcut on a chord nothing asks for any more still fires. It has its own
 // block, or it is invisible.
 func TestOrphansGetTheirOwnBlock(t *testing.T) {
@@ -101,7 +114,7 @@ func TestOrphansGetTheirOwnBlock(t *testing.T) {
 	out := printed(r)
 	// The name is what finds the entry in the desktop's settings, and the
 	// command is what says what it still does. Both are needed to remove it.
-	for _, want := range []string{"ORPHANED", "ctrl+shift+y", "revier: diff", `sh -lc "revier go diff --picker"`} {
+	for _, want := range []string{"ORPHANED  no target wants these; revier setup install removes those it wrote", "ctrl+shift+y", "revier: diff", `sh -lc "revier go diff --picker"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output does not carry %q:\n%s", want, out)
 		}

@@ -662,6 +662,10 @@ func TestDoctorReportsASharedKeyThatIsNoKeyUnderConfigToml(t *testing.T) {
 		empty = "window realization has an empty match"
 		clash = "share key"
 		novar = "map has no entry"
+
+		trigger = "[ui]\ntrigger_key = \"ctrl+shift+i\"\n"
+		free    = "[[target]]\nname = \"web\"\nkey = \"ctrl-shift-y\"\n"
+		taken   = `target "web" and ui.trigger_key share key "ctrl+shift+i"`
 	)
 	type texts map[string]int // how often a file's report has each text
 	for name, tc := range map[string]struct {
@@ -690,6 +694,17 @@ func TestDoctorReportsASharedKeyThatIsNoKeyUnderConfigToml(t *testing.T) {
 			map[string]texts{"config.toml": {typo: 1}, "alpha.toml": {typo: 0, empty: 1}}},
 		"two shared targets on one key": {good + run + docs, "", "",
 			map[string]texts{"alpha.toml": {clash: 1}, "beta.toml": {clash: 1}}},
+		"a shared key that is the trigger key": {trigger + good + run, "", "",
+			map[string]texts{"config.toml": {taken: 1, "another `trigger_key`": 1}}},
+		"a project changes another field of it": {trigger + good + run, field, "",
+			map[string]texts{"config.toml": {taken: 1}}},
+		"every project has another key for it": {trigger + good + run, free, free, nil},
+		"a project's key that is the trigger key": {trigger, good + run, "",
+			map[string]texts{"alpha.toml": {taken: 1}}},
+		"a project writes the trigger key again": {trigger + good + run, good, "",
+			map[string]texts{"config.toml": {taken: 1}, "alpha.toml": {taken: 1}}},
+		"a refused target on the trigger key": {trigger, good + launch, "",
+			map[string]texts{"alpha.toml": {empty: 1, "ui.trigger_key share key": 1}}},
 		"a shared template no project can fill": {good + vars, "", "",
 			map[string]texts{"alpha.toml": {novar: 1}, "beta.toml": {novar: 1}}},
 	} {

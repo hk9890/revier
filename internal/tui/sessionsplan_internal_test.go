@@ -26,7 +26,7 @@ import (
 func TestAFailedStepsReasonTakesThePanesWidth(t *testing.T) {
 	th := theme.Default()
 	sf := surface{theme: th, spun: th}
-	why := "hc: open srv: the command \"/home/u/dev/github/revier/.claude/worktrees/tui-fixes-lookmax/srvbin\" did not start"
+	why := "hc: open srv: the command did not start: exec format error: \"/home/u/dev/github/revier/.claude/worktrees/tui-fixes-lookmax/srvbin\""
 	blocks := restoreSteps(sf, session.Session{}, core.Restored{{RestoreStep: core.RestoreStep{Project: "broken", Target: "srv", Action: core.RestoreLaunch}, Err: errors.New(why)}}, 56, false)
 	lines := strings.Split(strings.TrimSuffix(ansi.Strip(blocks[0].rows), "\n"), "\n")
 	if len(lines) < 3 || !strings.Contains(lines[1], "failed") || strings.TrimRight(lines[1], " ") != lines[1] {

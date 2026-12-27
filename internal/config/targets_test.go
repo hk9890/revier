@@ -335,3 +335,40 @@ func TestSharedRefusalsNamesOnlyWhatConfigTomlBreaks(t *testing.T) {
 		}
 	}
 }
+
+// A block that goes from the end of a file leaves one newline there, whatever
+// stood in front of it: a table that a shell appends still loads.
+func TestABlockDeletedAtTheEndLeavesANewline(t *testing.T) {
+	const (
+		project = "path = \"/tmp/demo\"\n"
+		home    = "[[target]]\nname = \"home\"\nhome = true\n  [target.runtime]\n  name = \"home\"\n  launch = [\"sh\"]\n  match = { title = \"^home$\" }\n"
+		web     = "[[target]]\nname = \"web\"\n  [target.command]\n  run = [\"true\"]\n"
+	)
+	appended := strings.ReplaceAll(web, "web", "docs")
+	for between, blank := range map[string]string{"no blank line": "", "one": "\n", "two": "\n\n"} {
+		root := projectsRoot(t, home+blank+web, map[string]string{"demo.toml": project})
+		if _, err := config.RemoveTarget(root, 1, sharedOf(t, root)); err != nil {
+			t.Fatal(err)
+		}
+		if got := readConfig(t, root); got != home {
+			t.Errorf("%s between: config.toml = %q, want %q", between, got, home)
+		}
+		write(t, root, "config.toml", readConfig(t, root)+appended)
+		if shared := sharedOf(t, root); len(shared) != 2 {
+			t.Errorf("%s between: %d shared targets after the append, want 2", between, len(shared))
+		}
+
+		root = projectsRoot(t, "", map[string]string{"demo.toml": project + home + blank + web})
+		file := config.ProjectFile(root, "demo")
+		if _, err := config.RemoveProjectTarget(file, "web", config.Inherited{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := read(t, file); got != project+home {
+			t.Errorf("%s between: demo.toml = %q, want %q", between, got, project+home)
+		}
+		write(t, config.ProjectsDir(root), "demo.toml", read(t, file)+appended)
+		if p := config.LoadProject(file, config.Inherited{}); len(config.Problems(p)) > 0 || len(p.Targets) != 2 {
+			t.Errorf("%s between: %d targets, problems %v; want the appended one loaded", between, len(p.Targets), config.Problems(p))
+		}
+	}
+}
