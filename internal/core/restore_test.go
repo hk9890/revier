@@ -233,12 +233,12 @@ func TestSessionGapsNotesEveryGap(t *testing.T) {
 		t.Errorf("notes = %q, want none", notes)
 	}
 	gaps := core.SessionGaps{
-		Unnamed: []string{"mobile-app:agent:t11", "search-index:agent:t9"}, InTab: []string{"revier:tickets"},
+		Unnamed: []string{"mobile-app:agent:t11", "search-index:agent:t9", "shop:agent:t3"}, InTab: []string{"revier:tickets"},
 		Failed: []error{errors.New("claude: not found")},
 	}
 	want := []string{
 		"could not ask claude: not found",
-		"2 agents without a conversation id, to be restored empty: mobile-app:agent:t11, search-index:agent:t9",
+		"3 agents without a conversation id, to be restored empty: mobile-app:agent:t11, search-index:agent:t9, shop:agent:t3",
 		"1 agent in a tab target, to be restored without its conversation: revier:tickets",
 	}
 	for _, most := range []int{0, 2} {
@@ -246,7 +246,7 @@ func TestSessionGapsNotesEveryGap(t *testing.T) {
 			t.Errorf("notes of at most %d names = %q, want %q", most, notes, want)
 		}
 	}
-	want[1] = "2 agents without a conversation id, to be restored empty: mobile-app:agent:t11, … 1 more"
+	want[1] = "3 agents without a conversation id, to be restored empty: mobile-app:agent:t11, …\u00a02\u00a0more"
 	if notes := gaps.Notes(1); !slices.Equal(notes, want) {
 		t.Errorf("notes of one name = %q, want %q", notes, want)
 	}

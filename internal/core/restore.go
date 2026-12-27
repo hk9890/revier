@@ -549,12 +549,14 @@ func (g SessionGaps) Notes(most int) []string {
 	return out
 }
 
-// atMost lists the first most names and counts the rest; 0 lists all.
+// atMost lists the first most names and counts the rest; 0 lists all. A last
+// one that is left is named: a count of it takes as much room. The spaces of
+// the count do not break, so that a narrow pane keeps it on one line.
 func atMost(names []string, most int) string {
-	if most == 0 || len(names) <= most {
+	if most == 0 || len(names) <= most+1 {
 		return strings.Join(names, ", ")
 	}
-	return fmt.Sprintf("%s, … %d more", strings.Join(names[:most], ", "), len(names)-most)
+	return fmt.Sprintf("%s, …\u00a0%d\u00a0more", strings.Join(names[:most], ", "), len(names)-most)
 }
 
 // Count writes a number and its noun, pluralised. A summary that reads
