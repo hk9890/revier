@@ -140,6 +140,20 @@ func TestAnOpenedTargetGoesFromOpeningToRunning(t *testing.T) {
 	}
 }
 
+// A survey that was out as the target opened may have looked before it did. The one
+// after it follows at once, and not a refresh later, which without the focus is
+// ten seconds.
+func TestASurveyThatWasOutIsFollowedAtOnce(t *testing.T) {
+	m, now, _ := goingWorld(t)
+	m, answer := press(m, "enter")
+	m, _ = update(m, m.Ticked()) // a survey is out
+	m, _ = update(spunAfter(m, now, time.Second), tea.BlurMsg{})
+	m = run(m, answer)
+	if wait := m.Interval(); wait != 0 {
+		t.Errorf("the next survey comes %s after the one that is out, want it at once", wait)
+	}
+}
+
 // A hidden popup makes no survey: a raise after it does not show what opened from
 // it as opening still.
 func TestAnOpenedTargetIsNotOpeningAtTheNextRaise(t *testing.T) {

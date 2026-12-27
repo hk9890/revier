@@ -1440,8 +1440,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// What opened reads as stopped until a survey has seen it. The popup
 		// asks for none: it is on its way off the screen, and a survey between
 		// its hide and its raise would take the desktop for what hid it.
-		if msg.err == nil && !m.popup {
-			return m, m.surveyNow()
+		if msg.err == nil && !m.popup && m.sched.owe() {
+			return m, m.Survey()
 		}
 		return m, nil
 	case backMsg:
