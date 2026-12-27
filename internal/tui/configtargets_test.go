@@ -1004,5 +1004,27 @@ func TestATargetsChangedKeyNamesTheInstall(t *testing.T) {
 		m = retyped(m, 1, "f9")
 		m, _ = press(m, "enter")
 		check(retyped(m, 1, ""), "cleared", true)
+
+		m, _ = press(configOn(t, open(), "add a target"), "enter")
+		m = typeInto(downs(typeInto(m, "notes"), 1), "f9")
+		m = typeInto(downs(m, 12), "notes")
+		m = retyped(m, 2, "^notes$")
+		m, _ = press(m, "alt+d")
+		m, _ = press(m, "y")
+		check(m, "deleted", true)
+	}
+}
+
+// A target of the project's own that is reset has config.toml's key again: the
+// desktop hears of it only where that is another one.
+func TestAResetTargetNamesTheInstallWhereItsKeyChanges(t *testing.T) {
+	for own, says := range map[string]bool{`key = "ctrl-o"`: true, `prefer = "window"`: false} {
+		m, _, _ := projectSurface(t, strings.Replace(demoProject, `key = "ctrl-o"`, own, 1), hosttest.NewRuntime("rt"))
+		m, _ = press(m, "alt+e")
+		m, _ = press(configOn(t, m, "editor"), "alt+d")
+		m, _ = press(m, "y")
+		if f := strings.TrimSpace(footer(m)); (f == setupNote) != says {
+			t.Errorf("footer after the reset of %s = %q, want the install named: %v", own, f, says)
+		}
 	}
 }

@@ -536,8 +536,9 @@ func (ps *projectScreen) drop(sf surface, msg keyPress) outcome {
 	if !ok {
 		return outcome{err: sf.err}
 	}
+	was := ps.text.Targets[i].Target
 	p, _ := core.ProjectNamed(sf.projects, ps.name)
-	written, err := config.RemoveProjectTarget(p.File, ps.text.Targets[i].Target.Name, sf.usable)
+	written, err := config.RemoveProjectTarget(p.File, was.Name, sf.usable)
 	if err != nil {
 		return outcome{err: notWritten(err, p.File)}
 	}
@@ -546,6 +547,14 @@ func (ps *projectScreen) drop(sf surface, msg keyPress) outcome {
 		return res
 	}
 	res.err = sf.err
+	// An override that is gone leaves config.toml's target with its own key.
+	key := ""
+	for _, pt := range ps.text.Targets {
+		if pt.Target.Name == was.Name {
+			key = pt.Target.Key
+		}
+	}
+	res.said = rekeyed(sf, was.Key, key)
 	ps.row = min(ps.row, ps.addTargetRow())
 	return res
 }
