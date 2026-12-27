@@ -31,6 +31,8 @@ type projectItem struct {
 	// unknown is a project that can be open: no survey has looked for it, or one
 	// could not say (Model.unknown).
 	unknown bool
+	// unloaded is why the project's file does not load, as one line (reasonOf).
+	unloaded string
 	// builtin is the project revier builds in, which no file declares.
 	builtin bool
 	// outside is a project the tag filter hides, listed because an agent
@@ -195,24 +197,19 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	// room to the edge's margin: cut to the name column, it lost its middle
 	// as the agent column came and got it back as the column went.
 	// A file that did not load has no path, and the pane that says why is
-	// off the screen on a narrow terminal: the line says it, and where the
-	// reason is. A missing path stays grey: a third of the rows in PathMissing's
+	// off the screen on a narrow terminal: the line says it, and starts the
+	// reason. A missing path stays grey: a third of the rows in PathMissing's
 	// colour from end to end read as a list of errors.
 	pathCol := width - indent - rowMargin
 	under := style(th.Path).Render(elide(config.ContractHome(v.Project.Path), pathCol))
 	if v.Project.Path == "" && v.Invalid != "" {
-		under = style(th.PathMissing).Render(ellipsis(invalidNote, pathCol))
+		under = style(th.PathMissing).Render(ellipsis("does not load: "+it.unloaded, pathCol))
 	}
 	second := bar + style(th.Path).Render(strings.Repeat(" ", indent-1)) + under
 
 	// The list renders into a strings.Builder, which cannot fail.
 	_, _ = fmt.Fprint(w, fill(first, width, style)+"\n"+fill(second, width, style))
 }
-
-// invalidNote is the line under a project whose file did not load, and the
-// key that leads to why: Enter on the row names the failure in the footer,
-// and the logs screen it points to holds the reason.
-const invalidNote = "does not load · enter"
 
 // cursorBar is the column a row's cursor bar stands in: the bar where the
 // row is selected in the section with the focus, the kept mark, faint, where
@@ -532,9 +529,11 @@ func (m *Model) reload() {
 			continue
 		}
 		recalled := m.recall(v)
+		p, _ := m.project(v.Project.Name)
 		items = append(items, projectItem{
 			view: v, unsurveyed: !m.surveyed, open: recalled.Held(), unknown: m.unknown(v) || !m.looked(v.Project.Name),
-			builtin: builtin && v.Project.Name == m.assistant.Name, outside: outside,
+			unloaded: reasonOf(v.Invalid, p.Name, p.File),
+			builtin:  builtin && v.Project.Name == m.assistant.Name, outside: outside,
 		})
 		groups = append(groups, need(recalled))
 	}

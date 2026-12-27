@@ -14,14 +14,14 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// failed is an operation's error as the footer shows it: what failed, and
-// where. The error a tool gave can quote its output or join several, and the
-// footer is one line, so it names the operation and the logs screen holds the
-// rest. The log line keeps the full text: Error is the
-// error's own.
+// failed is an operation's error as the footer shows it: what failed, where, and
+// why. The error a tool gave can quote its output or join several, and the
+// footer is one line, so it says the first line of it and the logs screen holds
+// the rest. The log line keeps the full text: Error is the error's own.
 type failed struct {
 	what    string
 	project revier.ProjectName
+	file    string // the project's file, which the reason can start with; "" where the failure is not of a project at hand
 	err     error
 	said    bool // the error's own text is short and fit for the footer
 }
@@ -37,6 +37,31 @@ func fail(what string, project revier.ProjectName, err error) error {
 		return nil
 	}
 	return &failed{what: what, project: project, err: err}
+}
+
+// failOn is fail on a project at hand, whose file can be what failed.
+func failOn(what string, p core.Project, err error) error {
+	if err == nil {
+		return nil
+	}
+	return &failed{what: what, project: p.Name, file: p.File, err: err}
+}
+
+// reasonOf is an error's text as the one line that says why, beside words that
+// name the project: its first line with text on it, without the project, or the
+// project's file and the parser, in front. No other start is taken off: a host
+// that names itself says who failed. A path under the home is written from ~.
+func reasonOf(text string, project revier.ProjectName, file string) string {
+	line := ""
+	for l := range strings.Lines(plainText(text)) {
+		if line = strings.TrimSpace(l); line != "" {
+			break
+		}
+	}
+	if rest, ok := strings.CutPrefix(line, file+": "); ok && file != "" {
+		line = strings.TrimPrefix(rest, "toml: ")
+	}
+	return config.ContractHomes(strings.TrimPrefix(line, fmt.Sprintf("project %q: ", project)))
 }
 
 // sameError reports two errors that are one. == ends the program on an error
@@ -99,7 +124,7 @@ func notWritten(err error, files ...string) error { return &unwritten{err: err, 
 // first, and a target its file refused. Its own text
 // says why, so the footer keeps it, as far as it fits. A project its file
 // refused is not one: that text starts with the file's whole path, so the
-// footer names the press that failed and the pane says why.
+// footer names the press that failed and says why without the path.
 func refused(p core.Project, err error) bool {
 	if p.Invalid != nil && errors.Is(err, p.Invalid) {
 		return false
@@ -167,9 +192,9 @@ func surveyFailure(c *core.Core, failed map[string]error) error {
 	return failSaid(fmt.Errorf("%s %s not answer; %s is not known", strings.Join(silent, " and "), verb, unknown))
 }
 
-// short is the footer's text for an error. An operation's names what failed
-// and, when asked, the key that opens the rest; any other error is its own
-// text, which a refusal words for the footer. Either is one line: a second line
+// short is the footer's text for an error. An operation's says what failed, on
+// which project and why (reasonOf), in this order, as the footer cuts the end,
+// and, when asked, the key that opens the rest; any other error is its own text, which a refusal words for the footer. Either is one line: a second line
 // pushes the frame past the terminal. A path under the home is written from ~,
 // so it leaves the reason its room.
 //
@@ -183,6 +208,9 @@ func short(err error, withKey bool) (text, key string) {
 		}
 		if f.project != "" {
 			text += ": " + string(f.project)
+		}
+		if why := reasonOf(f.err.Error(), f.project, f.file); why != "" && !f.said {
+			text += ": " + why
 		}
 		if withKey {
 			key = logsKey

@@ -1985,9 +1985,9 @@ func (m Model) act() (Model, tea.Cmd) {
 	})
 	if err != nil {
 		m.err = err
-		// The file's refusal starts with its whole path: the pane says why.
+		// The file's refusal starts with its whole path, which failOn drops.
 		if p.Invalid != nil && errors.Is(err, p.Invalid) {
-			m.err = fail("open", p.Name, err)
+			m.err = failOn("open", p, err)
 		}
 		if errors.Is(err, core.ErrNoHome) {
 			return m.focusOn(focusTargets), nil
@@ -2039,7 +2039,7 @@ func (m Model) goTargetPressed(p core.Project, name revier.TargetName, errands i
 			if home, ok := p.Home(); ok && home.Name == name {
 				what = "open"
 			}
-			err = fail(what, p.Name, err)
+			err = failOn(what, p, err)
 		}
 		return actedMsg{err: err, errands: errands}
 	}

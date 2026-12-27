@@ -265,7 +265,7 @@ func TestAConfigurationTheAssistantBrokeIsSaid(t *testing.T) {
 	}
 	m, cmd := m.Assisted(nil)
 	m, _ = deliver(m, cmd)
-	if got := footer(m); !strings.Contains(got, "config load failed (alt+l for details)") {
+	if got := footer(m); !strings.Contains(got, "config load failed: ") || !strings.Contains(got, "config.toml: toml: line 1") || !strings.Contains(got, "(alt+l for details)") {
 		t.Errorf("footer = %q, want it to say the configuration does not load", got)
 	}
 	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "project-00") {

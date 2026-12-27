@@ -129,23 +129,28 @@ func TestANarrowTerminalWrapsToItsWidth(t *testing.T) {
 }
 
 // A project whose file did not load says so on its second line, where its
-// path would be, and Enter on it says why: on a narrow terminal the pane
-// with the reason is not on the screen.
+// path would be, and why, and Enter on it says the same: on a narrow terminal
+// the pane with the reason is not on the screen.
 func TestAnUnparsedProjectsRowSaysItDoesNotLoad(t *testing.T) {
 	_, _, c, projects := world(t, 1)
-	projects = append(projects, core.Project{Project: revier.Project{Name: "broken"},
-		Invalid: errors.New("/cfg/projects/broken.toml: toml: line 3: expected '.' or ']'")})
-	m := resize(refreshed(t, c, projects, emptyState(t)), 80, 24)
-	m = typeInto(m, "broken")
-	if s := screen(m); !strings.Contains(s, "does not load · enter") {
-		t.Fatalf("screen = \n%s\nwant the row to say the file does not load", s)
-	}
-	m, cmd := press(m, "enter")
-	if cmd != nil {
-		m = run(m, cmd)
-	}
-	if f := footer(m); !strings.Contains(f, "broken") {
-		t.Errorf("footer after enter = %q, want the failure", f)
+	const file = "/cfg/projects/broken.toml"
+	reason := "line 3 (last key \"tags\"): expected '.' or ']' to end the table name"
+	projects = append(projects, core.Project{Project: revier.Project{Name: "broken"}, File: file,
+		Invalid: errors.New(file + ": toml: " + reason)})
+	for width, want := range map[int]string{100: "does not load: " + reason, 60: "does not load: line 3 (last key"} {
+		m := resize(refreshed(t, c, projects, emptyState(t)), width, 30)
+		m = typeInto(m, "broken")
+		row := rows(m)[1]
+		if !strings.Contains(row, want) || width == 60 && !strings.HasSuffix(row, "…") {
+			t.Errorf("at %d: the second line = %q, want %q", width, row, want)
+		}
+		if strings.Contains(row, "broken.toml") || strings.Contains(row, "enter") {
+			t.Errorf("at %d: the second line = %q, want neither the file nor a key", width, row)
+		}
+		m, _ = press(m, "enter")
+		if f := footer(m); !strings.Contains(f, "open failed: broken: line 3") || !strings.Contains(f, "(alt+l for details)") {
+			t.Errorf("at %d: footer after enter = %q, want the same reason", width, f)
+		}
 	}
 }
 

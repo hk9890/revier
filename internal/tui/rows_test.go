@@ -261,7 +261,7 @@ func TestAFailedLaunchSaysSoInTheFooter(t *testing.T) {
 		t.Fatal("enter on a project returned no command")
 	}
 	m = run(m, cmd)
-	if f := footer(m); !strings.Contains(f, "open failed: project-00") {
+	if f := footer(m); !strings.Contains(f, "open failed: project-00: rt: open home: kitty is not runn") {
 		t.Errorf("footer = %q, want the launch failure said", f)
 	}
 	assertSearchEnded(t, m, "00", " 3 ", "project-00")
@@ -279,7 +279,7 @@ func TestAFailedTargetIsNamedInTheFooter(t *testing.T) {
 	onRow, _ := press(m, "alt+t")
 	byRow, byRowCmd := press(downs(onRow, 1), "enter")
 	for how, m := range map[string]tui.Model{"its key": run(byKey, byKeyCmd), "Enter on its row": run(byRow, byRowCmd)} {
-		if f := footer(m); !strings.Contains(f, "go to editor failed: project-00 (alt+l for details)") {
+		if f := footer(m); !strings.Contains(f, "go to editor failed: project-00: wm: open editor: code is not installed (alt+l for details)") {
 			t.Errorf("footer after %s = %q, want the target and the project named", how, f)
 		}
 	}

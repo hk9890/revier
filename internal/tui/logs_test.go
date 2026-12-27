@@ -201,7 +201,7 @@ func TestTheLogsScreenGoesBackToTheScreenItCameFrom(t *testing.T) {
 func TestAFailedCloneOpensTheLogOnItsLine(t *testing.T) {
 	m, projects := logged(t)
 	failed, _ := m.Cloned(projects[0], errors.New("fatal: not found\nsecond line"))
-	if got, want := strings.TrimSpace(footer(failed)), "clone failed: project-00 (alt+l for details)"; got != want {
+	if got, want := strings.TrimSpace(footer(failed)), "clone failed: project-00: fatal: not found (alt+l for details)"; got != want {
 		t.Fatalf("footer = %q, want %q", got, want)
 	}
 	x, y := textCell(t, failed, "clone failed")
@@ -309,7 +309,7 @@ func TestAnErrorOnTheLogsScreenNamesNoKey(t *testing.T) {
 	m, projects := logged(t)
 	m, _ = press(m, "alt+l")
 	m, _ = m.Cloned(projects[0], errors.New("boom"))
-	if got, want := strings.TrimSpace(footer(m)), "clone failed: project-00"; got != want {
+	if got, want := strings.TrimSpace(footer(m)), "clone failed: project-00: boom"; got != want {
 		t.Errorf("footer = %q, want %q", got, want)
 	}
 }
@@ -331,20 +331,23 @@ func TestARefusedGoSaysWhyInTheFooter(t *testing.T) {
 	}
 }
 
-// A press on a project whose file does not parse names the press and the
-// project, and offers the logs: the error starts with the file's whole path,
-// so as a refusal the footer showed the path and cut the reason.
+// A press on a project whose file does not parse names the press, the project
+// and the reason, in the words of the project's row, and offers the logs: the
+// error starts with the file's whole path, which took the room of the reason.
 func TestAPressOnAnUnparsableProjectNamesTheFailure(t *testing.T) {
 	m, _, _ := projectSurface(t, "path = \"/tmp/demo\"\n[[target\nname = \"x\"\n", hosttest.NewRuntime("rt"))
 	got, cmd := press(m, "enter")
 	if cmd != nil {
 		got = run(got, cmd)
 	}
-	if f := footer(got); !strings.Contains(f, "failed: demo") || !strings.Contains(f, "alt+l for details") {
+	if row := rows(m)[1]; !strings.Contains(row, "does not load: line 3: ") {
+		t.Errorf("the project's second line = %q, want the reason", row)
+	}
+	if f := footer(got); !strings.Contains(f, "open failed: demo: line 3: ") || !strings.Contains(f, "alt+l for details") {
 		t.Errorf("footer after enter = %q, want the failure named with the logs key", f)
 	}
 	got, _ = press(m, "alt+e")
-	if f := footer(got); !strings.Contains(f, "edit failed: demo") || !strings.Contains(f, "alt+l for details") {
+	if f := footer(got); !strings.Contains(f, "edit failed: demo: line 3: ") || !strings.Contains(f, "alt+l for details") {
 		t.Errorf("footer after alt+e = %q, want the failure named with the logs key", f)
 	}
 }
