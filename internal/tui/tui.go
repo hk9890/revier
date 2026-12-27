@@ -534,9 +534,11 @@ type actedMsg struct {
 	err     error
 	errands int
 	id      int
+	opened  bool // the go started something, which no survey has seen
 }
 
-// going is a go to a target that runs. since is when it started, and zero for one
+// going is a go to a target that runs, or that started something no survey has
+// seen yet. since is when it started, and zero for one
 // that goes on with what was at work before it.
 type going struct {
 	id      int
@@ -1436,7 +1438,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			follow = m.Survey()
 		}
 		at := slices.IndexFunc(m.goes, func(g going) bool { return g.id == msg.id })
-		if surveys && at >= 0 && slices.Contains(m.shownGoes(), m.goes[at]) {
+		if surveys && msg.opened && at >= 0 && slices.Contains(m.shownGoes(), m.goes[at]) {
 			m.goes = slices.Clone(m.goes)
 			m.goes[at].ended = time.Now() // the clock of surveyMsg.asked
 			follow = tea.Batch(follow, tea.Tick(m.signHold, func(time.Time) tea.Msg { return goGoneMsg{msg.id} }))
@@ -2095,7 +2097,7 @@ func (m *Model) goTargetPressed(p core.Project, name revier.TargetName, errands 
 	return tea.Batch(m.startSpin(), func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*core.BindWait)
 		defer cancel()
-		_, _, err := c.ActivateWaiting(ctx, p, name, nil)
+		_, res, err := c.ActivateWaiting(ctx, p, name, nil)
 		if !refused(p, err) {
 			what := "go to " + string(name)
 			if home, ok := p.Home(); ok && home.Name == name {
@@ -2103,7 +2105,7 @@ func (m *Model) goTargetPressed(p core.Project, name revier.TargetName, errands 
 			}
 			err = failOn(what, p, err)
 		}
-		return actedMsg{err: err, errands: errands, id: id}
+		return actedMsg{err: err, errands: errands, id: id, opened: res.Launched || res.ComingUp}
 	})
 }
 

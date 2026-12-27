@@ -46,14 +46,6 @@ func spunAfter(m tui.Model, now *time.Time, wait time.Duration) tui.Model {
 	return m
 }
 
-// surveyedAfter is the surface once a press answered, and the survey that follows
-// it, where one does.
-func surveyedAfter(m tui.Model, answer tea.Cmd) tui.Model {
-	m, asked := deliver(m, answer)
-	each(asked, func(msg tea.Msg) { m, _ = update(m, msg) })
-	return m
-}
-
 // opening is the target rows of the pane that say so.
 func opening(m tui.Model) []string {
 	var out []string
@@ -83,8 +75,8 @@ func atRest(m tui.Model) []string {
 
 // A press that opens something shows that it is at work once it takes time: the
 // target's row says opening, and the spinner stands on it and in place of the
-// project's mark. The sign goes with the answer, a failure's too, and the
-// footer keeps its keys.
+// project's mark. The sign goes with the answer of a command and of a failure,
+// which no survey shows more of, and the footer keeps its keys.
 func TestAPressThatTakesTimeShowsOnItsRows(t *testing.T) {
 	for how, fails := range map[string]error{"opened": nil, "failed": errors.New("exit status 3")} {
 		m, now, err := goingWorld(t)
@@ -111,7 +103,7 @@ func TestAPressThatTakesTimeShowsOnItsRows(t *testing.T) {
 				t.Errorf("opening %v after %s, want docs still:\n%s", got, what, screen(m))
 			}
 		}
-		m = surveyedAfter(m, answer)
+		m = run(m, answer)
 		if len(opening(m)) != 0 || len(atRest(m)) != 2 {
 			t.Errorf("the sign stays once the press %s:\n%s", how, screen(m))
 		}
@@ -209,14 +201,14 @@ func TestEachPressShowsItsOwnSign(t *testing.T) {
 	if got := opening(m); !slices.Equal(got, []string{"docs", "web"}) {
 		t.Errorf("opening %v of work, want docs and web", got)
 	}
-	m = surveyedAfter(m, docs)
+	m = run(m, docs)
 	if got := opening(m); !slices.Equal(got, []string{"web"}) {
 		t.Errorf("opening %v once docs ended, want web", got)
 	}
-	if m = surveyedAfter(m, web); !slices.Equal(opening(m), []string{"web"}) {
+	if m = run(m, web); !slices.Equal(opening(m), []string{"web"}) {
 		t.Errorf("opening %v with the second press of web out, want web", opening(m))
 	}
-	if m = surveyedAfter(m, again); len(opening(m)) != 0 || !slices.Equal(atRest(m), []string{"work"}) {
+	if m = run(m, again); len(opening(m)) != 0 || !slices.Equal(atRest(m), []string{"work"}) {
 		t.Errorf("opening %v, stopped %v; want work stopped again and play busy", opening(m), atRest(m))
 	}
 }
