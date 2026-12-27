@@ -134,7 +134,7 @@ tags: to select by tags, use the filter.
 | alt+del, alt+d | Delete the project file, or the target's entry in it. When nothing of it is open, it asks `y`; when something is open, it offers to close it and then delete. It waits for the hosts, and drops its question when you go on, as del does. While hc does not answer, it deletes nothing. A project's windows, such as its editor, stay open: the delete closes what runs in the terminal, as del does. An agent is in no file. |
 | alt+space | Switch between the project list and the [agent list](#the-agent-list); in the popup, press the trigger key instead |
 | Esc | Turn the top line back to its first page. Then clear the query. Then, from the Targets or the Agents, go back to the project list. Then quit, or hide the popup. In the agent list, Esc with no query quits or hides at once. |
-| ctrl+c | Quit. While a shutdown, a close or a restore runs: cancel it; a second ctrl+c quits. While a session is saved or a pause asks the agents: quit once that is done; a second ctrl+c quits at once. When the save fails, the TUI stays open and shows the error. While a clone runs: the first press warns that a quit cancels the clone; a second press quits. Esc, where it quits, does the same in both cases. On [another machine](machines.md#switch-in-the-tui), a key that quits goes back to your own. |
+| ctrl+c | Quit. While a shutdown, a close or a restore runs: cancel it; a second ctrl+c quits. While a session is saved or a pause asks the agents: quit once that is done; a second ctrl+c quits at once. When the save fails, the TUI stays open and shows the error. While a clone runs: the first press warns that a quit cancels the clone; a second press quits. Esc, where it quits, does the same as ctrl+c while a session is saved, a pause asks the agents or a clone runs. On [another machine](machines.md#switch-in-the-tui), a key that quits goes back to your own. |
 
 While a shutdown, a close or a restore runs, the TUI shows each step as it
 runs and what came of it. No key other
@@ -413,7 +413,8 @@ pause runs shows the pause; the next raise after it shows the dialog.
 - **Start fresh** opens the project list. It deletes no session.
 - **Not now**, or Esc, quits the TUI, or hides the popup, and changes
   nothing: the shutdown stays, and the next start, or the next
-  raise of the popup, shows the dialog again.
+  raise of the popup, shows the dialog again. While a clone runs, a quit
+  takes a second press, as ctrl+c does.
 
 Anything you open before that, with a desktop key, `revier go` or
 `revier open`, ends the shutdown, and the dialog does not show. A project that

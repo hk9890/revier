@@ -54,8 +54,8 @@ func TestEnsureWithoutGitURLNamesTheField(t *testing.T) {
 }
 
 // A clone refused before git runs is a clone line of the log too: the TUI's
-// footer names a failed clone alone and leaves why to the log, and its detail
-// pane says why.
+// footer has room for the first line of why alone, and its key leads to the
+// log.
 func TestEnsureLogsAFailureBeforeGitRuns(t *testing.T) {
 	logged := testenv.CaptureLog(t)
 	file := filepath.Join(t.TempDir(), "demo")

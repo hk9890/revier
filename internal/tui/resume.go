@@ -41,8 +41,9 @@ type resumeScreen struct {
 // unclean true. Each choice on the start dialog writes one line:
 // "start dialog: restore", with the id of the session it restores, as the
 // restore starts (runRestore), so none when the restore confirm is
-// cancelled; "start dialog: pick another session", "start dialog: start
-// fresh" or "start dialog: not now".
+// cancelled; "start dialog: pick another session"; "start dialog: start
+// fresh"; or "start dialog: not now", as the surface closes or hides, so none
+// for a press that a running clone holds back (holdsQuit).
 func (r *resumeScreen) said() []any {
 	if r.unclean {
 		return []any{"unclean", true}

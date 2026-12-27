@@ -248,9 +248,9 @@ func TestEnterThatRunsNothingKeepsTheQuery(t *testing.T) {
 	}
 }
 
-// A launch that fails after the search ended names the go and its project in
-// the footer, where the user is left looking: no window came up to take the
-// focus away. The log keeps why.
+// A launch that fails after the search ended names the go, its project
+// and why in the footer, where the user is left looking: no window came up to
+// take the focus away.
 func TestAFailedLaunchSaysSoInTheFooter(t *testing.T) {
 	rt, _, c, projects := world(t, 3)
 	checkedOut(t, projects)
