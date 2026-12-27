@@ -48,8 +48,8 @@ const (
 )
 
 // logErrShare and leastLogErrShare are what the message and the project leave
-// the error of a row, the least one where a whole project column takes the
-// rest, and leastLogMsg is what the message is cut to for it.
+// the error of a row at the most, the least one where a whole project column
+// takes the rest, and leastLogMsg is what the message is cut to for it.
 const (
 	logErrShare      = 24
 	leastLogErrShare = 12
@@ -102,7 +102,7 @@ type logDelegate struct {
 	timeWidth int
 	msgWidth  int
 	projWidth int
-	hasErr    bool // a line of the log has an error
+	errWidth  int // the widest error, 0 for a log of none
 }
 
 func (d logDelegate) Height() int                         { return 1 }
@@ -154,8 +154,10 @@ func (d logDelegate) columns(room int) (msg, proj int) {
 	if d.projWidth > 0 {
 		free -= 2
 	}
-	if d.hasErr && free >= least+min(d.projWidth, minLogProject)+leastLogErrShare {
-		free -= min(max(free-least-d.projWidth, leastLogErrShare), logErrShare)
+	share := min(max(d.errWidth, minLogErr), logErrShare)
+	atLeast := min(share, leastLogErrShare)
+	if d.errWidth > 0 && free >= least+min(d.projWidth, minLogProject)+atLeast {
+		free -= min(max(free-least-d.projWidth, atLeast), share)
 		msg = min(d.msgWidth, max(free-d.projWidth, least))
 		return msg, min(d.projWidth, free-msg)
 	}
@@ -267,7 +269,7 @@ func (sc *logsScreen) open(sf surface, now, at time.Time) {
 	for i, l := range lines {
 		it := newLogItem(l)
 		items = append(items, it)
-		d.hasErr = d.hasErr || it.err != ""
+		d.errWidth = max(d.errWidth, lipgloss.Width(it.err))
 		d.timeWidth = max(d.timeWidth, lipgloss.Width(logTime(l.Time, now)))
 		d.msgWidth = max(d.msgWidth, lipgloss.Width(firstLine(l.Msg)))
 		d.projWidth = max(d.projWidth, lipgloss.Width(firstLine(l.Project)))

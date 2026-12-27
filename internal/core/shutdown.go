@@ -777,9 +777,10 @@ func (r *BusyRefusal) Unwrap() error { return ErrAgentBusy }
 // The closes and the wait after them then each run on a budget of their own,
 // counted from where each starts, so however long the recheck took, the save
 // is made, every step is asked to close, and the wait runs whole. Each close
-// that succeeds starts the closes' budget again. Unlike the save's, their
-// budgets are out of the cancel's reach. A shutdown whose every host hangs ends
-// after RecheckBudget, SaveBudget, CloseBudget, the wait and two
+// that succeeds starts the closes' budget again, so on a slow host the last
+// ones can close long after the recheck read their agents. Unlike the save's,
+// their budgets are out of the cancel's reach. A shutdown whose every host hangs
+// ends after RecheckBudget, SaveBudget, CloseBudget, the wait and two
 // CloseListBudgets.
 //
 // A caller that cancels stops the walk between two steps: the step that runs

@@ -470,6 +470,10 @@ func (sc *sessionsScreen) save(sf surface) tea.Cmd {
 	}
 }
 
+// notedAgents is how many agents the pane names in one note of a save: a list
+// of every agent would push the restore plan out of the pane.
+const notedAgents = 6
+
 // saved takes a save's answer: the new session is a row, under the cursor,
 // and its pane says what the save could not record.
 func (sc *sessionsScreen) saved(root string, th theme.Theme, msg savedMsg) error {
@@ -489,7 +493,7 @@ func (sc *sessionsScreen) saved(root string, th theme.Theme, msg savedMsg) error
 		return fail("session save", "", msg.err)
 	}
 	err := sc.load(root, th, msg.stored.ID)
-	sc.outcome = sessionOutcome{id: msg.stored.ID, saved: true, notes: msg.gaps.Notes()}
+	sc.outcome = sessionOutcome{id: msg.stored.ID, saved: true, notes: msg.gaps.Notes(notedAgents)}
 	return err
 }
 

@@ -530,21 +530,31 @@ func AgentsNote(verb string, agents []AgentOutcome, resumes []Resume, tabErr err
 
 // Notes is what a save says about what it could not record, one line each. It
 // is said while the agents still run, so the gap can be closed before the
-// reboot rather than found after it.
-func (g SessionGaps) Notes() []string {
+// reboot rather than found after it. Why a probe could not answer comes first:
+// it is the reason for the agents with no id under it. A list of agents names
+// at most most of them, and says how many more there are; 0 names all.
+func (g SessionGaps) Notes(most int) []string {
 	var out []string
-	if len(g.Unnamed) > 0 {
-		out = append(out, fmt.Sprintf("%s without a conversation id, to be restored empty: %s",
-			Count(len(g.Unnamed), "agent"), strings.Join(g.Unnamed, ", ")))
-	}
-	if len(g.InTab) > 0 {
-		out = append(out, fmt.Sprintf("%s in a tab target, to be restored without its conversation: %s",
-			Count(len(g.InTab), "agent"), strings.Join(g.InTab, ", ")))
-	}
 	for _, err := range g.Failed {
 		out = append(out, fmt.Sprintf("could not ask %v", err))
 	}
+	if len(g.Unnamed) > 0 {
+		out = append(out, fmt.Sprintf("%s without a conversation id, to be restored empty: %s",
+			Count(len(g.Unnamed), "agent"), atMost(g.Unnamed, most)))
+	}
+	if len(g.InTab) > 0 {
+		out = append(out, fmt.Sprintf("%s in a tab target, to be restored without its conversation: %s",
+			Count(len(g.InTab), "agent"), atMost(g.InTab, most)))
+	}
 	return out
+}
+
+// atMost lists the first most names and counts the rest; 0 lists all.
+func atMost(names []string, most int) string {
+	if most == 0 || len(names) <= most {
+		return strings.Join(names, ", ")
+	}
+	return fmt.Sprintf("%s, … %d more", strings.Join(names[:most], ", "), len(names)-most)
 }
 
 // Count writes a number and its noun, pluralised. A summary that reads

@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -8,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/theme"
 )
@@ -96,5 +99,30 @@ func TestThePaneOfASaveSaysWhatWasNotRecorded(t *testing.T) {
 	sc.outcome.notes = nil
 	if pane := sc.detail(sf); !strings.Contains(pane, saved) || strings.Contains(pane, notRecorded) {
 		t.Errorf("pane = %q, want the section Saved alone", pane)
+	}
+}
+
+// Many agents with no conversation id do not fill the pane: the reason comes
+// first, the list of them is cut with a count, and the restore plan stays.
+func TestThePaneOfASaveCutsALongListOfAgents(t *testing.T) {
+	root := t.TempDir()
+	stored, _, err := session.Save(root, session.Session{At: time.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var unnamed []string
+	for i := range 40 {
+		unnamed = append(unnamed, fmt.Sprintf("project-%02d:home:t1", i))
+	}
+	th := theme.Default()
+	sf := surface{theme: th, spun: th, keys: newKeyMap(), stateRoot: root, list: 60, pane: 60}
+	sc := newSessionsScreen(th)
+	if err := sc.saved(root, th, savedMsg{stored: stored, gaps: core.SessionGaps{Unnamed: unnamed, Failed: []error{errors.New("claude: not found")}}}); err != nil {
+		t.Fatal(err)
+	}
+	pane := strings.Join(strings.Fields(ansi.Strip(sc.detail(sf))), " ")
+	reason, list, plan := strings.Index(pane, "could not ask claude: not found"), strings.Index(pane, "40 agents without a conversation id"), strings.Index(pane, "Restore plan")
+	if reason < 0 || list < reason || plan < list || !strings.Contains(pane, "project-05:home:t1, … 34 more") {
+		t.Errorf("pane = %q, want the reason, six agents with a count of the rest, and the plan", pane)
 	}
 }

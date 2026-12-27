@@ -120,7 +120,7 @@ func TestASaveRecordsHomeAndNotTheOpenEditorWindow(t *testing.T) {
 	if !slices.Equal(names, []revier.TargetName{"home"}) {
 		t.Errorf("targets = %v, want home alone and not the editor", names)
 	}
-	if notes := gaps.Notes(); len(notes) != 0 {
+	if notes := gaps.Notes(0); len(notes) != 0 {
 		t.Errorf("gaps = %q, want none: a window left out is no gap", notes)
 	}
 }

@@ -692,15 +692,17 @@ func TestALongMessageLeavesEveryErrorItsShare(t *testing.T) {
 	}
 }
 
-// With no error on the screen there is no share to keep: a message is not cut
-// beside blanks.
-func TestALogOfNoErrorsKeepsItsMessages(t *testing.T) {
+// The error keeps no more than the widest one needs, and nothing in a log of
+// none: a message is not cut beside blanks.
+func TestAShortErrorOrNoneLeavesTheMessageItsRoom(t *testing.T) {
 	_, _, c, projects := world(t, 1)
 	root := emptyState(t)
 	m, hand := clocked(resize(refreshed(t, c, projects, root), 60, 20))
-	writeLog(t, root, *hand, logLine(t, *hand, "WARN", "status command took too long", os.Getpid(), map[string]any{"project": "shop"}))
-	m, _ = press(m, "alt+l")
-	if row := rows(m)[0]; !strings.Contains(row, "status command took too long  shop") {
-		t.Errorf("row = %q, want the message whole", row)
+	for _, errText := range []string{"", "EOF"} {
+		writeLog(t, root, *hand, logLine(t, *hand, "WARN", "status command took too long", os.Getpid(), map[string]any{"project": "shop", "err": errText}))
+		opened, _ := press(m, "alt+l")
+		if row := rows(opened)[0]; !strings.HasSuffix(strings.TrimSpace(row), strings.TrimSpace("status command took too long  shop  "+errText)) {
+			t.Errorf("row = %q, want the message and the error %q whole", row, errText)
+		}
 	}
 }
