@@ -447,10 +447,10 @@ func TestTheSelectedRowReadsAsWellAsTheOthers(t *testing.T) {
 	}
 }
 
-// The text under the pointer reads no worse than it did before the pointer came:
-// a path has no less contrast with the band than with the background. In 256
-// colours latte's falls short of it, as on the selected row. In 16 colours and
-// in none the ground stays, and so does the text's colour.
+// A path under the pointer, and a key hint, which has its colour, reads no worse
+// than before the pointer came: it has no less contrast with the band than with
+// the background. In 256 colours latte's falls short of it, as on the selected
+// row. In 16 colours and in none the ground stays, and so does the text's colour.
 func TestTheRowUnderThePointerReadsAsWellAsTheOthers(t *testing.T) {
 	for _, name := range Themes() {
 		th, err := Lookup(name, DefaultGlyphs)

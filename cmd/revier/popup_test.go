@@ -63,6 +63,8 @@ func TestPopupArgvMarksTheSurfaceWithItsProject(t *testing.T) {
 		"-o", "map=ctrl+v paste_from_clipboard",
 		"-o", "draw_window_borders_for_single_window=yes",
 		"-o", "window_border_width=1px",
+		"-o", "window_margin_width=0",
+		"-o", "single_window_margin_width=-1",
 		"-o", "active_border_color=#45475a",
 		"-o", "inactive_border_color=#45475a",
 		"-e", "env", core.PopupEnv + "=demo", "/usr/bin/revier"}

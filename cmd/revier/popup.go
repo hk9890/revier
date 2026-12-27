@@ -111,7 +111,8 @@ func popupBorder() string {
 // A line of one pixel in the colour border marks where the popup ends over a
 // dark window. A kitty before 0.44 does not know the option that draws it for a
 // single window, logs that, and opens the popup without the line; one before
-// 0.51.1 can leave the line out.
+// 0.51.1 can leave the line out. The margins are off, as kitty draws the line
+// inside them. Colours in kitty's automatic theme files win over these.
 //
 // listenOn is the control socket of this kitty, a file only the user can
 // reach, in place of the one `listen_on` in kitty.conf names, and remote
@@ -139,6 +140,8 @@ func popupArgv(self string, start revier.ProjectName, agent, listenOn, border st
 		"-o", "map=ctrl+v paste_from_clipboard",
 		"-o", "draw_window_borders_for_single_window=yes",
 		"-o", "window_border_width=1px",
+		"-o", "window_margin_width=0",
+		"-o", "single_window_margin_width=-1",
 		"-o", "active_border_color="+border,
 		"-o", "inactive_border_color="+border,
 		"-e")

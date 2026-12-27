@@ -11,7 +11,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
-	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 
 	"github.com/hk9890/revier/internal/adapter/relay"
@@ -171,7 +170,7 @@ const quitWait = time.Second
 // program that holds the terminal itself and has not quit after a second
 // wait is killed.
 func runSurface(m tea.Model, opts ...tea.ProgramOption) error {
-	defer expandTabs(os.Stdout)()
+	defer tui.ExpandTabs()()
 	p := tea.NewProgram(m, append(opts, tea.WithoutSignalHandler())...)
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGINT)
@@ -194,31 +193,6 @@ func runSurface(m tea.Model, opts ...tea.ProgramOption) error {
 			endOnSignal(p, quit)
 			return signalEnd{sig.(syscall.Signal)}
 		}
-	}
-}
-
-// expandTabs marks the terminal as one that expands tabs, until undo. The
-// renderer then moves the cursor with no tab character: kitty puts a tab in the
-// cell it starts on, and draws an icon two cells wide only where a space follows
-// it, so a tab after an icon halved the icon. In raw mode the terminal expands
-// nothing; a command that holds it meanwhile has its tabs shown as spaces.
-func expandTabs(tty *os.File) (undo func()) {
-	fd := int(tty.Fd())
-	modes, err := unix.IoctlGetTermios(fd, unix.TCGETS)
-	if err != nil {
-		return func() {} // no terminal
-	}
-	was := modes.Oflag & unix.TABDLY
-	setTabs(fd, unix.TAB3)
-	return func() { setTabs(fd, was) }
-}
-
-// setTabs sets what the terminal does with a tab, and leaves its other modes as
-// they are now.
-func setTabs(fd int, tabs uint32) {
-	if modes, err := unix.IoctlGetTermios(fd, unix.TCGETS); err == nil {
-		modes.Oflag = modes.Oflag&^unix.TABDLY | tabs
-		_ = unix.IoctlSetTermios(fd, unix.TCSETS, modes)
 	}
 }
 

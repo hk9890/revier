@@ -158,12 +158,41 @@ func TestNoColorWithAnyValueDrawsNoColour(t *testing.T) {
 	}
 }
 
-// moving is a surface of a line over a row with an icon and a name, that changes
-// the line and recolours the name, then quits.
-type moving struct{ on bool }
+// tabsOf is what the terminal does with a tab.
+func tabsOf(t *testing.T, tty *os.File) uint32 {
+	t.Helper()
+	modes, err := unix.IoctlGetTermios(int(tty.Fd()), unix.TCGETS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return modes.Oflag & unix.TABDLY
+}
 
-func (moving) Init() tea.Cmd {
+// looks is a command that reads what the terminal it holds does with a tab.
+type looks struct {
+	t    *testing.T
+	tty  *os.File
+	tabs *uint32
+}
+
+func (looks) SetStdin(io.Reader)  {}
+func (looks) SetStdout(io.Writer) {}
+func (looks) SetStderr(io.Writer) {}
+func (c looks) Run() error {
+	*c.tabs = tabsOf(c.t, c.tty)
+	return nil
+}
+
+// moving is a surface of a line over a row with an icon and a name, that runs
+// first, changes the line and recolours the name, then quits.
+type moving struct {
+	first tea.Cmd
+	on    bool
+}
+
+func (m moving) Init() tea.Cmd {
 	return tea.Sequence(
+		m.first,
 		tea.Tick(50*time.Millisecond, func(time.Time) tea.Msg { return true }),
 		tea.Tick(50*time.Millisecond, func(time.Time) tea.Msg { return tea.QuitMsg{} }),
 	)
@@ -185,8 +214,8 @@ func (m moving) View() tea.View {
 
 // The surface moves the cursor with no tab character. kitty draws an icon two
 // cells wide only where a space follows it, and a tab over that space takes the
-// space's place: the icon then shrinks to one cell. The terminal has its own tabs
-// back at the end.
+// space's place: the icon then shrinks to one cell. A command that holds the
+// terminal has the terminal's own tabs, and so has the shell at the end.
 func TestTheSurfaceMovesTheCursorWithNoTab(t *testing.T) {
 	master, tty, err := openTerminal()
 	if err != nil {
@@ -203,17 +232,15 @@ func TestTheSurfaceMovesTheCursorWithNoTab(t *testing.T) {
 	}()
 	stdin, stdout := os.Stdin, os.Stdout
 	os.Stdin, os.Stdout = tty, tty
-	err = runSurface(moving{}, tea.WithColorProfile(colorprofile.TrueColor))
+	held := uint32(unix.TABDLY)
+	first := tui.Exec(looks{t: t, tty: tty, tabs: &held}, func(error) tea.Msg { return nil })
+	err = runSurface(moving{first: first}, tea.WithColorProfile(colorprofile.TrueColor))
 	os.Stdin, os.Stdout = stdin, stdout
 	if err != nil {
 		t.Errorf("runSurface = %v", err)
 	}
-	after, err := unix.IoctlGetTermios(int(tty.Fd()), unix.TCGETS)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if after.Oflag&unix.TABDLY != unix.TAB0 {
-		t.Error("the terminal does not have its tabs back")
+	if after := tabsOf(t, tty); held != unix.TAB0 || after != unix.TAB0 {
+		t.Errorf("tabs under a command %#o, and at the end %#o; want the terminal's own", held, after)
 	}
 	_ = tty.Close()
 	if got := <-drawn; !strings.Contains(got, "\uf07b") || strings.Contains(got, "\t") {
