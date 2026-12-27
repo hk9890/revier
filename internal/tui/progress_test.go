@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/tui"
@@ -301,9 +302,54 @@ func TestARestoreShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Errorf("bar = %q, want the project list once the restore ended", bar)
 	}
-	if foot := footer(m); !strings.Contains(foot, "cancelled: 1 target not reached") {
-		t.Errorf("footer = %q, want the cancel said", foot)
+	if foot := strings.TrimSpace(footer(m)); foot != "the restore of work was cancelled: 1 target not reached" {
+		t.Errorf("footer = %q, want the cancel alone said", foot)
 	}
+}
+
+// A cancelled restore says what it skipped before the cancel, after the targets
+// it did not reach.
+func TestACancelledRestoreSaysWhatItHadSkipped(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+
+	foot := footerOfACancelDuringProject00(t, rt, c, projects, homeOf("deleted"), homeOf("project-00"), homeOf("project-01"))
+
+	if !strings.Contains(foot, "the restore of work was cancelled: 1 target not reached; deleted skipped (no such project)") {
+		t.Errorf("footer = %q, want the cancel and then the skipped project with its reason", foot)
+	}
+}
+
+// A cancelled restore names the target that did not open before the cancel, and
+// the key to why.
+func TestACancelledRestoreSaysWhatDidNotOpen(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	rt.OpenErr = errors.New("boom")
+
+	foot := footerOfACancelDuringProject00(t, rt, c, projects, homeOf("project-00"), homeOf("project-01"))
+
+	if !strings.Contains(foot, "the restore of work was cancelled: 1 target not reached; project-00:home did not open (alt+l for details)") {
+		t.Errorf("footer = %q, want the cancel and then the target that did not open", foot)
+	}
+}
+
+// footerOfACancelDuringProject00 restores a session of the recorded projects,
+// cancels it while project-00 opens, and is the footer it ends on.
+func footerOfACancelDuringProject00(t *testing.T, rt *hosttest.FakeRuntime, c *core.Core, projects []core.Project, recorded ...session.Project) string {
+	t.Helper()
+	root := emptyState(t)
+	saved(t, root, "work", 10, recorded...)
+	home := newHeld()
+	rt.OnOpen = holdOpenOf("session:project-00", home)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
+	m, _ = press(m, "alt+s")
+
+	m, cmd := restoreConfirmed(t, m)
+	answer, _ := walkInBackground(t, cmd)
+	<-home.entered
+	m, _ = send(m, ctrlC)
+	close(home.release)
+	m, _ = update(m, <-answer)
+	return footer(m)
 }
 
 // A restore cancelled before the project the session was left on ends on that

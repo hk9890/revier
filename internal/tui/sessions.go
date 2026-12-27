@@ -567,9 +567,11 @@ func sessionTitle(s session.Session) string {
 	return cmp.Or(strings.TrimSpace(plain.Line(strings.ReplaceAll(s.Name, "\n", " "))), s.ID)
 }
 
-// restored takes a restore's answer: a runtime that cannot be used, a cancel,
-// a target that did not open, what was skipped (skipsOf), or a failure to
-// return to the saved project is the footer's. The footer names a session by
+// restored takes a restore's answer: a runtime that cannot be used, a cancel
+// that left targets, a target that did not open, what was skipped (skipsOf), or
+// a failure to return to the saved project is the footer's. After such a cancel
+// it says first how many targets were not reached, and then what the steps before
+// it came to. The footer names a session by
 // its name where it has one, and the targets that did not open as
 // project:target, the logs screen holding why.
 func (sc *sessionsScreen) restored(msg restoredMsg) error {
@@ -581,9 +583,6 @@ func (sc *sessionsScreen) restored(msg restoredMsg) error {
 	if msg.err != nil {
 		return failSaid(fmt.Errorf("the restore of %s: %w", name, msg.err))
 	}
-	if msg.notReached > 0 {
-		return fmt.Errorf("the restore of %s was cancelled: %s not reached", name, core.Count(msg.notReached, "target"))
-	}
 	var failed, said []string
 	for _, r := range msg.restored {
 		if r.Err != nil {
@@ -594,13 +593,17 @@ func (sc *sessionsScreen) restored(msg restoredMsg) error {
 		said = append(said, namedFew(failed, 2)+" did not open")
 	}
 	said = append(said, skipsOf(msg.restored)...)
+	// The logs screen holds why a target or the return failed. Why
+	// something was skipped is said here whole.
+	says := func(err error) error { return err }
+	if len(failed) > 0 {
+		says = failSaid
+	}
+	if msg.notReached > 0 {
+		said = append([]string{core.Count(msg.notReached, "target") + " not reached"}, said...)
+		return says(fmt.Errorf("the restore of %s was cancelled: %s", name, strings.Join(said, "; ")))
+	}
 	if len(said) > 0 {
-		// The logs screen holds why a target or the return failed. Why
-		// something was skipped is said here whole.
-		says := func(err error) error { return err }
-		if len(failed) > 0 {
-			says = failSaid
-		}
 		switch {
 		case msg.back == nil:
 		case sc.walk.cancelled:

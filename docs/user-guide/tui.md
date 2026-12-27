@@ -163,8 +163,8 @@ the session does not hold that project, or it did not open, the cursor is on
 the first project of the session that is open. When none is open, the cursor
 is on the project the session was left on, or else on the first one it holds.
 The footer names what did not open
-and what the restore skipped, with the reason, or how many targets
-a cancel did not reach. When the restore ends, failed or cancelled too, the
+and what the restore skipped, with the reason. After a cancel, it first says
+how many targets the restore did not reach. When the restore ends, failed or cancelled too, the
 popup comes back to the front once, and so does a TUI you started inside a
 workspace. A TUI in a terminal window of your own stays where it is.
 
