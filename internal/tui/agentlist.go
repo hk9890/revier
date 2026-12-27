@@ -844,7 +844,7 @@ func goAgent(c *core.Core, p core.Project, agent revier.AgentView, errands int) 
 		defer cancel()
 		err := c.GoAgent(ctx, p.Name, agent)
 		if !refused(p, err) {
-			err = fail("go to agent", p.Name, err)
+			err = failOn("go to agent", p, err)
 		}
 		return actedMsg{err: err, errands: errands}
 	}

@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,37 +12,9 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/testenv"
+	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
-	"github.com/hk9890/revier/pkg/revier"
 )
-
-// cloningWorld is the surface over cloneable, whose clone runs: Enter started
-// it, git made its folder, and a survey has seen the folder there. Its home
-// is a runtime target on ctrl-shift-u, its editor a window on ctrl-shift-o.
-// root is the state root, which may hold saved sessions.
-func cloningWorld(t *testing.T, root string) (*hosttest.FakeRuntime, *hosttest.Fake, tui.Model) {
-	t.Helper()
-	testenv.NoTools(t)
-	rt, wm := hosttest.NewRuntime("rt"), hosttest.New("wm")
-	path := filepath.Join(t.TempDir(), "cloneable")
-	projects := hosttest.Prepare([]revier.Project{{Name: "cloneable", Path: path, GitURL: "/srv/git/a.git",
-		Targets: []revier.Target{
-			{Name: "home", Home: true, Key: "ctrl-shift-u", Runtime: &revier.Realization{
-				Name: "session:cloneable", Launch: []string{"x"}, Match: revier.Match{Title: "^session:cloneable$"}}},
-			{Name: "editor", Key: "ctrl-shift-o", Window: &revier.Realization{
-				Launch: []string{"code"}, Match: revier.Match{Class: "^code-cloneable$"}}},
-		}}})
-	inFiles(projects)
-	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt, Window: wm}, projects, root), 150, 30)
-	m, clone := press(m, "enter")
-	if clone == nil {
-		t.Fatal("Enter started no clone")
-	}
-	if err := os.Mkdir(path, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return rt, wm, survey(m)
-}
 
 // Nothing starts in the folder of a project whose clone runs, whichever way it
 // is asked for: git fills that folder, and a target would start in a checkout
@@ -223,5 +196,60 @@ func TestAnotherReviersCloneIsNamedInTheFooter(t *testing.T) {
 	m = run(m, cmd)
 	if f := footer(m); !strings.Contains(f, "project-00: another revier is still cloning") {
 		t.Errorf("footer = %q after a second Enter, want the clone named", f)
+	}
+}
+
+// While a clone runs, the mark of its project's row is the spinner, which
+// moves with no agent at work, also through a survey that fails, a resize and
+// del. The end of the clone, however it ends, gives the mark back.
+func TestTheRowOfACloneSpins(t *testing.T) {
+	stopped := theme.Default().Glyphs.Stopped
+	row := func(m tui.Model) string { return rows(m)[0] }
+	_, _, m := cloningWorld(t, emptyState(t))
+	rt := m.Core().Runtime.(*hosttest.FakeRuntime)
+	project := m.Projects()[0]
+
+	cancelled, _ := press(m, "delete")
+	for state, m := range map[string]tui.Model{
+		"as it runs": m, "while the runtime does not answer": silence(m, rt), "after a survey that answers again": survey(silence(m, rt)),
+		"in a narrow terminal": resize(m, 60, 20), "while git cleans up": cancelled,
+	} {
+		if strings.Contains(row(m), stopped) {
+			t.Errorf("%s: row = %q, want no stopped mark", state, row(m))
+		}
+		turned, next := update(m, tui.Spin())
+		if row(turned) == row(m) || next == nil {
+			t.Errorf("%s: row = %q after a spin, next spin %v; want the mark turned and the spinner kept", state, row(turned), next != nil)
+		}
+	}
+
+	failed, _ := m.Cloned(project, errors.New("boom"))
+	ended, _ := m.ClonedAfterCancel(project, errors.New("killed"))
+	for how, m := range map[string]tui.Model{"failed": failed, "was cancelled": ended} {
+		if !strings.Contains(row(m), stopped) {
+			t.Errorf("row = %q once the clone %s, want the stopped mark", row(m), how)
+		}
+		if _, next := update(m, tui.Spin()); next != nil {
+			t.Errorf("the spinner goes on once the clone %s", how)
+		}
+	}
+}
+
+// The spinner starts with the clone, and not with the next survey that finds an
+// agent at work.
+func TestTheSpinnerStartsWithTheClone(t *testing.T) {
+	testenv.NoTools(t)
+	projects, _ := onDisk(t, []string{"cloneable"}, map[string]string{"cloneable": filepath.Join(t.TempDir(), "gone")}, map[string]string{"cloneable": "/srv/git/a.git"})
+	rt := hosttest.NewRuntime("rt")
+	m := refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t))
+	_, clone := press(m, "enter")
+	spins := 0
+	each(clone, func(msg tea.Msg) {
+		if msg == tui.Spin() {
+			spins++
+		}
+	})
+	if spins != 1 {
+		t.Errorf("Enter on a project to clone started %d spinners, want 1", spins)
 	}
 }

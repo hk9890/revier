@@ -1078,6 +1078,34 @@ func shutDownAt(t *testing.T, root string, at time.Time, id string) {
 	}
 }
 
+// cloningWorld is the surface over cloneable, whose clone runs: Enter started
+// it, git made its folder, and a survey has seen the folder there. Its home
+// is a runtime target on ctrl-shift-u, its editor a window on ctrl-shift-o.
+// root is the state root, which may hold saved sessions.
+func cloningWorld(t *testing.T, root string) (*hosttest.FakeRuntime, *hosttest.Fake, tui.Model) {
+	t.Helper()
+	testenv.NoTools(t)
+	rt, wm := hosttest.NewRuntime("rt"), hosttest.New("wm")
+	path := filepath.Join(t.TempDir(), "cloneable")
+	projects := hosttest.Prepare([]revier.Project{{Name: "cloneable", Path: path, GitURL: "/srv/git/a.git",
+		Targets: []revier.Target{
+			{Name: "home", Home: true, Key: "ctrl-shift-u", Runtime: &revier.Realization{
+				Name: "session:cloneable", Launch: []string{"x"}, Match: revier.Match{Title: "^session:cloneable$"}}},
+			{Name: "editor", Key: "ctrl-shift-o", Window: &revier.Realization{
+				Launch: []string{"code"}, Match: revier.Match{Class: "^code-cloneable$"}}},
+		}}})
+	inFiles(projects)
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt, Window: wm}, projects, root), 150, 30)
+	m, clone := press(m, "enter")
+	if clone == nil {
+		t.Fatal("Enter started no clone")
+	}
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return rt, wm, survey(m)
+}
+
 // step presses a key and delivers the command it returns, when it returns
 // one.
 func step(m tui.Model, key string) tui.Model {

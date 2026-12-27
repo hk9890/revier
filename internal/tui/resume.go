@@ -42,8 +42,9 @@ type resumeScreen struct {
 // unclean true. Each choice on the start dialog writes one line:
 // "start dialog: restore", with the id of the session it restores, as the
 // restore starts (runRestore), so none when the restore confirm is
-// cancelled; "start dialog: pick another session", "start dialog: start
-// fresh" or "start dialog: not now".
+// cancelled; "start dialog: pick another session"; "start dialog: start
+// fresh"; or "start dialog: not now", as the surface closes or hides, so none
+// for a press that a running clone holds back (holdsQuit).
 func (r *resumeScreen) said() []any {
 	if r.unclean {
 		return []any{"unclean", true}
@@ -141,7 +142,7 @@ func (r *resumeScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back):
-		res.then = notNow{}
+		res.then = notNow{esc: true}
 	case key.Matches(msg, sf.keys.Up):
 		r.row, r.choiceView = max(r.row-1, 0), choiceView{}
 	case key.Matches(msg, sf.keys.Down):
@@ -196,9 +197,20 @@ func (startFresh) apply(m *Model) tea.Cmd {
 // other surface quits. The shutdown on record stays, so the next start, or
 // the next raise, offers the dialog again. An end with no shutdown is set
 // aside in the state, since its offer took what was last seen off the disk.
-type notNow struct{}
+type notNow struct {
+	esc bool // by Esc, and not by Enter or a double click on its row
+}
 
-func (notNow) apply(m *Model) tea.Cmd {
+func (n notNow) apply(m *Model) tea.Cmd {
+	pressed := m.keys.Enter
+	if n.esc {
+		pressed = m.keys.Back
+	}
+	// Held back, the dialog stays: on the list an Enter pressed again would open
+	// a project.
+	if !m.popup && m.holdsQuit(pressed) {
+		return nil
+	}
 	slog.Info("start dialog: not now", m.resume.said()...)
 	if r := m.resume; r.unclean {
 		app.SetUncleanAside(m.core, r.at, r.session.ID)

@@ -37,9 +37,14 @@ func cmdTUI(ctx context.Context, a *app) error {
 		return err
 	}
 	start, popup, pick := tuiStart(a)
-	// A clone the surface started ends with it.
 	life, end := context.WithCancel(context.WithoutCancel(ctx))
-	defer end()
+	// What the surface started ends with it, a clone and git's helpers above
+	// all. The cancel alone signals from a goroutine, which the end of the
+	// process can outrun.
+	defer func() {
+		end()
+		procgroup.KillAll()
+	}()
 	// The surface owns the terminal, so a state write that fails is in the
 	// log and not on stderr.
 	m := tui.New(a.core.WithLedger(ledger.File{Root: a.stateRoot, Cmd: invoked}), a.projects, a.stateRoot, a.cfgRoot, a.cfg, time.Second, th, start).

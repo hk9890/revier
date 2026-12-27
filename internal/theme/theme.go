@@ -31,8 +31,10 @@ type Theme struct {
 	Name   string
 	Glyphs Glyphs
 	// Spinner is the frames a working agent's glyph cycles through in the
-	// rows and the pane. The header's count keeps Glyphs.Working, because a
-	// count that moves draws the eye to a number that needs nothing.
+	// rows and the pane, and the mark of what revier is at work on: a
+	// project it clones or opens a target of, and that target. The header's
+	// count keeps Glyphs.Working, because a count that moves draws the eye to a
+	// number that needs nothing.
 	Spinner []string
 
 	Header      lipgloss.Style // the name a dialog gives itself, the session the start dialog's pane offers, and the label of the setting the cursor is on
@@ -43,8 +45,8 @@ type Theme struct {
 	Cursor      lipgloss.Style // the selected row, and the curtain's button
 	Hover       lipgloss.Style // the row, the button or the query field without the focus under the pointer: a band, or an underline in 16 colours and in none
 	ProjectName lipgloss.Style // a project or target name, an agent's harness in a close plan, an agent's name in a pause plan, a program that reports its state, a session's name, a log line's message, what a key does in a hint, the filter button's label, the agent pane's copy buttons' glyph, a tag value on the filter screen, and the tag a search there finds, and a tag expression that does not parse
-	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, the status of a project whose clone runs, a step that changes nothing or is only planned, a step a walk runs, waits for or skipped, the line that counts the projects a cut plan leaves out and what they hold, a text field's placeholder and suggestion, the word none in place of a value that is not set on a settings row and in a form, the words in place of a description a tag has none of on the config screen, the hint where a list is empty, why a session was saved, a note the footer shows in place of its keys, the note of a clone that runs in front of them, why a pause plan skips an agent, the word of the pause button of an agent it cannot ask, the pause choice of a confirm that asks no agent, a tag value on the filter screen that no project has under the other choices, with its count, the name of this machine on the bar, and the state of its own row among the machines
-	Path        lipgloss.Style // a project path, the note of a settings row, what a program reports it does, an agent's harness in a pause plan, a closed project's hollow mark, a session's ID, what the session the start dialog offers holds, an agent's address, model, mention and conversation id in the agent pane, the steps of a plan under a confirm too narrow for the pane, and the dot between two key hints, or a hint and a count or a note
+	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a target that opens, the status of a project whose clone runs or whose workspace opens, a step that changes nothing or is only planned, a step a walk runs, waits for or skipped, the line that counts the projects a cut plan leaves out and what they hold, a text field's placeholder and suggestion, the word none in place of a value that is not set on a settings row and in a form, the words in place of a description a tag has none of on the config screen, the hint where a list is empty, why a session was saved, a note the footer shows in place of its keys, the note of a clone that runs in front of them, why a pause plan skips an agent, the word of the pause button of an agent it cannot ask, the pause choice of a confirm that asks no agent, a tag value on the filter screen that no project has under the other choices, with its count, the name of this machine on the bar, and the state of its own row among the machines
+	Path        lipgloss.Style // a project path, the note of a settings row, what a program reports it does, an agent's harness in a pause plan, a closed project's hollow mark, the spinner in the place of a project's mark while revier is at work on it, a session's ID, what the session the start dialog offers holds, an agent's address, model, mention and conversation id in the agent pane, the steps of a plan under a confirm too narrow for the pane, and the dot between two key hints, or a hint and a count or a note
 	PathMissing lipgloss.Style // a path whose directory does not exist, a project file that does not load (its row note and its reason in the pane), a target the configuration refuses (its state in the pane, its reason on the project and config screens), a step that left something as it was, why a close step's agents could not be read, and the line that says a folder is not there
 	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does, what tags.md says a tag means, the message a pause types, the line of the pane, the body or the curtain that says more is below, and a step's name and the count of steps on the curtain
 	Label       lipgloss.Style // the label column in front of a value (Status, Path, a setting's name), a tag key on the filter screen, its also label, and the open key over its values, and the mark of the row a section keeps
@@ -54,7 +56,7 @@ type Theme struct {
 	Working     lipgloss.Style // an agent or a program in a turn
 	Done        lipgloss.Style // an agent or a program done with a result the user has not seen
 	Idle        lipgloss.Style // an agent or a program at rest
-	Attention   lipgloss.Style // an agent or a program blocked on the user or stopped on an error, errors, a step of a walk that failed, a status its command says is critical, why a default filter being typed does not parse, the count of agents a close would end, a question that deletes something, and a close that left projects open
+	Attention   lipgloss.Style // an agent or a program blocked on the user or stopped on an error, errors, a step of a walk that failed, a status its command says is critical, why a default filter being typed does not parse, the count of agents a close would end, a question that deletes something, a quit held back as it would cancel a clone, and a close that left projects open
 	Expiring    lipgloss.Style // a cache in its last 5 minutes: red as an agent that needs you, but not bold, so it does not read as one
 	Warning     lipgloss.Style // a status its command says is near a limit, a cache in its last 20 minutes, the mark of a warning line in the logs, what a save could not record, and a remote machine's revier version that differs from this machine's
 	Border      lipgloss.Style // pane separators, and the part of the curtain's progress bar still to do
@@ -77,7 +79,7 @@ type lift struct{ from, to color.Color }
 // Glyphs is the marker set. Every glyph is one cell wide, whatever the set.
 //
 // Each column of a row means one thing. The mark says whether the project is
-// open; the agent glyphs, each with its count, say what its agents are doing.
+// open, or spins while revier is at work on it; the agent glyphs, each with its count, say what its agents are doing.
 // A "!" in the mark column for an agent that wanted the user read as
 // punctuation, and said again what the right-hand side said.
 type Glyphs struct {

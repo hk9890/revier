@@ -150,7 +150,7 @@ func TestAShutdownShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 
 // Only the second ctrl+c on a step that hangs ends the step's host command,
 // and before the record is taken back, which can wait on the state's lock. A
-// quit with no walk running leaves a command that runs to complete.
+// quit with no walk running leaves the commands to the caller of the surface.
 func TestOnlyASecondCtrlCOnAHungStepEndsItsCommand(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	ref := rt.Add("session:project-00", "kitty")

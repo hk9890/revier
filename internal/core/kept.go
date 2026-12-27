@@ -47,7 +47,8 @@ func (c *Core) withoutSeen(ctx context.Context, instances []revier.Instance) []r
 	kept, err := c.View.KeptRecords(asking)
 	// Logs "kept records" at Warn with view and err when the view could not
 	// say which records it keeps, once per cause, and "kept records:
-	// recovered" at the first read that succeeds after it.
+	// recovered" at the first read that succeeds after it. A read the end of
+	// revier stopped logs nothing.
 	logging.Repeat("kept records", "kept records", err, "view", c.View.Name())
 	seen := map[string]bool{}
 	for _, k := range kept {

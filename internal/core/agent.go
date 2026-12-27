@@ -591,7 +591,8 @@ func (c *Core) WaitAny(ctx context.Context, agents []Agent, until []revier.Statu
 		}
 		// Logs "instances" at Warn with host and err, and "instances:
 		// recovered", as Core.listing does and under its key: once per cause
-		// while the runtime does not answer the wait.
+		// while the runtime does not answer the wait. One the end of revier
+		// stopped logs nothing.
 		logging.Repeat("instances\x00"+c.Runtime.Name(), "instances", err, "host", c.Runtime.Name())
 		away = err
 		switch {

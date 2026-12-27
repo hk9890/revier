@@ -214,7 +214,7 @@ func TestATargetThatEndsWellKeepsTheErrorOfALaterPress(t *testing.T) {
 	m, broken := press(m, "enter")
 
 	m = run(m, broken)
-	if f := footer(m); !strings.Contains(f, "go to docs failed: work") {
+	if f := footer(m); !strings.Contains(f, "go to docs failed: work: exit status 3") {
 		t.Fatalf("footer = %q, want the failure", f)
 	}
 	m = run(m, slow)

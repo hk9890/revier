@@ -43,7 +43,7 @@ line, and in the pane.
 ### The project list
 
 Each project shows its name, its path, a mark when it is open, and its agents
-counted by [state](concepts.md#agents). The counts stand at the right of the
+counted by [state](concepts.md#agents). While a target of it opens, a spinner stands in the place of the mark, and the pane gives the status of a workspace that opens as `opening`. The counts stand at the right of the
 row, the count of agents that need you last. A narrow list keeps only the
 count of the state closest to needing you, and cuts the name for it. The
 path is on the line under the name. While hc does not answer, or revier
@@ -87,12 +87,12 @@ tag whole, with the description [`tags.md`](configuration.md#tagsmd) gives
 it, and click it again to close it.
 
 When a file does not load, the pane gives the reason. In a terminal too narrow
-for the pane, the project's second line says that the file does not load; press
-Enter on it, then alt+l, to read the reason on the logs screen.
+for the pane, the project's second line starts the reason; press Enter on it,
+then alt+l, to read all of it on the logs screen.
 
 When the project directory is missing and the project has a `git_url`, Enter
 clones it, and the footer says `clone and open`. While the clone runs, the
-project's status is `cloning`, and the footer names the clone in front of the
+project's mark is a spinner, its status is `cloning`, and the footer names the clone in front of the
 keys, where it has room. To cancel the clone, press del on the project's row. git cannot ask
 for a password or a host key in the TUI: for a repository that needs one, use
 a credential helper or an ssh agent, or run `revier open <project>` in a
@@ -103,6 +103,7 @@ terminal.
 | running | an instance is open |
 | stopped | no instance is open |
 | command | it runs a command and has no instance; see [command targets](configuration.md#command-targets) |
+| opening | your press still opens it, or runs its command |
 | surveying | revier is still looking |
 | no host here | no host on this machine can open it; see [troubleshooting.md](troubleshooting.md#a-target-says-no-host-here) |
 | invalid | its configuration is wrong; its row on the project screen (alt+e) gives the first reason, `revier doctor` gives all |
@@ -134,8 +135,8 @@ tags: to select by tags, use the filter.
 | del | Close the row: the project, the target or the agent. The close of a project leaves its windows, such as an editor, open; del on a window's own row closes it. An application with unsaved text asks what to do with it and stays open: the footer says so, and Enter on the row shows it. The TUI asks first when this closes a whole project, a target that holds an agent, or an agent that works or waits for an answer; when the close ends such an agent, the cursor starts on Cancel. Until every host says what is open, the footer names the ones it waits for, such as hc. When you press a key, click or scroll before the answer comes, the TUI does not ask, and closes nothing that it would ask about. The footer says what the close came to once the list shows it. |
 | alt+del, alt+d | Delete the project file, or the target's entry in it. When nothing of it is open, it asks `y`; when something is open, it offers to close it and then delete. It waits for the hosts, and drops its question when you go on, as del does. While hc does not answer, it deletes nothing. A project's windows, such as its editor, stay open: the delete closes what runs in the terminal, as del does. An agent is in no file. |
 | alt+space | Switch between the project list and the [agent list](#the-agent-list); in the popup, press the trigger key instead |
-| Esc | Turn the top line back to its first page. Then clear the query. Then, from the Targets or the Agents, go back to the project list. Then quit, or hide the popup. In the agent list, Esc with no query quits or hides at once. |
-| ctrl+c | Quit. While a shutdown, a close or a restore runs: cancel it; a second ctrl+c quits. While a session is saved or a pause asks the agents: quit once that is done; a second ctrl+c quits at once. When the save fails, the TUI stays open and shows the error. Esc, where it quits, waits in the same way. On [another machine](machines.md#switch-in-the-tui), a key that quits goes back to your own. |
+| Esc | Turn the top line back to its first page. Then clear the query. Then, from the Targets or the Agents, go back to the project list. Then quit, or hide the popup. In the agent list, Esc with no query quits or hides. |
+| ctrl+c | Quit. While a shutdown, a close or a restore runs: cancel it; a second ctrl+c quits. While a session is saved or a pause asks the agents: quit once that is done; a second ctrl+c quits at once. When the save fails, the TUI stays open and shows the error. While a clone runs: the first press warns that a quit cancels the clone; a second press quits. Esc, where it quits, waits and warns in the same way. On [another machine](machines.md#switch-in-the-tui), a key that quits goes back to your own. |
 
 While a shutdown, a close or a restore runs, the TUI shows each step as it
 runs and what came of it. No key other
@@ -415,7 +416,8 @@ pause runs shows the pause; the next raise after it shows the dialog.
 - **Start fresh** opens the project list. It deletes no session.
 - **Not now**, or Esc, quits the TUI, or hides the popup, and changes
   nothing: the shutdown stays, and the next start, or the next
-  raise of the popup, shows the dialog again.
+  raise of the popup, shows the dialog again. While a clone runs, a quit
+  takes a second press, or a second double click.
 
 Anything you open before that, with a desktop key, `revier go` or
 `revier open`, ends the shutdown, and the dialog does not show. A project that

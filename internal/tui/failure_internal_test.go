@@ -9,6 +9,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/hk9890/revier/internal/checkout"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
@@ -18,9 +19,57 @@ import (
 // left on failed, names the return and the project: the restore did not fail.
 func TestAFailedReturnHomeIsNotAFailedRestore(t *testing.T) {
 	var sc sessionsScreen
-	err := sc.restored(restoredMsg{id: "work", current: "alpha", back: errors.New("could not return to alpha: boom")})
-	if text, key := short(err, true); text != "return home failed: alpha" || key != logsKey {
+	err := sc.restored(restoredMsg{id: "work", current: "alpha", back: errors.New("could not return to alpha: project \"alpha\": boom")})
+	if text, key := short(err, true); text != "return home failed: alpha: boom" || key != logsKey {
 		t.Errorf("footer = %q and key %q, want the return, the project and %q", text, key, logsKey)
+	}
+}
+
+// A failed operation says what failed, on which project and why, in this order:
+// the first line of the error with text on it, without the words that say again
+// which project or which file it was. A host's own words stay.
+func TestAFailureSaysWhyInTheFooter(t *testing.T) {
+	const file = "/cfg/projects/shop.toml"
+	unloaded := core.Project{Project: revier.Project{Name: "shop"}, File: file}
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{fail("open", "shop", errors.New("hc: open home: exited as soon as it started\nlast words")), "open failed: shop: hc: open home: exited as soon as it started"},
+		{fail("open", "shop", errors.New("\n \n\x1b[31mred\x1b[0m\ttext\n")), "open failed: shop: red    text"},
+		{fail("open", "shop", errors.New(" \n")), "open failed: shop"},
+		{fail("clone", "shop", fmt.Errorf("clone: %w", &checkout.CloneError{Project: "shop", URL: "/srv/a.git", Reason: "fatal: no"})), "clone failed: shop: fatal: no"},
+		{fail("clone", "shop", errors.New(`project "shop": /srv/shop exists and is not a directory`)), "clone failed: shop: /srv/shop exists and is not a directory"},
+		{fail("clone", "shop", errors.New(`project "shop-2": boom`)), `clone failed: shop: project "shop-2": boom`},
+		{failOn("open", unloaded, errors.New(file+`: toml: line 2 (last key "tags"): expected value`)), `open failed: shop: line 2 (last key "tags"): expected value`},
+		{failOn("open", unloaded, errors.New(file+": no target is marked home")), "open failed: shop: no target is marked home"},
+		{failOn("open", unloaded, fmt.Errorf("%s: %w", file, &fs.PathError{Op: "open", Path: file, Err: fs.ErrPermission})), "open failed: shop: permission denied"},
+		{failOn("open", unloaded, &fs.PathError{Op: "open", Path: "/run/hc.sock", Err: fs.ErrPermission}), "open failed: shop: open /run/hc.sock: permission denied"},
+		{failOn("open", unloaded, errors.New("toml: is what a host said")), "open failed: shop: toml: is what a host said"},
+		{failOn("go to docs", unloaded, errors.New("docs: command exited 3: no page known")), "go to docs failed: shop: command exited 3: no page known"},
+		{fail("session save", "", errors.New("disk full")), "session save failed: disk full"},
+		{failSaid(errors.New("hc does not answer")), "hc does not answer"},
+	} {
+		text, key := short(tc.err, true)
+		if text != tc.want || key != logsKey {
+			t.Errorf("footer = %q and key %q, want %q and %q", text, key, tc.want, logsKey)
+		}
+	}
+}
+
+// The reason takes the room the line has and is cut there; the operation, the
+// project and the whole hint of the logs key stay.
+func TestTheReasonOfAFailureIsCutToTheFooter(t *testing.T) {
+	for width, want := range map[int]string{
+		140: `open failed: shop: hc: open home: the agent panel's command "false" exited as soon as it started (alt+l for details)`,
+		60:  "open failed: shop: hc: open home: the… (alt+l for details)",
+		40:  "open failed: shop… (alt+l for details)",
+	} {
+		m := onTerminal(t, nil, t.TempDir(), width, 20)
+		m.err = fail("open", "shop", errors.New("hc: open home: the agent panel's command \"false\" exited as soon as it started\nmore"))
+		if got := strings.TrimSpace(ansi.Strip(m.footer())); got != want {
+			t.Errorf("at %d: footer = %q, want %q", width, got, want)
+		}
 	}
 }
 

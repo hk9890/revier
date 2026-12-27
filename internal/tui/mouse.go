@@ -231,7 +231,8 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 		if next, refused := m.cloneRefused(); refused {
 			return next, nil
 		}
-		return opened(m, m.goRow(m.over.index))
+		cmd := m.goRow(m.over.index)
+		return opened(m, cmd)
 	case hoverAgent:
 		m.err = nil
 		m = m.focusOn(focusAgents)

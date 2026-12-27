@@ -329,6 +329,7 @@ func (e hostErrs) err() error {
 // "instances" at Warn with host and err, once per host and cause, and the first
 // listing that succeeds after it logs "instances: recovered" (logging.Repeat):
 // a survey that degraded is not a survey that failed, so nothing above logs it.
+// One that the end of revier stopped logs nothing.
 // The hosts are independent and listed at once, so a listing costs the slowest
 // host and not the sum of them.
 func (c *Core) listing(ctx context.Context) (snapshot, hostErrs) {

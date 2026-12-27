@@ -248,9 +248,9 @@ func TestEnterThatRunsNothingKeepsTheQuery(t *testing.T) {
 	}
 }
 
-// A launch that fails after the search ended names the go and its project in
-// the footer, where the user is left looking: no window came up to take the
-// focus away. The log keeps why.
+// A launch that fails after the search ended names the go, its project
+// and why in the footer, where the user is left looking: no window came up to
+// take the focus away.
 func TestAFailedLaunchSaysSoInTheFooter(t *testing.T) {
 	rt, _, c, projects := world(t, 3)
 	checkedOut(t, projects)
@@ -261,7 +261,7 @@ func TestAFailedLaunchSaysSoInTheFooter(t *testing.T) {
 		t.Fatal("enter on a project returned no command")
 	}
 	m = run(m, cmd)
-	if f := footer(m); !strings.Contains(f, "open failed: project-00") {
+	if f := footer(m); !strings.Contains(f, "open failed: project-00: rt: open home: kitty is not runn") {
 		t.Errorf("footer = %q, want the launch failure said", f)
 	}
 	assertSearchEnded(t, m, "00", " 3 ", "project-00")
@@ -279,7 +279,7 @@ func TestAFailedTargetIsNamedInTheFooter(t *testing.T) {
 	onRow, _ := press(m, "alt+t")
 	byRow, byRowCmd := press(downs(onRow, 1), "enter")
 	for how, m := range map[string]tui.Model{"its key": run(byKey, byKeyCmd), "Enter on its row": run(byRow, byRowCmd)} {
-		if f := footer(m); !strings.Contains(f, "go to editor failed: project-00 (alt+l for details)") {
+		if f := footer(m); !strings.Contains(f, "go to editor failed: project-00: wm: open editor: code is not installed (alt+l for details)") {
 			t.Errorf("footer after %s = %q, want the target and the project named", how, f)
 		}
 	}
@@ -540,7 +540,7 @@ func TestADoubleClickOpensTheRow(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("a double click on a row returned no command")
 	}
-	cmd()
+	runAll(cmd)
 	if len(rt.Opened) != 1 || rt.Opened[0].Name != "session:project-00" {
 		t.Fatalf("runtime Opened = %v, want project-00's home", rt.Opened)
 	}
@@ -561,7 +561,7 @@ func TestASecondClickAfterTheWindowOpensNothing(t *testing.T) {
 	next, cmd := m.Update(tea.MouseClickMsg{X: 5, Y: 7, Button: tea.MouseLeft})
 	m = next.(tui.Model)
 	if cmd != nil {
-		cmd()
+		runAll(cmd)
 		t.Errorf("two clicks 400 ms apart returned a command, and opened %v", rt.Opened)
 	}
 	if row := selectedRow(t, m); !strings.Contains(row, "project-00") {

@@ -312,6 +312,8 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	// and after a survey finds it: nothing opens there yet.
 	case m.cloning == v.Project.Name:
 		status, style = "cloning", th.NameDim
+	case m.openingHome(v.Project.Name):
+		status, style = "opening", th.NameDim
 	case m.unknown(v):
 		status, style = "unknown", th.NameDim
 	case !v.PathExists:
@@ -358,7 +360,9 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	// git makes the directory as it starts, so a clone that runs is said
 	// also once a survey finds the directory there. All of it explains the path,
 	// and stands in the value column under it.
-	if m.cloning == v.Project.Name || !v.PathExists && !v.Held() && v.Invalid == "" {
+	// A home that opens has its directory, though the last survey was before
+	// the clone that made it.
+	if m.cloning == v.Project.Name || !v.PathExists && !v.Held() && v.Invalid == "" && !m.openingHome(v.Project.Name) {
 		if !v.PathExists {
 			line("", "Directory is not on "+m.here(), th.PathMissing)
 		}
@@ -540,6 +544,9 @@ func (m Model) detailRow(row targetRow, column nameColumn, w int, sel, over bool
 		mark, state, stateStyle = strings.Repeat(" ", lipgloss.Width(mark)), "surveying", th.NameDim
 	case !t.Ref.IsZero():
 		mark, state, stateStyle, name = th.Glyphs.Running, "running", th.Open, th.ProjectName
+	}
+	if row.opening {
+		mark, state, stateStyle = m.spun().Glyphs.Working, "opening", th.NameDim
 	}
 	head := gridHead(lead, string(t.Name), style(name), column, style(stateStyle).Render(mark+" "+state), space)
 	return fill(clipTo(head+style(th.Help).Render(ellipsis(keyLabel(t.Key), gridRest(column.width, w))), w), w, style)

@@ -34,14 +34,23 @@ func needGit(t *testing.T) {
 	}
 }
 
+// cloner is a model that lives as long as life, with a spin tick out, so that
+// its clone's command is the clone alone.
+func cloner(t *testing.T, life context.Context) Model {
+	t.Helper()
+	m := onTerminal(t, nil, t.TempDir(), 120, 30).WithLife(life)
+	m.core.Ledger = ledger.File{Root: t.TempDir()}
+	m.spinning = true
+	return m
+}
+
 // cloning is a model whose clone of a project at path from url has started:
 // the model while it runs, and the clone to run.
 func cloning(t *testing.T, path, url string) (Model, func() clonedMsg) {
 	t.Helper()
 	needGit(t)
 	t.Setenv("MISE_STATE_DIR", t.TempDir())
-	m := onTerminal(t, nil, t.TempDir(), 120, 30)
-	m.core.Ledger = ledger.File{Root: t.TempDir()}
+	m := cloner(t, t.Context())
 	m, cmd := m.clone(core.Project{Project: revier.Project{Name: "demo", Path: path, GitURL: url}})
 	return m, func() clonedMsg { return cmd().(clonedMsg) }
 }
@@ -120,8 +129,7 @@ func TestTheCloneEndsWithTheSurface(t *testing.T) {
 	dir, running := sleepingGit(t)
 	life, end := context.WithCancel(t.Context())
 	defer end()
-	m := onTerminal(t, nil, t.TempDir(), 120, 30).WithLife(life)
-	m.core.Ledger = ledger.File{Root: t.TempDir()}
+	m := cloner(t, life)
 	_, cmd := m.clone(core.Project{Project: revier.Project{Name: "demo", Path: filepath.Join(dir, "demo"), GitURL: filepath.Join(dir, "origin.git")}})
 	done := make(chan tea.Msg, 1)
 	go func() { done <- cmd() }()
@@ -136,8 +144,7 @@ func TestTheCloneEndsWithTheSurface(t *testing.T) {
 // as failed.
 func TestACancelledCloneEndsGit(t *testing.T) {
 	dir, running := sleepingGit(t)
-	m := onTerminal(t, nil, t.TempDir(), 120, 30).WithLife(t.Context())
-	m.core.Ledger = ledger.File{Root: t.TempDir()}
+	m := cloner(t, t.Context())
 	m, cmd := m.clone(core.Project{Project: revier.Project{Name: "demo", Path: filepath.Join(dir, "demo"), GitURL: filepath.Join(dir, "origin.git")}})
 	done := make(chan tea.Msg, 1)
 	go func() { done <- cmd() }()

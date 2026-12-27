@@ -1,17 +1,26 @@
 //go:build live
 
-// Layer L4 for the working directory of the surface and of a command: real
-// git and real scripts, started after the directory the process was started
-// in is gone.
+// Layer L4 for the working directory of the surface and of a command, and for
+// what the surface leaves behind: real git and real scripts, started after the
+// directory the process was started in is gone, or still running as the surface
+// ends.
 package main
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"syscall"
 	"testing"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/hk9890/revier/internal/adapter/claude"
 	"github.com/hk9890/revier/internal/checkout"
@@ -122,4 +131,111 @@ func TestACommandListsClaudeAgentsAfterItsStartDirectoryWasRemoved(t *testing.T)
 	if got.Status != revier.StatusWorking {
 		t.Errorf("status = %v, want working", got.Status)
 	}
+}
+
+// quitHelperEnv names the directory TestTheEndOfTheSurfaceEndsTheClone's process
+// runs revier over, and marks the process as that one.
+const quitHelperEnv = "REVIER_TEST_QUIT_HELPER"
+
+// However the surface ends, no process of the clone it started runs on: git
+// starts helpers of its own, and one that waits for a silent server held its
+// connection for minutes. A process of its own is revier, on a terminal of its
+// own, as what is left is what the end of the process does not stop.
+func TestTheEndOfTheSurfaceEndsTheClone(t *testing.T) {
+	if dir := os.Getenv(quitHelperEnv); dir != "" {
+		t.Setenv("REVIER_CONFIG_HOME", dir)
+		t.Setenv("REVIER_STATE_HOME", filepath.Join(dir, "state"))
+		os.Args = []string{"revier"}
+		main()
+		os.Exit(0)
+	}
+	for how, end := range map[string]func(p *os.Process, keys *os.File) error{
+		"ctrl+c, and ctrl+c again on the warning": func(_ *os.Process, keys *os.File) error {
+			_, err := keys.WriteString("\x03\x03")
+			return err
+		},
+		"a closed terminal": func(p *os.Process, _ *os.File) error { return p.Signal(syscall.SIGHUP) },
+	} {
+		t.Run(how, func(t *testing.T) {
+			dir, pids := t.TempDir(), t.TempDir()
+			for file, text := range map[string]string{
+				"config.toml":        "[hosts]\nview = [\"none\"]\nwindow = [\"none\"]\n",
+				"projects/demo.toml": "git_url = \"/srv/git/demo.git\"\n" + strings.ReplaceAll(projectTOML, "%PATH%", filepath.Join(dir, "demo")),
+			} {
+				if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, file)), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, file), []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			testenv.NoTools(t)
+			testenv.Tool(t, "git", `PATH=/usr/bin:/bin
+sleep 600 &
+echo $! > '`+pids+`/helper'
+echo $$ > '`+pids+`/git'
+wait`)
+
+			master, tty, err := openTerminal()
+			if err != nil {
+				t.Skip("no terminal here:", err)
+			}
+			defer func() { _ = master.Close() }()
+			if err := unix.IoctlSetWinsize(int(tty.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Col: 100, Row: 30}); err != nil {
+				t.Fatal(err)
+			}
+			surface := exec.Command(os.Args[0], "-test.run=^TestTheEndOfTheSurfaceEndsTheClone$")
+			surface.Env = append(os.Environ(), quitHelperEnv+"="+dir, "TMPDIR="+t.TempDir(), "TERM=xterm-256color")
+			surface.Stdin, surface.Stdout, surface.Stderr = tty, tty, tty
+			surface.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
+			if err := surface.Start(); err != nil {
+				t.Fatal(err)
+			}
+			_ = tty.Close()
+			var listed atomic.Bool
+			go func() {
+				var shown []byte
+				for part := make([]byte, 4096); ; {
+					n, err := master.Read(part)
+					shown = append(shown, part[:n]...)
+					listed.Store(bytes.Contains(shown, []byte("demo")))
+					if err != nil {
+						return
+					}
+				}
+			}()
+			testenv.Eventually(t, "the project on the screen", listed.Load)
+			if _, err := master.WriteString("\r"); err != nil {
+				t.Fatal(err)
+			}
+			var git, helper int
+			testenv.Eventually(t, "the clone's processes", func() bool {
+				git, helper = pidIn(filepath.Join(pids, "git")), pidIn(filepath.Join(pids, "helper"))
+				return git != 0 && helper != 0
+			})
+			t.Cleanup(func() {
+				_ = syscall.Kill(git, syscall.SIGKILL)
+				_ = syscall.Kill(helper, syscall.SIGKILL)
+			})
+
+			if err := end(surface.Process, master); err != nil {
+				t.Fatal(err)
+			}
+			_ = surface.Wait()
+			testenv.Eventually(t, "the end of git and of its helper", func() bool { return gone(git) && gone(helper) })
+		})
+	}
+}
+
+// pidIn is the pid a script wrote to file, and 0 until it has.
+func pidIn(file string) int {
+	b, _ := os.ReadFile(file)
+	pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	return pid
+}
+
+// gone reports a process that ended, reaped or not.
+func gone(pid int) bool {
+	stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	return err != nil || bytes.Contains(stat[bytes.LastIndexByte(stat, ')')+1:], []byte(" Z"))
 }

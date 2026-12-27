@@ -214,7 +214,7 @@ func projectEnv(p core.Project) []string {
 //
 // It logs "status" through logging.Poll, keyed by place and project, when
 // the run failed or took 500 ms or more (slow true, at most once a minute
-// per key); a fast run writes nothing. The line carries at, the place (a
+// per key); a fast run writes nothing, nor does one the end of revier stopped. The line carries at, the place (a
 // core.StatusPlace: rule-left, rule-right, project-line or project), and
 // project, empty for a place on the rule, and duration_ms. A failure is one
 // WARN per key and different err, such as "timed out after 5s", and the

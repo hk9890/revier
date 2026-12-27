@@ -3,10 +3,9 @@
 //
 // A group of its own keeps the ctrl+c a terminal sends to revier's group from
 // ending the command of a shutdown's or a restore's step: the first ctrl+c
-// cancels the walk after that step. The same group would outlive revier when
-// the second ctrl+c ends revier on a step that hangs, so the groups that run
-// are kept here, and at that second ctrl+c KillAll ends them before revier
-// exits.
+// cancels the walk after that step. The same group would outlive revier, so the
+// groups that run are kept here, and KillAll ends them before revier exits: at
+// the second ctrl+c, on a step that hangs, and at every end of the surface.
 //
 // A command made by CommandContext ends with its whole group when its context
 // ends: a child it started would otherwise hold its output open past it.

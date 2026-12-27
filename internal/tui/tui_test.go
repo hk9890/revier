@@ -207,6 +207,9 @@ func TestASurfaceWaits(t *testing.T) {
 	if got := m.CurtainLift(); got != tui.CurtainLift {
 		t.Errorf("curtain lift = %v, want %v", got, tui.CurtainLift)
 	}
+	if got := m.SignHold(); got != tui.SignHold {
+		t.Errorf("hold of a sign = %v, want %v", got, tui.SignHold)
+	}
 	if got := m.QuitWait(); got != tui.QuitAfterShutdown {
 		t.Errorf("wait before the quit = %v, want %v", got, tui.QuitAfterShutdown)
 	}
@@ -316,7 +319,7 @@ func TestEnterOnAProjectOpensItsHome(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("enter on a project returned no command")
 	}
-	cmd()
+	runAll(cmd)
 	if len(rt.Opened) != 1 || rt.Opened[0].Name != "session:project-00" {
 		t.Fatalf("runtime Opened = %v, want project-00's home", rt.Opened)
 	}
@@ -472,7 +475,7 @@ func TestATargetKeyIgnoresThePaneCursor(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("ctrl+o ran nothing")
 	}
-	cmd()
+	runAll(cmd)
 	if len(wm.Opened) != 1 || wm.Opened[0].Launch[0] != "code" {
 		t.Errorf("Opened = %v, want the editor, the target the key names", wm.Opened)
 	}
@@ -537,14 +540,11 @@ func TestEnterOnATargetRunsGo(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("enter on a target returned no command")
 	}
-	msg := cmd()
+	m = run(m, cmd)
 	if len(wm.Opened) != 1 || wm.Opened[0].Launch[0] != "code" {
 		t.Fatalf("Opened = %v, want the editor launched through the core", wm.Opened)
 	}
-	next, _ := m.Update(msg)
-	m = next.(tui.Model)
-	next, _ = m.Update(m.Survey()())
-	m = next.(tui.Model)
+	m = survey(m)
 	if view := drawn(m); !strings.Contains(view, "editor") || !strings.Contains(view, "running") {
 		t.Errorf("after Go the editor should show running:\n%s", view)
 	}
@@ -741,7 +741,7 @@ func TestASecondPressDuringALaunchDoesNotLaunchAgain(t *testing.T) {
 	}
 
 	if _, again := press(m, "enter"); again != nil {
-		again()
+		runAll(again)
 	}
 	if len(wm.Opened) != 1 {
 		t.Errorf("the editor was launched %d times, want once", len(wm.Opened))
@@ -951,7 +951,7 @@ func TestTargetKeyRunsAgainstTheHighlightedProject(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("ctrl+shift+o produced no command")
 	}
-	cmd()
+	runAll(cmd)
 	if len(wm.Opened) != 1 {
 		t.Fatalf("window host opened %d times, want 1", len(wm.Opened))
 	}
@@ -1103,7 +1103,7 @@ func TestADesktopKeyTheQueryOwnsEditsTheQuery(t *testing.T) {
 
 	m, cmd := send(m, tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl | tea.ModShift})
 	if cmd != nil {
-		cmd()
+		runAll(cmd)
 	}
 	if len(rt.Opened) != 0 || len(wm.Opened) != 0 {
 		t.Errorf("ctrl+u opened something: runtime %v, window %v", rt.Opened, wm.Opened)
@@ -1128,7 +1128,7 @@ func TestACtrlAltTargetKeyFires(t *testing.T) {
 
 	if _, cmd := send(m, tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl | tea.ModAlt}); cmd == nil {
 		t.Error("ctrl+alt+o ran no target")
-	} else if cmd(); len(wm.Opened) != 1 {
+	} else if runAll(cmd); len(wm.Opened) != 1 {
 		t.Errorf("window host opened %d times, want the editor once", len(wm.Opened))
 	}
 }
@@ -1154,7 +1154,7 @@ func TestABareLetterFiltersRatherThanRunningATarget(t *testing.T) {
 	// evidence is that no host was asked to open anything.
 	m, cmd := press(m, "o")
 	if cmd != nil {
-		cmd()
+		runAll(cmd)
 	}
 	if len(wm.Opened) != 0 || len(rt.Opened) != 0 {
 		t.Fatalf("a bare letter opened something: window %d, runtime %d", len(wm.Opened), len(rt.Opened))

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -516,10 +517,11 @@ func (m Model) clone(p core.Project) (Model, tea.Cmd) {
 	ctx, stop := context.WithCancel(m.life)
 	m.stopClone = stop
 	ledger := m.core.Ledger
-	return m, func() tea.Msg {
+	spin := m.startSpin()
+	return m, tea.Batch(func() tea.Msg {
 		_, err := app.Clone(ctx, ledger, p.Project, io.Discard)
 		return clonedMsg{project: p, err: err, cancelled: ctx.Err() != nil || checkout.Cancelled(ctx, err)}
-	}
+	}, spin)
 }
 
 // onClone reports the cursor on the row of the project whose clone runs, and
@@ -582,8 +584,8 @@ type cloneFail struct {
 // A clone that succeeds opens the home target of the project as it is now:
 // the file may have changed or gone while git ran. It opens nothing while a
 // shutdown, a close or a restore runs, which would close it again or count
-// it wrong, nor when the project is gone or no longer opens here, nor when
-// del cancelled it after git was done; the footer says the clone is done,
+// it wrong, nor while a quit waits, nor when the project is gone or no longer
+// opens here, nor when del cancelled it after git was done; the footer says the clone is done,
 // and Enter opens it.
 func (m Model) cloned(msg clonedMsg) (tea.Model, tea.Cmd) {
 	m.cloning = ""
@@ -623,7 +625,7 @@ func (m Model) cloned(msg clonedMsg) (tea.Model, tea.Cmd) {
 		m.said = string(msg.project.Name) + " is cloned; its project file is gone, so nothing opens"
 		return m, nil
 	}
-	if m.walking() {
+	if m.walking() || m.quits {
 		m.said = string(p.Name) + " is cloned; Enter opens it"
 		return m, nil
 	}
@@ -635,8 +637,9 @@ func (m Model) cloned(msg clonedMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	// The go is the Enter's: a press or a raise since it is the user's next
-	// errand, as after any go.
-	return m, m.goTargetPressed(p, home.Name, m.cloneErrands)
+	// errand, as after any go. Its sign goes on from the clone's.
+	cmd := m.goTargetPressed(p, home.Name, m.cloneErrands, time.Time{})
+	return m, cmd
 }
 
 // lastClone is the last clone of p that failed, when it was for the git_url
