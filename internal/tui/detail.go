@@ -360,7 +360,9 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	// git makes the directory as it starts, so a clone that runs is said
 	// also once a survey finds the directory there. All of it explains the path,
 	// and stands in the value column under it.
-	if m.cloning == v.Project.Name || !v.PathExists && !v.Held() && v.Invalid == "" {
+	// A home that opens has its directory, though the last survey was before
+	// the clone that made it.
+	if m.cloning == v.Project.Name || !v.PathExists && !v.Held() && v.Invalid == "" && !m.openingHome(v.Project.Name) {
 		if !v.PathExists {
 			line("", "Directory is not on "+m.here(), th.PathMissing)
 		}

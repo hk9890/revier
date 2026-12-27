@@ -179,7 +179,7 @@ func (r *probeRun) shared() error {
 // different err, with probe, ref, panel and err; the first success after it
 // writes "probe: recovered" or "detail: recovered". In a walk over several panels, a read its ctx
 // cut, and a failure every read of the walk shares, write no such line:
-// probeWalk.log writes one for the probe.
+// probeWalk.log writes one for the probe. Nor does one the end of revier stopped.
 func logPanel(msg, probe string, ref revier.TargetRef, panel revier.PanelID, err error) {
 	logging.Repeat(msg+"\x00"+probe+"\x00"+key(ref)+"\x00"+string(panel), msg, err, "probe", probe, "ref", ref, "panel", panel)
 }

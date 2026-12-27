@@ -550,6 +550,10 @@ type going struct {
 // raises a window is done by then, and would flash.
 const goShows = 300 * time.Millisecond
 
+// landedShows bounds the sign of a go that landed: the next survey of a surface
+// somebody watches comes sooner, and a hidden one makes none.
+const landedShows = 2 * time.Second
+
 // Init surveys immediately; the timer starts once the first survey answers.
 func (m Model) Init() tea.Cmd {
 	return tea.Batch(m.Survey(), m.input.Focus(), m.lookupStart(), m.firstBeat(), m.awaitSwitch())
@@ -1417,18 +1421,15 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.reloadAssisted()
 	case actedMsg:
-		// The next survey shows the result, asked for at once where a sign
-		// waits for it (goEnded). An activation wrote
+		// The timer's next survey shows the result. Starting one here would
+		// add a second survey-tick chain that never ends. An activation wrote
 		// where it landed through the ledger, so the surface takes state in.
 		// One that ended well says nothing of another press's failure, which
 		// stays until the next key.
 		if msg.err != nil {
 			m.err = msg.err
 		}
-		var survey tea.Cmd
-		if m.goEnded(msg.id, msg.err == nil) && m.sched.owe() {
-			survey = m.Survey()
-		}
+		m.goEnded(msg.id, msg.err == nil)
 		m.takeState()
 		// A press that brought a target or an agent to the front is done
 		// with the popup: it leaves the screen, and with it the refresh. A
@@ -1443,12 +1444,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err == nil && m.popup && !m.sched.hidden {
 			switch {
 			case msg.errands == m.errands:
-				return m, tea.Batch(m.hide(true), survey)
+				return m, m.hide(true)
 			case m.raisedAt > msg.errands:
-				return m, tea.Batch(m.raiseAgain(), survey)
+				return m, m.raiseAgain()
 			}
 		}
-		return m, survey
+		return m, nil
 	case backMsg:
 		return m.back(msg)
 	case checkedMsg:
@@ -1510,7 +1511,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.acted()
 			m.moves++
 			// The first click of a double click on Not now, which confirms it.
-			if at := msg.Mouse(); m.quitAgain && m.screen == m.resume && m.hoverAt(at.X, at.Y).kind == hoverChoice {
+			// A click on the row the cursor is on changes nothing.
+			if at := msg.Mouse(); m.quitAgain && m.screen == m.resume && m.hoverAt(at.X, at.Y).is(hoverChoice, m.resume.row) {
 				m.quitWarned.acts = m.acts
 			}
 		case tea.MouseWheelMsg:
@@ -2089,11 +2091,15 @@ func (m *Model) goTargetPressed(p core.Project, name revier.TargetName, errands 
 	})
 }
 
-// openingHome reports a project whose workspace a go shown opens.
+// openingHome reports a project whose workspace a go shown opens: one to its home
+// or to a tab inside it.
 func (m Model) openingHome(project revier.ProjectName) bool {
 	p, _ := m.project(project)
 	home, ok := p.Home()
-	return ok && slices.Contains(m.opening(project), home.Name)
+	opening := m.opening(project)
+	return ok && slices.ContainsFunc(p.Targets, func(t revier.Target) bool {
+		return slices.Contains(opening, t.Name) && (t.Name == home.Name || t.Runtime != nil && t.Runtime.Inside == home.Name)
+	})
 }
 
 // commandTarget reports a target of p that runs a command.
@@ -2103,9 +2109,8 @@ func commandTarget(p core.Project, name revier.TargetName) bool {
 
 // goEnded takes the go id out. The sign of one that shows and ended well stays
 // until a survey that started since says what is open: the row would read as
-// stopped in between, as if the open had failed. It reports a sign that waits for
-// that survey.
-func (m *Model) goEnded(id int, well bool) bool {
+// stopped in between, as if the open had failed.
+func (m *Model) goEnded(id int, well bool) {
 	shown := m.shownGoes()
 	m.goes = slices.Clone(m.goes)
 	for i, g := range m.goes {
@@ -2114,17 +2119,19 @@ func (m *Model) goEnded(id int, well bool) bool {
 		}
 		if well && !g.command && slices.Contains(shown, g) {
 			m.goes[i].landed = time.Now() // the clock of surveyMsg.asked
-			return true
+			return
 		}
 		m.goes = slices.Delete(m.goes, i, i+1)
-		break
+		return
 	}
-	return false
 }
 
-// shownGoes is the goes that have run long enough to show.
+// shownGoes is the goes that have run long enough to show, and those that landed
+// a moment ago.
 func (m Model) shownGoes() []going {
-	return slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool { return m.now().Sub(g.since) < goShows })
+	return slices.DeleteFunc(slices.Clone(m.goes), func(g going) bool {
+		return m.now().Sub(g.since) < goShows || !g.landed.IsZero() && m.now().Sub(g.landed) > landedShows
+	})
 }
 
 // opening is the targets of a project that a go shown opens.

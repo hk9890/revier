@@ -329,6 +329,7 @@ func TestAQuitOnADeleteQuestionWarnsInItsPlace(t *testing.T) {
 // The delete question of a screen goes with the warning too: a y after it, which
 // answers no question on the screen, deletes nothing.
 func TestAQuitOnAScreensDeleteQuestionDropsIt(t *testing.T) {
+	testenv.NoTools(t)
 	for name, keys := range map[string][]string{"the project screen": {"alt+e"}, "the config screen": {"alt+c"}} {
 		m, project, _ := projectSurface(t, "git_url = \"/srv/git/a.git\"\n"+strings.Replace(demoProject, "/tmp/demo", filepath.Join(t.TempDir(), "gone"), 1), hosttest.NewRuntime("rt"))
 		m, _ = press(m, "enter")
@@ -391,6 +392,11 @@ func TestNotNowWhileACloneRunsIsPressedTwice(t *testing.T) {
 		if quits(cmd) != want {
 			t.Errorf("double click %d on Not now: quits = %v, footer = %q; want %v", i+1, !want, footer(m), want)
 		}
+	}
+	warned, _ := press(dialog, "enter")
+	x, y = cellOf(t, warned, "Start fresh")
+	if moved, _ := clickCell(warned, x, y); strings.Contains(footer(moved), "again quits") {
+		t.Errorf("footer = %q after a click on another choice, want the warning gone", footer(moved))
 	}
 	m, _ = press(dialog, "esc")
 	if err := (&state.State{}).Save(root); err != nil {

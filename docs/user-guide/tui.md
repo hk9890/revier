@@ -41,7 +41,7 @@ line, and in the pane.
 ### The project list
 
 Each project shows its name, its path, a mark when it is open, and its agents
-counted by [state](concepts.md#agents). While a target of it opens, a spinner stands in the place of the mark. The counts stand at the right of the
+counted by [state](concepts.md#agents). While a target of it opens, a spinner stands in the place of the mark, and the pane gives the status of a workspace that opens as `opening`. The counts stand at the right of the
 row, the count of agents that need you last. A narrow list keeps only the
 count of the state closest to needing you, and cuts the name for it. The
 path is on the line under the name. While hc does not answer, or revier
@@ -415,7 +415,7 @@ pause runs shows the pause; the next raise after it shows the dialog.
 - **Not now**, or Esc, quits the TUI, or hides the popup, and changes
   nothing: the shutdown stays, and the next start, or the next
   raise of the popup, shows the dialog again. While a clone runs, a quit
-  takes a second press, of the key the footer names.
+  takes a second press, or a second double click.
 
 Anything you open before that, with a desktop key, `revier go` or
 `revier open`, ends the shutdown, and the dialog does not show. A project that

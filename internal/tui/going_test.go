@@ -143,13 +143,13 @@ func TestAnOpenedTargetGoesFromOpeningToRunning(t *testing.T) {
 	}
 }
 
-// The sign of a target that opened from the popup asks for its survey also while
-// the popup is hidden: a raise hours later does not show it as opening.
+// A hidden popup makes no survey, so the sign of a target that opened from it
+// ends by itself: a raise hours later does not show it as opening.
 func TestAnOpenedTargetIsNotOpeningAtTheNextRaise(t *testing.T) {
 	m, now, _ := goingWorld(t)
 	m, answer := press(m.WithPopup(), "enter")
-	m, landed := deliver(spunAfter(m, now, time.Second), answer)
-	m, _ = deliver(m, landed)
+	m = run(spunAfter(m, now, time.Second).HiddenByEsc(), answer)
+	*now = now.Add(3 * time.Hour)
 	if m = m.Raised(); len(opening(m)) != 0 {
 		t.Errorf("opening %v at the raise, want none", opening(m))
 	}
