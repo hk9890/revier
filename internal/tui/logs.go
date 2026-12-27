@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -368,8 +369,9 @@ func (sc *logsScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	return res, nil
 }
 
-// full is the line under the cursor, every field of it as it was written,
-// in the order it was written, with a path under the home as ~.
+// full is the line under the cursor, every field of it as it was written, with
+// a path under the home as ~: its error first, since that is why the line is
+// opened, then the others in the order they were written.
 func (sc *logsScreen) full(sf surface) string {
 	it, ok := sc.list.SelectedItem().(logItem)
 	if !ok {
@@ -377,6 +379,10 @@ func (sc *logsScreen) full(sf surface) string {
 	}
 	th, w := sf.theme, sf.list
 	fields := it.line.Fields()
+	if i := slices.IndexFunc(fields, func(f logging.Field) bool { return f.Key == "err" && f.Value != "" }); i > 0 {
+		reason := fields[i]
+		fields = slices.Insert(slices.Delete(fields, i, i+1), 0, reason)
+	}
 	label := 0
 	for _, f := range fields {
 		label = max(label, lipgloss.Width(plainText(f.Key)))
