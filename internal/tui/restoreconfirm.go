@@ -158,13 +158,13 @@ func (r *restoreConfirm) session() session.Session {
 }
 
 // openNow is how many projects are open now, as far as the last survey could
-// tell, and empty before the first one.
+// tell, and empty before the first one and once none is.
 func (r *restoreConfirm) openNow(sf surface) string {
-	if !sf.settled.Surveyed {
+	open, unknown := openNow(sf.core, sf.report)
+	if !sf.settled.Surveyed || open+unknown == 0 {
 		return ""
 	}
-	open, unknown := openNow(sf.core, sf.report)
-	if open == 0 && unknown > 0 {
+	if open == 0 {
 		return " What is open now is unknown."
 	}
 	are := " are"

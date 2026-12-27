@@ -544,10 +544,13 @@ func (s *shutdown) titleIn(width int) string {
 	return elide(string(s.project), max(width, minTitleName))
 }
 
-// rowOfProject names a target or an agent and its project, cut as titleIn says.
+// rowOfProject names a target or an agent and its project in width cells. The
+// project's name is cut in its middle first, to minTitleName cells, and then the
+// label at its end, where an agent's says what it is on.
 func rowOfProject(label string, project revier.ProjectName, width int) string {
-	label += " of "
-	return label + elide(string(project), max(width-lipgloss.Width(label), minTitleName))
+	width -= lipgloss.Width(" of ")
+	label = ellipsis(label, max(width-min(lipgloss.Width(string(project)), minTitleName), minTitleName))
+	return label + " of " + elide(string(project), max(width-lipgloss.Width(label), minTitleName))
 }
 
 // verb is what the confirm step's first row does for a close.

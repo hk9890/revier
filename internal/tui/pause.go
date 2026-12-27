@@ -35,12 +35,13 @@ const pauseWait = 30 * time.Second
 // survey makes of it, the cursor, whether the pause runs, and the screen it
 // was opened from, which it returns to.
 type pauseScreen struct {
-	scope  core.PauseScope
-	label  string // the agent of a scope of one agent, as agentLabel names it
-	rows   []core.PauseRow
-	row    int
-	list   choiceList
-	asking bool
+	scope   core.PauseScope
+	label   string           // the agent of a scope of one agent, as agentLabel names it
+	session revier.SessionID // the conversation that agent held as the confirm opened
+	rows    []core.PauseRow
+	row     int
+	list    choiceList
+	asking  bool
 	choiceView
 	back screen
 }
@@ -94,14 +95,27 @@ func (m Model) openPause(s core.PauseScope) (tea.Model, tea.Cmd) {
 
 // planPause draws the plan again from the last survey, and names the agent of a
 // scope of one as that survey sees it: another one can run in the panel by now.
-// With no such agent in the survey the name stands.
+// What the agent said last is read only until the confirm opens, so it names no
+// other conversation. With no such agent in the survey the name stands, and
+// while the pause runs so do the plan and the name.
 func (m Model) planPause() {
-	m.pause.plan(m.surface())
+	p := m.pause
+	if p.asking {
+		return
+	}
+	p.plan(m.surface())
 	for _, v := range m.views {
 		for _, a := range v.Agents {
-			if core.PauseScopeOf(v.Project.Name, a) == m.pause.scope {
-				m.pause.label = agentLabel(newAgentItem(a, v.Project, m.pane.detail(keyOf(a)), m.now()))
+			if core.PauseScopeOf(v.Project.Name, a) != p.scope {
+				continue
 			}
+			said := m.pane.detail(keyOf(a))
+			if p.label == "" {
+				p.session = a.State.Session
+			} else if a.State.Session != p.session {
+				said = revier.AgentDetail{}
+			}
+			p.label = agentLabel(newAgentItem(a, v.Project, said, m.now()))
 		}
 	}
 }
@@ -110,7 +124,7 @@ func (m Model) planPause() {
 // the first one there is no plan to draw. A plan that asks no agent moves the
 // cursor to Cancel, so a quick Enter offers no pause that does nothing.
 func (p *pauseScreen) plan(sf surface) {
-	if sf.settled.Surveyed && !p.asking {
+	if sf.settled.Surveyed {
 		p.rows = sf.core.PausePlan(sf.report, p.scope)
 		if !p.offered(sf) {
 			p.row = pauseCancelRow
@@ -234,13 +248,17 @@ func (p *pauseScreen) verb() string {
 	return "Pause every agent"
 }
 
-// question is what the confirm asks, in width cells: the first row's words, and
-// the name of the one agent, as the close confirm names it.
+// question is what the confirm asks, in width cells, with the names cut as the
+// close confirm cuts them.
 func (p *pauseScreen) question(width int) string {
-	if p.scope.OneAgent() {
-		return p.verb() + " " + rowOfProject(p.label, p.scope.Project, width-lipgloss.Width(p.verb()+" ?")) + "?"
+	room := width - lipgloss.Width("Pause ?")
+	switch {
+	case p.scope.OneAgent():
+		return "Pause " + rowOfProject(p.label, p.scope.Project, room) + "?"
+	case p.scope.Project != "":
+		return "Pause " + elide(string(p.scope.Project), max(room, minTitleName)) + "?"
 	}
-	return p.verb() + "?"
+	return "Pause every agent?"
 }
 
 // shape is a text with the plan in the pane.

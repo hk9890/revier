@@ -439,8 +439,12 @@ func TestAWindowAloneIsNothingARestoreAsksAbout(t *testing.T) {
 	if sub := lines(m)[2]; !strings.Contains(sub, "Restore work? What is open now is unknown.") {
 		t.Errorf("subtitle = %q while the runtime is silent, want the restore confirm", sub)
 	}
+	m = survey(m)
+	if sub, _, _ := strings.Cut(lines(m)[2], "│"); strings.TrimSpace(sub) != "Restore work?" {
+		t.Errorf("subtitle = %q once nothing is open, want the question alone", sub)
+	}
 	m, _ = press(m, "esc")
-	m, _ = press(survey(m), "enter")
+	m, _ = press(m, "enter")
 	if foot := footer(m); !strings.Contains(foot, "restoring work:") {
 		t.Errorf("footer = %q, want the restore running with no confirm", foot)
 	}

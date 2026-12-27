@@ -12,6 +12,7 @@ import (
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
@@ -75,22 +76,55 @@ func TestThePauseOfOneAgentNamesIt(t *testing.T) {
 	}
 }
 
-// Where the question does not fit its line, the project's name gives way from
-// its middle, so the question keeps both ends of it, on the pause as on the close.
-func TestAQuestionTooLongForItsLineCutsTheProjectInItsMiddle(t *testing.T) {
-	rt, l, _ := pauseSurface(t)
-	rt.Add("session:customer-portal-frontend", "", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "agent busy Terraform: move DNS to the new zone", Command: []string{"agent"}, PID: 21})
-	projects := []core.Project{core.PrepareProject(revier.Project{Name: "customer-portal-frontend", Path: t.TempDir(), Targets: []revier.Target{
-		{Name: "home", Home: true, Runtime: &revier.Realization{Launch: []string{"kitty"}, Match: revier.Match{Title: "^session:customer-portal-frontend$"}}},
+// What an agent said last names it only in its own conversation: with another one
+// in the panel, the question has the harness alone. While the pause runs, the
+// question stays the one that was asked.
+func TestThePauseQuestionQuotesNoOtherConversation(t *testing.T) {
+	m, _, probes := listedWorld(t, 200, 40, listed{project: "demo", status: revier.StatusWorking, said: "I moved the DNS zone.", session: "s1"})
+	m, _ = press(m, "alt+p")
+	if sub := lines(survey(m))[2]; !strings.Contains(sub, `Pause claude "I moved the DNS zone." of demo?`) {
+		t.Errorf("question = %q, want what the agent said last", sub)
+	}
+	probes[0].State.Session = "s2"
+	if sub := lines(survey(m))[2]; !strings.Contains(sub, "Pause claude of demo?") {
+		t.Errorf("question = %q with another conversation in the panel, want the harness alone", sub)
+	}
+
+	m, rt := pauseWorld(t)
+	m, _ = press(switched(m), "alt+p")
+	m, _ = press(m, "enter")
+	rt.Retitle("1", "agent busy Write the changelog")
+	if sub := lines(survey(m))[2]; !strings.Contains(sub, "Pause agent of demo?") {
+		t.Errorf("question = %q while the pause runs, want the one that was asked", sub)
+	}
+}
+
+// A question too long for its line cuts the project's name in its middle, and
+// then what the agent is on, so it keeps its end, on the pause as on the close.
+func TestAQuestionTooLongForItsLineKeepsItsEnd(t *testing.T) {
+	const name = "customer-portal-frontend"
+	rt := hosttest.NewRuntime("rt")
+	rt.Add("session:"+name, "", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "opencode busy Terraform: move DNS to the new zone", PID: 21})
+	c := pauseCoreOn(rt, &hosttest.FakeLedger{})
+	c.Probes = []revier.AgentProbe{hosttest.SessionProbe{TitleProbe: hosttest.TitleProbe{Harness: "opencode"}, Steer: true}}
+	projects := []core.Project{core.PrepareProject(revier.Project{Name: name, Path: t.TempDir(), Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{Launch: []string{"kitty"}, Match: revier.Match{Title: "^session:" + name + "$"}}},
 	}})}
-	m := switched(resize(refreshed(t, pauseCoreOn(rt, l), projects, t.TempDir()), 120, 36))
-	for _, tc := range []struct{ key, asks string }{
-		{"alt+p", `Pause agent "Terraform: move DNS to …" of cust…frontend?`},
-		{"alt+q", `Close agent "Terraform: move DNS to …" of cust…frontend?`},
-	} {
-		sub, _, _ := strings.Cut(lines(step(m, tc.key))[2], "│")
-		if !strings.Contains(sub, tc.asks) {
-			t.Errorf("%s: question = %q, want %q", tc.key, sub, tc.asks)
+	m := refreshed(t, c, projects, t.TempDir())
+	question := func(m tui.Model, key string) string {
+		sub, _, _ := strings.Cut(lines(step(m, key))[2], "│")
+		return strings.TrimSpace(sub)
+	}
+	if got := question(resize(m, 30, 36), "alt+p"); !strings.HasPrefix(got, "Pause custo") || !strings.HasSuffix(got, "end?") {
+		t.Errorf("question = %q for the project, want both ends of its name", got)
+	}
+	m = switched(m)
+	for w := 44; w <= 160; w += 4 {
+		for _, key := range []string{"alt+p", "alt+q"} {
+			got := question(resize(m, w, 36), key)
+			if !strings.Contains(got, ` opencode "Terra`) || !strings.Contains(got, " of cust") || !strings.HasSuffix(got, "end?") {
+				t.Errorf("width %d, %s: question = %q, want the agent and both ends of the project's name", w, key, got)
+			}
 		}
 	}
 }

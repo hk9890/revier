@@ -328,7 +328,7 @@ func (r *resumeScreen) detail(sf surface) string {
 	}
 	say(th.Meta, "Not now "+closes+" and changes nothing: the next "+again+" shows this dialog again. Esc does the same.")
 	projects := heading(th, "Projects", w)
-	if fits := sf.rows <= 0 || lineCount(b.String()+projects) < sf.rows; s.ID != "" && fits {
+	if fits := sf.rows <= 0 || lineCount(b.String()+projects) < sf.rows; len(s.Projects) > 0 && fits {
 		b.WriteString(projects)
 		say(th.Path, projectNames(s, w, planRoom(sf, b.String(), "")))
 	}
