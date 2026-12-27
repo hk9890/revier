@@ -356,8 +356,9 @@ func (m Model) WithPresses(next func() (core.PopupMessage, error)) Model {
 }
 
 // WithLife ties the clone that runs to ctx: the caller cancels it once the
-// surface ends, on any quit or signal, and git ends with it rather than
-// clone on into a directory nothing records.
+// surface ends, on any quit or signal, and calls procgroup.KillAll before the
+// process ends, so git and its helpers end with the surface rather than clone
+// on into a directory nothing records.
 func (m Model) WithLife(ctx context.Context) Model {
 	m.life = ctx
 	return m
@@ -366,7 +367,7 @@ func (m Model) WithLife(ctx context.Context) Model {
 // WithHungEnd sets what the second ctrl+c runs before the surface quits on a
 // step that hangs: the end of that step's host command, which runs in a
 // process group of its own and would outlive the surface. No other quit runs
-// it, so a go or an open still running when the user quits completes.
+// it: the caller ends what still runs once the surface has ended (WithLife).
 func (m Model) WithHungEnd(end func()) Model {
 	m.endHung = end
 	return m
