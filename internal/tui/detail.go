@@ -723,7 +723,8 @@ const (
 )
 
 // nameLine is the pane's first line: the name button, and the project's
-// project-line status at the right edge where the button leaves room for it.
+// project-line status at the right edge where the button leaves room for it
+// (nameButtonText).
 func (m Model) nameLine(name revier.ProjectName, w int) string {
 	button := m.nameButton(name, w)
 	room := w - lipgloss.Width(button) - gridGap

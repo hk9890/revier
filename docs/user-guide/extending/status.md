@@ -81,7 +81,8 @@ outside 0 to 1 is ignored, and the segment shows as text.
 
 - On a line, segments that do not fit are left out: put the most important
   first. A first segment that does not fit is cut and ends in …, when at
-  least a few columns are left. In the `project` section, each segment has
+  least a few columns are left. At `project-line`, the key beside the
+  project's name gives way first. In the `project` section, each segment has
   its own line.
 - Empty output with exit status 0 clears the place.
 - A non-zero exit, or a run over 5 seconds, keeps the last answer, dimmed.

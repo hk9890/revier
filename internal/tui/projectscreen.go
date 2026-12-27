@@ -894,18 +894,31 @@ func (m Model) nameButton(name revier.ProjectName, w int) string {
 // the hint keeps its place: a name cut with no mark reads as the whole name.
 // The width the pointer is matched against is read off the same text, so the
 // two cannot disagree. The built-in has no file to edit, and a file that did
-// not parse cannot be opened: each says so where the key would stand.
+// not parse cannot be opened: each says so where the key would stand. The key
+// gives way to a project-line status that has room only without it: the help
+// names the key too.
 func (m Model) nameButtonText(name revier.ProjectName, w int) (text, hint string) {
 	edit := m.keys.Edit.Help()
-	hint = edit.Desc + " " + edit.Key + " "
+	key := edit.Desc + " " + edit.Key + " "
+	hint = key
 	if m.isAssistant(name) {
 		hint = "built in, in no file "
 	}
 	if p, _ := m.project(name); p.Unparsed {
 		hint = "does not load "
 	}
-	room := w - nameButtonStart - lipgloss.Width(hint) - 2 // the spaces around the name
-	return " " + ellipsis(string(name), room) + " ", hint
+	named := func(hint string) string {
+		room := w - nameButtonStart - lipgloss.Width(hint) - 2 // the spaces around the name
+		return " " + ellipsis(string(name), room) + " "
+	}
+	status := m.statusAt(core.StatusProjectLine, name)
+	shown := func(hint string) bool {
+		return status.fit(*m.theme, w-nameButtonStart-lipgloss.Width(named(hint)+hint)-gridGap) != ""
+	}
+	if hint == key && !shown(hint) && shown("") {
+		hint = ""
+	}
+	return named(hint), hint
 }
 
 // nameButtonStart is the column the button starts on: the label column less
