@@ -541,7 +541,7 @@ func (m Model) noProjects() string {
 	where := config.ContractHome(config.ProjectsDir(m.configRoot)) + "/<name>.toml"
 	// The directory wraps after its slashes, as a path in the pane does: a
 	// break at a hyphen in a directory's name read as two names.
-	lines := []string{say(th.NameDim, "No projects configured. Add one as")}
+	lines := []string{say(th.NameDim, "No projects configured. "+newBarKey+" adds one, or write")}
 	for _, part := range wrapPath(where, m.listWidth()-2) {
 		lines = append(lines, say(th.Path, part))
 	}

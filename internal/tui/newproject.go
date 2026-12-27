@@ -79,6 +79,9 @@ func (c created) apply(m *Model) tea.Cmd {
 	return m.becomes(m.clone(c.project))
 }
 
+// newBarKey opens the screen that adds a project.
+const newBarKey = "alt+n"
+
 // openCreate is the "new" button and alt+n. The cursor comes back to the
 // list first, so the surface the screen stands over is the one it is left on.
 func (m Model) openCreate() (tea.Model, tea.Cmd) {
