@@ -1,9 +1,11 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -37,8 +39,12 @@ const (
 	// KeyClear: a desktop default holds the chord. Needs force, and changes a
 	// setting of the desktop rather than another program's shortcut.
 	KeyClear KeyAction = "clear"
-	// KeyRemove: uninstalling, and revier's own shortcut is there.
+	// KeyRemove: revier's own shortcut is there, and an uninstall gives its
+	// chord back or an install finds that no target wants it any more.
 	KeyRemove KeyAction = "remove"
+	// KeyKeep: installing, and no target that was read wants revier's own
+	// shortcut, but not every target was read, and one of the others can.
+	KeyKeep KeyAction = "keep"
 	// KeyAbsent: uninstalling, and there is nothing of revier's to remove.
 	KeyAbsent KeyAction = "absent"
 )
@@ -47,7 +53,7 @@ const (
 func (a KeyAction) Blocked() bool { return a == KeyTakeOver || a == KeyClear }
 
 // Writes reports whether the action changes anything.
-func (a KeyAction) Writes() bool { return a != KeyOK && a != KeyAbsent }
+func (a KeyAction) Writes() bool { return a != KeyOK && a != KeyAbsent && a != KeyKeep }
 
 // KeyStep is one chord and what is to be done with it.
 type KeyStep struct {
@@ -67,9 +73,13 @@ type KeyStep struct {
 	// Evict is what has to stop firing first: somebody else's shortcut on the
 	// chord, or a desktop default on it. Empty when the chord is free.
 	Evict []revier.Binding `json:"-"`
-	// Drop is revier's own shortcut, to be deleted. Only an uninstall fills
-	// it: revier removes what it wrote and never what it did not.
+	// Drop is revier's own shortcut, to be deleted: revier removes what it
+	// wrote and never what it did not.
 	Drop []revier.Binding `json:"-"`
+	// Old is each chord that runs the target now, and not once the step is done.
+	Old []Chord `json:"old,omitempty"`
+	// Kept is what was not read, on a KeyKeep step alone.
+	Kept string `json:"kept,omitempty"`
 
 	// HeldBy names what is in the way, for the line the command prints.
 	HeldBy string `json:"held_by,omitempty"`
@@ -129,7 +139,10 @@ func bindingLabel(target string) string { return "revier: " + target }
 // spelling of a disagreement is a guess. `revier setup status` reports the same
 // disagreement and carries on; that is the difference between a report and a
 // change.
-func (c *Core) PlanInstallKeys(ctx context.Context, projects []Project, trigger Chord) (KeyPlan, error) {
+//
+// unread says what was not read that no project here shows, such as config.toml
+// with a shared target it refused, and is empty where all was.
+func (c *Core) PlanInstallKeys(ctx context.Context, projects []Project, trigger Chord, unread string) (KeyPlan, error) {
 	report, bindings, err := c.keyState(ctx, projects, trigger)
 	if err != nil {
 		return KeyPlan{}, err
@@ -144,24 +157,96 @@ func (c *Core) PlanInstallKeys(ctx context.Context, projects []Project, trigger 
 		plan.Steps = append(plan.Steps, installStep(row, held[row.Chord]))
 	}
 	entryPerStep(plan.Steps, bindings)
+	plan.Steps = dropUnwanted(plan.Steps, bindings, cmp.Or(unread, notLoaded(projects)))
 	return plan, nil
 }
 
+// dropUnwanted adds to an install the removal of each shortcut an earlier one
+// wrote on a chord that no step is for. The old key of a target goes with the
+// step that writes its new one, so a step that is held or fails leaves the target
+// the key it had. Where unread says what was not read, any other shortcut can be
+// the one of a key in there, and stays.
+//
+// It is stricter than owned: an entry a user made, or one of revier's that they
+// gave another command, is theirs, though it can hold a chord revier may rewrite.
+func dropUnwanted(steps []KeyStep, bindings []revier.Binding, unread string) []KeyStep {
+	wanted := map[Chord]bool{}
+	for _, s := range steps {
+		wanted[s.Chord] = true
+	}
+	var out []KeyStep
+	for _, b := range bindings {
+		ch, target := storedChord(b), writtenFor(b)
+		if target == "" || ch == "" || wanted[ch] {
+			continue
+		}
+		i := slices.IndexFunc(steps, func(s KeyStep) bool { return s.Target == target && s.Action.Writes() })
+		moves := i >= 0 && steps[i].Write.ID == b.ID
+		switch {
+		case unread != "" && !moves:
+			out = append(out, KeyStep{Chord: ch, HeldBy: b.Label, Action: KeyKeep, Kept: unread})
+			continue
+		case i < 0:
+			out = append(out, KeyStep{Chord: ch, HeldBy: b.Label, Action: KeyRemove, Drop: []revier.Binding{b}})
+			continue
+		case !moves:
+			steps[i].Drop = append(steps[i].Drop, b)
+		}
+		if b.Enabled {
+			steps[i].Old = append(steps[i].Old, ch)
+		}
+	}
+	return append(steps, out...)
+}
+
+// writtenCommand is each command revier writes for a desktop key, and wrote up to
+// v0.5.0: the target's name is in one of the two groups, and in none for the
+// popup's.
+var writtenCommand = regexp.MustCompile(`^sh -lc "revier(?: go ([A-Za-z0-9][A-Za-z0-9._-]*) --picker|-go ([A-Za-z0-9][A-Za-z0-9._-]*)| popup|-popup)"$`)
+
+// writtenFor is the target whose key an install wrote b for, PopupTarget for the
+// popup's, and empty for a shortcut that a user made or changed.
+func writtenFor(b revier.Binding) string {
+	name := writtenCommand.FindStringSubmatch(b.Command)
+	if b.Source != revier.BindingCustom || !strings.HasPrefix(b.ID, bindingIDPrefix) || name == nil {
+		return ""
+	}
+	switch target := cmp.Or(name[1], name[2]); target {
+	case "":
+		return PopupTarget
+	case PopupTarget:
+		return "target popup" // an older revier gave it a key; no step has this name
+	default:
+		return target
+	}
+}
+
+// notLoaded says which project has a key that is not known, empty for none.
+func notLoaded(projects []Project) string {
+	for _, p := range projects {
+		refused := slices.ContainsFunc(p.compiled, func(t compiledTarget) bool { return t.err != nil })
+		if p.Unparsed || refused {
+			return "project " + string(p.Name) + " did not load whole"
+		}
+	}
+	return ""
+}
+
 // entryPerStep gives every step that creates a shortcut an entry no other step
-// writes and nobody else owns.
+// writes and nothing else is in.
 //
 // A new shortcut is named after its target, and that name can be in use. When
 // a key moves between targets - home leaves ctrl+shift+u, web takes it - web
 // rewrites the entry revier-home in place, and home's new key would be written
 // to the same entry: one of the two keys is lost, and both steps report done.
-// An entry that is somebody else's is never overwritten either. revier's own
-// entry on a chord nothing wants any more may be reused: moving it is what
-// renaming the key means.
+// An entry that holds anything but the target's own shortcut is never
+// overwritten either. The target's own on another chord is: moving it is what
+// changing the key means.
 func entryPerStep(steps []KeyStep, bindings []revier.Binding) {
-	taken := map[string]bool{}
+	taken, holds := map[string]bool{}, map[string]string{}
 	for _, b := range bindings {
-		if b.Source == revier.BindingCustom && !owned(b) {
-			taken[b.ID] = true
+		if b.Source == revier.BindingCustom {
+			holds[b.ID] = writtenFor(b)
 		}
 	}
 	for _, s := range steps {
@@ -174,8 +259,12 @@ func entryPerStep(steps []KeyStep, bindings []revier.Binding) {
 		if s.Own != KeyCreate {
 			continue
 		}
+		free := func(id string) bool {
+			target, there := holds[id]
+			return !taken[id] && (!there || target == s.Target)
+		}
 		id := s.Write.ID
-		for n := 2; taken[id]; n++ {
+		for n := 2; !free(id); n++ {
 			id = fmt.Sprintf("%s-%d", s.Write.ID, n)
 		}
 		s.Write.ID = id
@@ -473,8 +562,9 @@ func (c *Core) ApplyKeys(ctx context.Context, plan KeyPlan, force bool) KeyPlan 
 }
 
 // applyStep does one chord: what is in the way stops firing, then revier's own
-// shortcut is written. The order matters - a desktop that already refuses two
-// shortcuts on one chord would refuse the write otherwise.
+// shortcut is written, then the key its target had goes. The order matters - a
+// desktop that already refuses two shortcuts on one chord would refuse the write
+// otherwise, and a write that fails leaves the target the key it had.
 func applyStep(ctx context.Context, w revier.KeyWriter, s KeyStep) error {
 	var off []revier.Binding
 	for _, b := range s.Evict {
@@ -483,16 +573,15 @@ func applyStep(ctx context.Context, w revier.KeyWriter, s KeyStep) error {
 		}
 		off = append(off, b)
 	}
+	if s.Action != KeyRemove {
+		if err := w.Bind(ctx, s.Write); err != nil {
+			return stranded(err, off)
+		}
+	}
 	for _, b := range s.Drop {
 		if err := w.Remove(ctx, b); err != nil {
 			return fmt.Errorf("remove %s: %w", b.Label, err)
 		}
-	}
-	if s.Action == KeyRemove {
-		return nil
-	}
-	if err := w.Bind(ctx, s.Write); err != nil {
-		return stranded(err, off)
 	}
 	return nil
 }

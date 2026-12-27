@@ -18,7 +18,9 @@ the `revier list` table and exits.
   added a [machine](machines.md), the name of the one you see is in front. Each
   button shows its key. The line writes `alt+` once, in front of the
   buttons, so `new n` means alt+n; in the popup, when the trigger key does
-  not start with `alt+`, each button shows its whole key. In a narrow
+  not start with `alt+`, each button shows its whole key. In the popup on
+  another machine the first button shows no key: click it, or press your own
+  trigger key. In a narrow
   terminal the last buttons fold into `≡`,
   which turns the line to the next page of buttons, and from the last page
   back to the first. `≡` stays at the right end of the line on every page, so you can

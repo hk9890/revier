@@ -58,6 +58,7 @@ shows the same machine again. When the machine does not answer, the list says
 why, and the next press tries it again first.
 
 Theme and keys are those of the other machine's configuration.
+The key that opens the popup stays the one of your own desktop.
 
 ## Keys in a window of another machine
 

@@ -23,7 +23,8 @@ usage:
 
 The parts:
   desktop keys   the project and target keys, and the popup's trigger key,
-                 as GNOME shortcuts
+                 as GNOME shortcuts. install also removes a shortcut it
+                 wrote before that no target wants any more
   terminal keys  [terminal] shell_key, agent_key and close_key, and the key
                  of each [[agent]], in revier.conf in kitty's configuration
                  directory and one include of it at the top of kitty.conf

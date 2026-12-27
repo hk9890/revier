@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -178,6 +179,35 @@ func TestARunningRestoreNamesItsStepWithinThePane(t *testing.T) {
 			if want := fmt.Sprintf("opening%dof10:%shome", n+1, name(n)); !strings.Contains(strings.ReplaceAll(got, "│", ""), want) {
 				t.Errorf("height %d, step %d:\n%s\nwant the step that runs whole", h, n+1, ansi.Strip(m.detail.View()))
 			}
+		}
+	}
+}
+
+// A save that could not record every conversation says so in the footer where no
+// pane says it: on a terminal too narrow for one, and over any other screen.
+func TestASaveWithGapsSaysSoWhereNoPaneDoes(t *testing.T) {
+	const whole, gaps = "saved as session 2026-12-17T08-00-00", "saved, but not every conversation: 2026-12-17T08-00-00"
+	unnamed := core.SessionGaps{Unnamed: []string{"shop:home:t0"}}
+	for what, tc := range map[string]struct {
+		width, height int
+		gaps          core.SessionGaps
+		left          bool
+		want          string
+	}{
+		"narrow":               {80, 24, unnamed, false, gaps},
+		"narrow, probe failed": {80, 24, core.SessionGaps{Failed: []error{errors.New("claude: not found")}}, false, gaps},
+		"narrow, no gap":       {80, 24, core.SessionGaps{}, false, whole},
+		"wide":                 {140, 40, unnamed, false, whole},
+		"wide, screen left":    {140, 40, unnamed, true, gaps},
+		"wide and short":       {140, 12, unnamed, false, gaps},
+	} {
+		m := onTerminal(t, nil, t.TempDir(), tc.width, tc.height)
+		if !tc.left {
+			m.screen = m.sessions
+		}
+		next, _ := m.saved(savedMsg{stored: session.Session{ID: "2026-12-17T08-00-00"}, gaps: tc.gaps})
+		if said := next.(Model).said; said != tc.want {
+			t.Errorf("%s: said = %q, want %q", what, said, tc.want)
 		}
 	}
 }

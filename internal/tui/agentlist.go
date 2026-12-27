@@ -697,12 +697,17 @@ func (m Model) switchButton() barAction {
 	if m.agents.shown {
 		label = "projects"
 	}
-	return barAction{label: label, key: switchKey(m.popup, m.config.ui), run: Model.switchList}
+	return barAction{label: label, key: switchKey(m.popup, m.here(), m.config.ui), run: Model.switchList}
 }
 
 // switchKey is the key that switches lists, as the user presses it: the
-// desktop's trigger key in the popup, and alt+space in any other terminal.
-func switchKey(popup bool, ui config.UI) string {
+// desktop's trigger key in the popup, and alt+space in any other terminal. It is
+// empty in the popup that shows another machine: ui is that machine's, and which
+// key opens revier on the desktop the person sits at is not known there.
+func switchKey(popup bool, here string, ui config.UI) string {
+	if popup && here != thisMachine {
+		return ""
+	}
 	if popup {
 		if trigger, err := (&config.Config{UI: ui}).TriggerKey(); err == nil {
 			return string(trigger)
