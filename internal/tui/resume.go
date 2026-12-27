@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -220,13 +221,27 @@ func (r *resumeScreen) header(sf surface) header {
 }
 
 // body is the dialog's choices, with the cursor's in view on a short terminal.
+// With no pane beside them, what the session holds goes under them.
 func (r *resumeScreen) body(sf surface) bodyText {
 	var labels []string
 	for _, row := range r.rows() {
 		labels = append(labels, row.label)
 	}
 	text := r.choices.draw(sf, "", labels, r.row, -1)
+	if sf.pane <= 0 && r.session.ID != "" {
+		text = r.withSession(sf, text)
+	}
 	return bodyText{text: text, offset: r.offset(sf, text, r.row), more: true}
+}
+
+// withSession is the choices with the session's title, what it holds and its
+// projects under them, as far as the body has lines: a short terminal cuts the
+// projects first, and never a choice.
+func (r *resumeScreen) withSession(sf surface, choices string) string {
+	th, s, w := sf.theme, r.session, sf.list
+	head := choices + "\n\n" + sessionTitleIn(th, s, w) + "\n" + sayIn(th.Path, sessionCounts(s), w) + "\n"
+	lines := strings.Split(head+sayIn(th.Path, projectNames(s, w-2, max(sf.room-lineCount(head), 1)), w), "\n")
+	return strings.Join(lines[:min(len(lines), max(sf.room, lineCount(choices)+1))], "\n")
 }
 
 // mouse is a click on a choice, which puts the cursor on it, and the second one
@@ -248,8 +263,8 @@ func (r *resumeScreen) help(sf surface) []key.Binding {
 
 // when is the line over the rule: when revier was shut down, or when
 // what was last seen of an end with no shutdown last changed. What the
-// session holds is the pane's, which wraps; this line is one line in the
-// list's column.
+// session holds is the pane's, or the body's with no pane, and wraps; this line
+// is one line in the list's column.
 func (r *resumeScreen) when(sf surface) string {
 	at := r.at.Local()
 	when := at.Format("15:04")
@@ -268,8 +283,8 @@ func (r *resumeScreen) when(sf surface) string {
 	return long
 }
 
-// detail is the pane: the session the dialog offers, and what each
-// choice does.
+// detail is the pane: the session the dialog offers, what each choice does,
+// and the projects the session holds.
 func (r *resumeScreen) detail(sf surface) string {
 	th, s, w := sf.theme, r.session, sf.pane
 	var b strings.Builder
@@ -291,9 +306,13 @@ func (r *resumeScreen) detail(sf surface) string {
 	if s.ID != "" {
 		// Label rows, as the sessions screen's pane writes them: in one
 		// sentence the counts wrapped and left a word alone on a line.
-		for _, row := range [][2]string{{"ID", s.ID}, {"Holds", sessionCounts(s)}} {
-			b.WriteString(hang(th.Label.Render(pad(row[0], detailLabelWidth)), row[1], w, th.Path) + "\n")
+		row := func(label, value string) {
+			b.WriteString(hang(th.Label.Render(pad(label, detailLabelWidth)), value, w, th.Path) + "\n")
 		}
+		if s.Name != "" {
+			row("ID", s.ID)
+		}
+		row("Holds", sessionCounts(s))
 		if r.unclean {
 			say(th.Meta, "\nIt holds what revier last saw open, and some of that is not open now.")
 		}
@@ -308,5 +327,27 @@ func (r *resumeScreen) detail(sf surface) string {
 		closes, again = "hides the popup", "raise"
 	}
 	say(th.Meta, "Not now "+closes+" and changes nothing: the next "+again+" shows this dialog again. Esc does the same.")
+	projects := heading(th, "Projects", w)
+	if fits := sf.rows <= 0 || lineCount(b.String()+projects) < sf.rows; len(s.Projects) > 0 && fits {
+		b.WriteString(projects)
+		say(th.Path, projectNames(s, w, planRoom(sf, b.String(), "")))
+	}
 	return b.String()
+}
+
+// projectNames is the names of the session's projects in its order, in lines of
+// w cells, a name wider than its line cut in its middle. Those that room lines
+// do not hold are left out, and the last line ends with their count; room zero is
+// no bound.
+func projectNames(s session.Session, w, room int) string {
+	var names []string
+	for _, p := range s.Projects {
+		names = append(names, elide(string(p.Name), w-lipgloss.Width(", ")))
+	}
+	lines := wrapAfter(strings.Join(names, ", "), ", ", w)
+	for kept := len(names) - 1; room > 0 && len(lines) > room && kept >= 0; kept-- {
+		rest := fmt.Sprintf("… %d more", len(names)-kept)
+		lines = wrapAfter(strings.Join(append(names[:kept:kept], rest), ", "), ", ", w)
+	}
+	return strings.Join(lines, "\n")
 }
