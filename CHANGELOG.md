@@ -6,6 +6,33 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## v0.48.1
+
+This release corrects the advice that revier gives for a revoked or a changed ssh
+host key, and four places where the TUI said too little or named the wrong thing.
+
+- **Action required: after the upgrade, quit the popup with ctrl+c and open it
+  again.** Until then it runs the old release.
+- **revier no longer tells you to accept a revoked ssh host key.** It said
+  `host key not known` and told you to run ssh once to accept it. It now says that
+  the key is revoked. A changed key got the same wrong advice where your ssh
+  configuration has `LogLevel FATAL`, and is now named as changed. With that
+  setting, the changed key of a jump host still gets it: read what ssh says before
+  you accept a key.
+- Where ssh cannot read its file of revoked host keys, revier says so. It said that
+  the key is not known.
+- **In the agent list, the whole name of a project selects an agent of that
+  project.** With the projects `web` and `web-admin`, a search for `web` could put
+  the cursor on an agent of `web-admin`, and Enter then opened the wrong project.
+- **A restore that you cancel also says what it skipped and what did not open**, with
+  the reason. It named only how many targets it did not reach.
+- The footer offers `del` on a target only where `del` closes that target. It also
+  offered it on a stopped target of an open project, where `del` did nothing.
+- When you add a project, the step that chooses the folder says at once why it
+  refuses one, such as a folder that is another project already. It said that Enter
+  adds the project, and only Enter then refused it. A folder with no git remote can
+  still be refused only after Enter, where a target needs the git URL.
+
 ## v0.48.0
 
 This release closes the gaps that a full test of the TUI found. A shutdown closes
