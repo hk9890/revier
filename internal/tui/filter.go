@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -103,9 +104,23 @@ func readTagDoc(root string) (core.TagDoc, error) {
 	return doc, err
 }
 
-// catalog is every tag the projects carry or tags.md describes.
+// catalog is every tag the projects carry or tags.md describes, the keys in the
+// order of compareTagKeys.
 func (sf surface) catalog() []catalogRow {
-	return catalogRows(core.TagCatalog(sf.projects, sf.tagDoc))
+	catalog := core.TagCatalog(sf.projects, sf.tagDoc)
+	slices.SortFunc(catalog, func(a, b core.TagKeyInfo) int { return sf.compareTagKeys(a.Key, b.Key) })
+	return catalogRows(catalog)
+}
+
+// compareTagKeys orders tag keys as tags.md writes them, and then by name.
+func (sf surface) compareTagKeys(a, b string) int {
+	place := func(key string) int {
+		if i := slices.IndexFunc(sf.tagDoc.Keys, func(d core.TagKeyDoc) bool { return d.Key == key }); i >= 0 {
+			return i
+		}
+		return len(sf.tagDoc.Keys)
+	}
+	return cmp.Or(cmp.Compare(place(a), place(b)), cmp.Compare(a, b))
 }
 
 // filterScreen is the filter screen while it is up.
@@ -170,16 +185,18 @@ func (r tagValueRow) label(search bool) string {
 }
 
 // tagEntries is every key a project carries, tags.md describes or a choice
-// names, in the order tags.md writes them and then by name. Each holds the
-// values of the same three, the most used first, then the projects without
-// the key. The projects are those of the survey, as the
-// count on the rule counts them.
+// names, in the order of compareTagKeys. Each holds the values of the same
+// three, the most used first, then the projects without the key. The projects
+// are those of the survey, as the count on the rule counts them.
 func (fs *filterScreen) tagEntries(sf surface) []tagEntry {
 	totals := map[string]map[string]int{}
-	add := func(key, value string, n int) {
+	list := func(key string) {
 		if totals[key] == nil {
 			totals[key] = map[string]int{}
 		}
+	}
+	add := func(key, value string, n int) {
+		list(key)
 		totals[key][value] += n
 	}
 	for _, v := range sf.views {
@@ -188,11 +205,13 @@ func (fs *filterScreen) tagEntries(sf surface) []tagEntry {
 		}
 	}
 	for _, kd := range sf.tagDoc.Keys {
+		list(kd.Key)
 		for _, vd := range kd.Values {
 			add(kd.Key, vd.Value, 0)
 		}
 	}
 	for _, c := range fs.facets.Keys {
+		list(c.Key)
 		for _, v := range c.Values {
 			add(c.Key, v, 0)
 			// Each press of an expression that parses names a value, so a
@@ -201,27 +220,12 @@ func (fs *filterScreen) tagEntries(sf surface) []tagEntry {
 				fs.listed = append(fs.listed, t)
 			}
 		}
-		if totals[c.Key] == nil {
-			totals[c.Key] = map[string]int{}
-		}
 	}
 	for _, t := range fs.listed {
 		add(t.Key, t.Value, 0)
 	}
-	var keys []string
-	for _, kd := range sf.tagDoc.Keys {
-		keys = append(keys, kd.Key)
-	}
-	var rest []string
-	for k := range totals {
-		if !slices.Contains(keys, k) {
-			rest = append(rest, k)
-		}
-	}
-	slices.Sort(rest)
-	keys = append(keys, rest...)
-	out := make([]tagEntry, 0, len(keys))
-	for _, k := range keys {
+	out := make([]tagEntry, 0, len(totals))
+	for _, k := range slices.SortedFunc(maps.Keys(totals), sf.compareTagKeys) {
 		doc, _ := sf.tagDoc.Key(k)
 		e := tagEntry{key: k, description: doc.Description}
 		with := 0

@@ -384,6 +384,45 @@ func TestEscLeavesTheFilterAsItWas(t *testing.T) {
 	}
 }
 
+// The config screen and the filter screen list the tag keys in one order: as
+// tags.md writes them, then the others by name. A key that gets its first
+// description moves among those of tags.md, and the cursor stays on it.
+func TestTheTagKeysStandInTheOrderOfTagsMd(t *testing.T) {
+	m, root := taggedWorld(t, "")
+	project := "path = \"/tmp/alpha\"\n\n[tags]\nkind = \"app\"\nlang = \"go\"\ntype = \"work\"\nvisibility = \"public\"\nstage = \"beta\"\nteam = \"core\"\n"
+	if err := os.WriteFile(config.ProjectFile(root, "alpha"), []byte(project), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m = docWritten(t, m, root, "---\nkind:\n  description: What it is.\nlang:\n  description: The language.\ntype:\n  description: Who it is for.\n---\n")
+	m = resize(survey(m), 140, 60)
+	keys := func(m tui.Model) []string {
+		var out []string
+		for _, line := range lines(m)[chromeLines:] {
+			fields := strings.Fields(strings.TrimLeft(line, " ▌▏"))
+			if len(fields) > 0 && slices.Contains([]string{"kind", "lang", "stage", "team", "type", "visibility"}, fields[0]) {
+				out = append(out, fields[0])
+			}
+		}
+		return out
+	}
+	want := []string{"kind", "lang", "type", "stage", "team", "visibility"}
+	filter, _ := press(m, "alt+f")
+	if got := keys(filter); !slices.Equal(got, want) {
+		t.Errorf("keys of the filter screen = %q, want %q:\n%s", got, want, screen(filter))
+	}
+	m, _ = press(step(filter, "esc"), "alt+c")
+	if got := keys(m); !slices.Equal(got, want) {
+		t.Errorf("keys of the config screen = %q, want %q:\n%s", got, want, screen(m))
+	}
+
+	m, _ = press(configOn(t, m, "team"), "enter")
+	m, _ = press(typeInto(m, "Who owns it."), "enter")
+	want = []string{"kind", "lang", "type", "team", "stage", "visibility"}
+	if got := keys(m); !slices.Equal(got, want) || !strings.Contains(cursorOn(m), "Who owns it.") {
+		t.Errorf("keys = %q with the cursor on %q, want %q and the tag described:\n%s", got, cursorOn(m), want, screen(m))
+	}
+}
+
 // The save key applies the filter and writes it as [filter] default, from
 // the choices and from the expression typed. The footer says so until the next
 // press, and nothing of a filter that is only applied or was not written.
