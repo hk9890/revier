@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
+	"math"
 	"slices"
 	"strings"
 	"unicode"
@@ -102,9 +104,23 @@ func readTagDoc(root string) (core.TagDoc, error) {
 	return doc, err
 }
 
-// catalog is every tag the projects carry or tags.md describes.
+// catalog is every tag the projects carry or tags.md describes, the keys in the
+// order of compareTagKeys.
 func (sf surface) catalog() []catalogRow {
-	return catalogRows(core.TagCatalog(sf.projects, sf.tagDoc))
+	catalog := core.TagCatalog(sf.projects, sf.tagDoc)
+	slices.SortFunc(catalog, func(a, b core.TagKeyInfo) int { return sf.compareTagKeys(a.Key, b.Key) })
+	return catalogRows(catalog)
+}
+
+// compareTagKeys orders tag keys as tags.md writes them, and then by name.
+func (sf surface) compareTagKeys(a, b string) int {
+	place := func(key string) int {
+		if i := slices.IndexFunc(sf.tagDoc.Keys, func(d core.TagKeyDoc) bool { return d.Key == key }); i >= 0 {
+			return i
+		}
+		return len(sf.tagDoc.Keys)
+	}
+	return cmp.Or(cmp.Compare(place(a), place(b)), cmp.Compare(a, b))
 }
 
 // filterScreen is the filter screen while it is up.
@@ -169,16 +185,18 @@ func (r tagValueRow) label(search bool) string {
 }
 
 // tagEntries is every key a project carries, tags.md describes or a choice
-// names, in the order tags.md writes them and then by name. Each holds the
-// values of the same three, the most used first, then the projects without
-// the key. The projects are those of the survey, as the
-// count on the rule counts them.
+// names, in the order of compareTagKeys. Each holds the values of the same
+// three, the most used first, then the projects without the key. The projects
+// are those of the survey, as the count on the rule counts them.
 func (fs *filterScreen) tagEntries(sf surface) []tagEntry {
 	totals := map[string]map[string]int{}
-	add := func(key, value string, n int) {
+	list := func(key string) {
 		if totals[key] == nil {
 			totals[key] = map[string]int{}
 		}
+	}
+	add := func(key, value string, n int) {
+		list(key)
 		totals[key][value] += n
 	}
 	for _, v := range sf.views {
@@ -187,11 +205,13 @@ func (fs *filterScreen) tagEntries(sf surface) []tagEntry {
 		}
 	}
 	for _, kd := range sf.tagDoc.Keys {
+		list(kd.Key)
 		for _, vd := range kd.Values {
 			add(kd.Key, vd.Value, 0)
 		}
 	}
 	for _, c := range fs.facets.Keys {
+		list(c.Key)
 		for _, v := range c.Values {
 			add(c.Key, v, 0)
 			// Each press of an expression that parses names a value, so a
@@ -200,27 +220,12 @@ func (fs *filterScreen) tagEntries(sf surface) []tagEntry {
 				fs.listed = append(fs.listed, t)
 			}
 		}
-		if totals[c.Key] == nil {
-			totals[c.Key] = map[string]int{}
-		}
 	}
 	for _, t := range fs.listed {
 		add(t.Key, t.Value, 0)
 	}
-	var keys []string
-	for _, kd := range sf.tagDoc.Keys {
-		keys = append(keys, kd.Key)
-	}
-	var rest []string
-	for k := range totals {
-		if !slices.Contains(keys, k) {
-			rest = append(rest, k)
-		}
-	}
-	slices.Sort(rest)
-	keys = append(keys, rest...)
-	out := make([]tagEntry, 0, len(keys))
-	for _, k := range keys {
+	out := make([]tagEntry, 0, len(totals))
+	for _, k := range slices.SortedFunc(maps.Keys(totals), sf.compareTagKeys) {
 		doc, _ := sf.tagDoc.Key(k)
 		e := tagEntry{key: k, description: doc.Description}
 		with := 0
@@ -650,6 +655,10 @@ func (c filterChosen) apply(m *Model) tea.Cmd {
 	if c.save {
 		if m.err = m.config.set("filter", "default", c.text); m.err != nil {
 			return nil
+		}
+		m.said = "saved as the default filter"
+		if c.filter.Empty() {
+			m.said = "saved: no default filter"
 		}
 	}
 	if c.filter.String() != m.tagFilter.String() {
@@ -1229,10 +1238,28 @@ func (m Model) filterButtonRoom() int {
 }
 
 // queryButton is the filter button beside the query field: every column the
-// field's text leaves, and a third of the line while the text takes more.
+// field's text leaves, and a third of the line while the text takes more. Its
+// key stands on it only in columns that nothing else needs, so the field is not
+// sized for it (layout).
 func (m Model) queryButton() string {
+	if m.filterKeyFits(m.queryInput().Value()) {
+		label, key := m.theme.ProjectName, m.theme.Help
+		if m.over.is(hoverFilter, 0) {
+			label, key = m.theme.OnHover(label), m.theme.OnHover(key)
+		}
+		return m.filterButton(math.MaxInt) + key.Render(filterKey) + label.Render(" ")
+	}
 	free := m.headWidth() - 1 - lipgloss.Width(m.queryField()) - 1
 	return m.filterButton(max(free, m.filterButtonRoom()))
+}
+
+// filterKeyFits reports that the query line has room for the filter button with
+// the whole filter and its key while query is typed.
+func (m Model) filterKeyFits(query string) bool {
+	in := m.queryInput()
+	field := lipgloss.Width(in.Prompt+cmp.Or(query, in.Placeholder)) + 1 // the cursor's cell
+	button := lipgloss.Width(m.filterButton(math.MaxInt) + filterKey + " ")
+	return field+1+button <= m.headWidth()-1
 }
 
 // queryInput is the query of the list on screen.
