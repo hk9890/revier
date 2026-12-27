@@ -632,8 +632,8 @@ func TestANewTargetIsKeptOverAChangedConfig(t *testing.T) {
 	}
 	m, cmd := press(m, "enter")
 	m, _ = deliver(m, cmd)
-	if f := footer(resize(m, 60, 20)); !strings.Contains(f, "Enter tries again") {
-		t.Errorf("footer = %q, want it to say that Enter tries again", f)
+	if f := footer(resize(m, 60, 20)); !strings.Contains(f, "alt+s tries again") {
+		t.Errorf("footer = %q, want it to say that alt+s tries again", f)
 	}
 	m, _ = press(m, "enter")
 	if got := fileText(t, config.File(root)); !strings.HasPrefix(got, now) || !strings.Contains(got, `name = "notes"`) {
@@ -652,8 +652,8 @@ func TestAnEditIsKeptWhenAnotherTargetChanged(t *testing.T) {
 	}
 	m, cmd := press(m, "enter")
 	m, _ = deliver(m, cmd)
-	if f := footer(m); !strings.Contains(f, "Enter tries again") {
-		t.Errorf("footer = %q, want it to say that Enter tries again", f)
+	if f := footer(m); !strings.Contains(f, "alt+s tries again") {
+		t.Errorf("footer = %q, want it to say that alt+s tries again", f)
 	}
 	m, _ = press(m, "enter")
 	if got, want := fileText(t, config.File(root)), notesTarget+strings.Replace(sharedTargets, "ctrl-shift-o", "ctrl-shift-e", 1); got != want {
@@ -910,5 +910,41 @@ func TestTheRestOfTheScreenTakesNoClickUnderAForm(t *testing.T) {
 		x, y = cellOf(t, m, "add a panel")
 		m, _ = press(clickAt(m, x, y), "enter")
 		still(m, "match title", 0)
+	}
+}
+
+// alt+s saves the target from every row of its form, those where Enter opens a
+// panel among them, and the footer of these rows says so. One that is refused
+// stays open.
+func TestAltSSavesTheTargetFromAnyRowOfItsForm(t *testing.T) {
+	for name, open := range targetScreens(t) {
+		for row, does := range map[string]string{"panel         shell": "enter edit", "add a panel": "enter add"} {
+			m := downs(open(), 2)
+			m, _ = press(m, "enter")
+			m = typeInto(downs(m, 1), "ctrl-shift-y") // its key
+			m = configOn(t, m, row)
+			f := footer(resize(m, 80, 24))
+			if !strings.Contains(f, does) || !strings.Contains(f, "alt+s save") || !strings.Contains(f, "esc cancel") {
+				t.Errorf("%s screen: footer on %q = %q, want the save and esc", name, row, f)
+			}
+			m, _ = press(m, "alt+s")
+			if s := screen(m); strings.Contains(s, "match title") || !strings.Contains(cursorOn(m), "ctrl+shift+y") {
+				t.Errorf("%s screen: alt+s on %q did not save the target:\n%s", name, row, s)
+			}
+		}
+
+		m := open()
+		m = downs(m, 3)
+		m, _ = press(m, "enter") // a new target, with no name
+		m = configOn(t, m, "add a panel")
+		m, _ = press(m, "alt+s")
+		if f := footer(m); !strings.HasPrefix(strings.TrimSpace(f), "a target needs a name") || !strings.Contains(screen(m), "match title") {
+			t.Errorf("%s screen: footer = %q, want the refusal and the form still open", name, f)
+		}
+		m, _ = press(m, "enter")
+		m, _ = press(m, "alt+s")
+		if !strings.Contains(footer(m), "enter keep") {
+			t.Errorf("%s screen: alt+s in the panel form = %q, want it still open", name, footer(m))
+		}
 	}
 }

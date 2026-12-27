@@ -272,7 +272,7 @@ func targetsRefused(err error, changed string) outcome {
 func (cs *configScreen) changedUnderForm() string {
 	if cfg, err := config.Read(cs.root); err == nil {
 		if _, ok := cs.tform.sharedAt(cfg.Targets); ok {
-			return "config.toml changed elsewhere; Enter tries again"
+			return "config.toml changed elsewhere; " + saveFormKey + " tries again"
 		}
 	}
 	return "config.toml changed; Esc and open the form again"
@@ -446,11 +446,16 @@ func formLine(th theme.Theme, lead string, sel, over bool, label string, in *tex
 // on.
 type formResult struct {
 	err  error              // the footer's
-	save *config.TargetEdit // Enter: the target to write, which the screen does
+	save *config.TargetEdit // the target to write, which the screen does
 }
 
-// key is a press while the target form is up. Esc closes it; Enter hands the
-// target to the screen, which writes it and closes the form.
+// saveFormKey saves the target from every row of its form: on a panel's row and
+// on the one that adds a panel, Enter opens the panel form.
+const saveFormKey = "alt+s"
+
+// key is a press while the target form is up. Esc closes it; Enter in a field
+// and saveFormKey hand the target to the screen, which writes it and closes the
+// form.
 func (f *targetForm) key(sf surface, msg keyPress) (formResult, tea.Cmd) {
 	if f.panel.open {
 		return f.panelKey(sf, msg)
@@ -474,7 +479,7 @@ func (f *targetForm) key(sf surface, msg keyPress) (formResult, tea.Cmd) {
 		f.openPanel(sf.theme, row.field)
 	case row.kind == rowAddPanel && key.Matches(msg, sf.keys.Enter):
 		f.openPanel(sf.theme, len(f.panels))
-	case key.Matches(msg, sf.keys.Enter):
+	case key.Matches(msg, sf.keys.Enter), msg.String() == saveFormKey:
 		t, from, err := f.target()
 		if err != nil {
 			res.err = err
