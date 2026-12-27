@@ -154,6 +154,38 @@ func TestTheWheelScrollsThePanePastItsCursor(t *testing.T) {
 	}
 }
 
+// Enter and del act on the row of the pane's cursor, which the wheel can take off
+// the screen: the first press only shows the row again, the second acts.
+func TestAKeyRunsNoPaneRowThatIsOutOfView(t *testing.T) {
+	for _, pressed := range []string{"enter", "del"} {
+		m := resize(terraformWorld(t, []revier.ProgramStatus{{State: "blocked", App: "terraform", Msg: strings.Repeat(question+" ", 4)}}), 60, 24)
+		m, _ = press(m, "alt+t")
+		for range 20 {
+			m = wheel(m, 10, tea.MouseWheelDown)
+		}
+		before := m
+		m, cmd := press(m, pressed)
+		if cmd != nil || !strings.Contains(screen(m), "home  ") || !strings.Contains(screen(m), "enter go") {
+			t.Errorf("%s on a row out of view did more than show it:\n%s", pressed, drawn(m))
+		}
+		m, cmd = press(m, pressed)
+		if cmd == nil && screen(m) == screen(before) {
+			t.Errorf("a second %s did nothing:\n%s", pressed, drawn(m))
+		}
+	}
+}
+
+// A turn of the wheel that has nothing to scroll leaves the pane with its cursor:
+// a terminal that gets shorter then still shows the row.
+func TestAWheelThatScrollsNothingLeavesThePaneWithItsCursor(t *testing.T) {
+	m := resize(terraformWorld(t, []revier.ProgramStatus{{State: "blocked", App: "terraform", Msg: question}}), 60, 40)
+	m, _ = press(m, "alt+t")
+	m = resize(wheel(m, 10, tea.MouseWheelUp), 60, 9)
+	if !strings.Contains(screen(m), "home  ") {
+		t.Errorf("the pane does not show its cursor's row:\n%s", drawn(m))
+	}
+}
+
 // A click on a row of a pane the wheel scrolled puts the cursor there, and the
 // row stays under the second click.
 func TestAClickInAScrolledPaneLeavesItWhereItIs(t *testing.T) {

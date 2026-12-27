@@ -84,7 +84,7 @@ When the pane holds more than the terminal shows, its last line says
 `↓ more`; scroll the pane to read the rest. The agent's terminal says so too
 while you are scrolled up in it, and follows the agent again once you scroll
 back to its end. After a scroll of the pane past the cursor's row, the next key
-brings that row back into view.
+brings that row back into view; Enter and del do only that.
 
 The tags take one line. When they do not fit, the line ends in how many more
 there are, or a tag too long for the line ends in …: click it to show every

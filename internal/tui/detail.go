@@ -202,6 +202,18 @@ func (m *Model) followCursor() {
 	}
 }
 
+// rowAway reports the row of the pane's cursor out of view, where the wheel left
+// it. Enter and del run nothing there: a press on one shows it.
+func (m Model) rowAway() bool {
+	if !m.detailRead || m.screen != nil || m.agents.shown {
+		return false
+	}
+	at := m.detail.YOffset()
+	m.detailRead = false
+	m.followCursor()
+	return m.detail.YOffset() != at
+}
+
 // paneView is the pane as drawn, with the line that says more is below it
 // when syncDetail left that line free.
 func (m Model) paneView(pane viewport.Model) string {

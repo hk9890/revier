@@ -1563,6 +1563,7 @@ func (m *Model) acted() {
 // keyIn is a press or a paste, which a drag in progress holds back.
 func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
 	m.copied, m.said, m.closeNote = 0, "", heldNote{}
+	away := m.rowAway()
 	m.detailRead = false
 	// The logs key opens the logs on what the footer shows, and hides it there.
 	if !key.Matches(msg, m.keys.Logs) {
@@ -1585,6 +1586,8 @@ func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
 		return m, nil
 	case m.sel.active:
 		return m.selectingKey(msg)
+	case away && key.Matches(msg, m.keys.Enter, m.keys.Close):
+		return m, nil
 	}
 	return m.key(msg)
 }
