@@ -41,6 +41,31 @@ func TestClassifyNamesTheCauseAndTheRemedy(t *testing.T) {
 	}
 }
 
+// A revoked host key can be a stolen one, so the reason never advises to accept
+// it. ssh says so in two ways: for a mark in known_hosts, and for the file that
+// RevokedHostKeys names.
+func TestClassifyNeverAdvisesToAcceptARevokedHostKey(t *testing.T) {
+	for name, stderr := range map[string]string{
+		"known_hosts": `@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+@       WARNING: REVOKED HOST KEY DETECTED!               @
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+The ED25519 host key for router is marked as revoked.
+This could mean that a stolen key is being used to
+impersonate this host.
+ED25519 host key for router was revoked and you have requested strict checking.
+Host key verification failed.`,
+		"RevokedHostKeys": `Host key ED25519 SHA256:NUOUBQQMp82MY/RAahgEOCiMm+YLjONhU+cJsaJTqe8 revoked by file /etc/ssh/revoked_keys
+Host key verification failed.`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := ssh.Classify("router", nil, stderr, exitStatus(255)).Error()
+			if !strings.Contains(got, "its host key is revoked") || strings.Contains(got, "accept") {
+				t.Errorf("classify = %q, want the key named as revoked and no advice to accept it", got)
+			}
+		})
+	}
+}
+
 // The port is the one ssh tried, which `~/.ssh/config` can set, and none where
 // ssh names none, as behind a jump host. Where ssh tried another host than the
 // machine, as a jump host, the reason names that host.

@@ -35,10 +35,14 @@ var notFound = map[int]bool{127: true, 9009: true}
 
 // sshReasons are the failures ssh itself reports, in the words it reports
 // them in, each with what the reader can do about it. The first match wins: a
-// changed host key fails the verification too, and the advice to accept it
-// would be wrong. HOST stands for the machine, and PORT for the port ssh tried.
+// changed or a revoked host key fails the verification too, and the advice to
+// accept it would be wrong. A key is revoked by a mark in known_hosts or by the
+// file that RevokedHostKeys names, and ssh words the two differently. HOST
+// stands for the machine, and PORT for the port ssh tried.
 var sshReasons = []struct{ match, say string }{
 	{"identification has changed", "its host key is not the one this machine knows - run `ssh HOST` and read what it says"},
+	{"revoked host key detected", "its host key is revoked on this machine - run `ssh HOST` and read what it says"},
+	{"revoked by file", "its host key is revoked on this machine - run `ssh HOST` and read what it says"},
 	{"host key verification failed", "host key not known - run `ssh HOST` once to accept it"},
 	{"could not resolve hostname", "hostname does not resolve"},
 	{"permission denied", "ssh refused the key - revier cannot type a password, so set up key auth"},
